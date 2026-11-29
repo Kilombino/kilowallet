@@ -89,7 +89,7 @@ account. Apache-2.0, reproducible, and every line of cryptography is in this rep
 
 Prices and mining figures come from one public endpoint,
 `https://mempool.kilombino.com/api/v1/blake2b/widget`, which only uses public sources
-(the node, Neoxa, MiningRigRentals, Kraken). The wallet asks at most every 15 minutes,
+(the node, NonKYC, MiningRigRentals, Kraken). The wallet asks at most every 15 minutes,
 obeys the server's `pollMinutes` and `Retry-After`, and backs off on errors. Without it
 the wallet works exactly the same, just without fiat values. No WorkManager or other new
 dependency was added: the widget refreshes from Android's own widget updates and the
