@@ -429,7 +429,7 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         if (state.hasWallet) {
             TextButton(onClick = { vm.endSetup() }) {
                 Text("← back to wallet", color = TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -678,7 +678,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The switch gets what is left once ⚙, ⏻ and the logo are placed (it never pushes them out).

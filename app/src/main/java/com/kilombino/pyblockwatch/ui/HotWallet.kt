@@ -84,7 +84,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("New wallet", style = MaterialTheme.typography.titleLarge, color = Purple,
                  modifier = Modifier.weight(1f))
@@ -451,7 +451,7 @@ fun RestoreScreen(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Restore wallet", style = MaterialTheme.typography.titleLarge, color = Purple,
                  modifier = Modifier.weight(1f))

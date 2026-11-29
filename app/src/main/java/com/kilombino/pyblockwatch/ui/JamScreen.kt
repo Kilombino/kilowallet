@@ -113,7 +113,7 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { WalletModeSwitch(state, vm, accent) }
             TextButton(onClick = { jvm.refresh() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {

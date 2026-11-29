@@ -79,7 +79,7 @@ fun ModeChooser(vm: WalletViewModel) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         AppLogo(56)
         Text("How do you want to use the wallet?",
              style = MaterialTheme.typography.headlineSmall, color = TextMain)
@@ -190,7 +190,7 @@ fun SimpleScreen(state: UiState, vm: WalletViewModel, onToggleNotifications: (Bo
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The switch gets what is left once ⚙, ⏻ and the logo are placed (it never pushes them out).
             Box(Modifier.weight(1f)) { WalletModeSwitch(state, vm, accent) }

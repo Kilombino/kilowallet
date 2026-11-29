@@ -69,9 +69,8 @@ fun OwnNodeReminder(vm: WalletViewModel, onClose: () -> Unit) {
                     "point the wallet at it: an Electrum server of yours, or your node itself by RPC. Use " +
                     "${Chain.BLAKE2B.defaultHost} only in an emergency.",
                     style = MaterialTheme.typography.bodySmall)
-                OwnNodeFields(vm, Chain.BLAKE2B, onClose)
-                // Or the node itself, by RPC: no Electrum server needed.
-                RpcNodePanel(vm, Purple, onSaved = { if (vm.useRpc()) onClose() })
+                // One field for whatever the node shows (Fulcrum or the node's RPC), as first in settings.
+                YourNodePanel(vm, Purple, onChanged = { if (vm.hasOwnNode(Chain.BLAKE2B) || vm.useRpc()) onClose() })
                 Text("Until you choose, the wallet does not connect anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 Text("Once your node is saved this reminder stops. You can change it any time in settings. " +
