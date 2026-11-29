@@ -18,6 +18,34 @@ object Inbound {
     data class Quote(val id: String, val invoice: String, val fee: Long, val sats: Long, val expires: Long)
     data class Order(val status: String, val fundingTxid: String?, val reason: String?)
 
+    /**
+     * The service's signed request, v2 (lsp guards.js v2Message):
+     * `kilowallet-lsp:v2:<pubkey>:<sats>:<ts>:<public 0|1>:<payment>:<sha256(refundAddress) hex | ->`.
+     * [refundAddress] only counts for an on-chain payment, exactly as sent in the request.
+     */
+    fun v2Message(pubkey: String, sats: Long, ts: Long, public: Boolean = false, payment: String = "lightning",
+                  refundAddress: String? = null): String {
+        val refund = if (payment == "onchain" && !refundAddress.isNullOrEmpty())
+            com.kilombino.pyblockwatch.crypto.Hashes.sha256(refundAddress.toByteArray()).joinToString("") { "%02x".format(it) } else "-"
+        return "kilowallet-lsp:v2:$pubkey:$sats:$ts:${if (public) 1 else 0}:$payment:$refund"
+    }
+
+    /** What an order's status means for the app: still going, or one of its ends. */
+    enum class Phase { IN_PROGRESS, OPENED, FAILED, EXPIRED, OPERATOR }
+
+    /**
+     * [status] as the service reports it. `needs_operator`: something unusual stopped it and the
+     * operator looks at it by hand (the payment is held, not lost); it is not "in progress" any
+     * more, so the app stops following it and says so. Unknown statuses count as in progress.
+     */
+    fun phase(status: String): Phase = when (status) {
+        "opening", "open" -> Phase.OPENED
+        "failed" -> Phase.FAILED
+        "expired" -> Phase.EXPIRED
+        "needs_operator" -> Phase.OPERATOR
+        else -> Phase.IN_PROGRESS
+    }
+
     private fun http(method: String, path: String, body: JSONObject? = null): JSONObject {
         // Through Tor when it is already on, so the service doesn't see this phone's address.
         val proxy = com.kilombino.pyblockwatch.chain.Tor.proxyIfRunning()
@@ -47,8 +75,11 @@ object Inbound {
         // first (a wallet whose channels are with other nodes may not be connected to it).
         if (!Lightning.connectKilombino()) throw IllegalStateException("Cannot reach Kilombino's node: " + (Lightning.linkError ?: "no answer"))
         val ts = System.currentTimeMillis() / 1000
-        val sig = Lnd.signMessage("kilowallet-lsp:v1:$ourPubkey:$sats:$ts")
-        val o = http("POST", "/quote", JSONObject().put("pubkey", ourPubkey).put("sats", sats).put("ts", ts).put("signature", sig))
+        // v2: the signature also covers the options, which stay what Kilowallet always asked
+        // for: a private channel, the fee paid over Lightning (no refund address).
+        val sig = Lnd.signMessage(v2Message(ourPubkey, sats, ts))
+        val o = http("POST", "/quote", JSONObject().put("pubkey", ourPubkey).put("sats", sats).put("ts", ts)
+            .put("public", false).put("payment", "lightning").put("signature", sig))
         return Quote(o.getString("id"), o.getString("invoice"), o.getLong("fee"), o.getLong("sats"), o.getLong("expires"))
     }
 

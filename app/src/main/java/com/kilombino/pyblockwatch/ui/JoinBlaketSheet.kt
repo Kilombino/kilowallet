@@ -1,5 +1,8 @@
 package com.kilombino.pyblockwatch.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +51,7 @@ fun JoinBlaketSheet(accent: Color, explorer: String) {
     Dialog(onDismissRequest = { if (view.finished) JoinBlaketPay.dismiss() else JoinBlaketPay.sheetVisible.value = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(16.dp).fillMaxWidth().background(PanelBg, RoundedCornerShape(16.dp)).padding(16.dp)
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).fillMaxWidth().background(PanelBg, RoundedCornerShape(16.dp)).padding(16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -85,6 +88,14 @@ fun JoinBlaketSheet(accent: Color, explorer: String) {
                     else Spacer(Modifier)
                     TextButton(onClick = { JoinBlaketPay.sheetVisible.value = false }) { Text("HIDE", color = TextFaint, style = small) }
                 }
+            }
+            // The round's diagnostics (steps, makers, reasons; no keys or addresses) to paste in a message.
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            var logCopied by remember { mutableStateOf(false) }
+            TextButton(onClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(JoinBlaketPay.logText())); logCopied = true
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (logCopied) "LOG COPIED ✓" else "📋 COPY LOG", color = TextFaint, style = small)
             }
         }
     }

@@ -689,6 +689,44 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 .getOrElse { ("✗ " + (it.message ?: it.javaClass.simpleName)) to null }
         }
 
+    /**
+     * What is at an Electrum server [host]:[port]: its software and height, checked to follow
+     * BLAKE2b (164-byte headers), or why it failed. A certificate pinned before for it still counts.
+     */
+    suspend fun testElectrum(host: String, port: Int): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val ep = NodeEndpoint(host, port, true)
+            val c = com.kilombino.pyblockwatch.chain.ElectrumClient(ep, store.pinnedFingerprint(ep))
+            try {
+                c.connect()
+                val h = c.blockHeight()
+                if (c.tipHeaderHex().length != 328) throw com.kilombino.pyblockwatch.chain.ElectrumException("not on BLAKE2b")
+                "${c.serverVersion ?: "Electrum"} · block $h · BLAKE2b ✓"
+            } finally { runCatching { c.close() } }
+        }
+    }
+
+    /** "Your node" as an Electrum server: saved, RPC reading off, rescanned. */
+    fun useElectrumNode(host: String, port: Int) {
+        store.setCustomEndpoint(Chain.BLAKE2B, host, port)
+        store.useRpc = false
+        scan(Chain.BLAKE2B)
+    }
+
+    /** "Your node" by RPC: [c] first (others kept after it), reading by RPC on, rescanned. */
+    fun useRpcNode(c: com.kilombino.pyblockwatch.chain.RpcConn) {
+        store.rpcConns = listOf(c) + store.rpcConns.filter { it.url != c.url }
+        store.useRpc = true
+        scan(Chain.BLAKE2B)
+    }
+
+    /** Back to the default server: no Electrum server of one's own, RPC reading off (its connections kept). */
+    fun removeOwnNode() {
+        store.setCustomEndpoint(Chain.BLAKE2B, null, 0)
+        store.useRpc = false
+        scan(Chain.BLAKE2B)
+    }
+
     fun setCustomNode(chain: Chain, host: String?, port: Int) {
         store.setCustomEndpoint(chain, host, port)
         scan(chain)
@@ -829,7 +867,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             val txs = org.json.JSONArray()
             cs.transactions.forEach { t ->
                 txs.put(org.json.JSONObject().put("id", t.txid).put("cf", t.confirmations).put("p", t.pending)
-                    .put("a", t.amount ?: org.json.JSONObject.NULL).put("v", t.spv ?: org.json.JSONObject.NULL))
+                    .put("a", t.amount ?: org.json.JSONObject.NULL).put("v", t.spv ?: org.json.JSONObject.NULL)
+                    .put("f", t.fee ?: org.json.JSONObject.NULL))
             }
             f.parentFile?.mkdirs()
             val tmp = java.io.File(f.path + ".tmp")
@@ -853,7 +892,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             }
             val txs = (0 until ta.length()).map { val t = ta.getJSONObject(it)
                 TxConf(t.getString("id"), t.getInt("cf"), t.getBoolean("p"),
-                    if (t.isNull("a")) null else t.getLong("a"), if (t.isNull("v")) null else t.getBoolean("v"))
+                    if (t.isNull("a")) null else t.getLong("a"), if (t.isNull("v")) null else t.getBoolean("v"),
+                    if (!t.has("f") || t.isNull("f")) null else t.getLong("f"))
             }
             Snapshot(xpub, rows, txs, o.optInt("h")).takeIf { rows.isNotEmpty() }
         }.getOrNull()
@@ -2358,7 +2398,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * must be a bc1q address: the CoinJoin's equal outputs are all native SegWit.
      */
     fun joinBlaketRequest(decryptCipher: javax.crypto.Cipher, coins: List<Scanner.SpendableUtxo>, recipient: String, amount: Long,
-                          feeRate: Double): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
+                          feeRate: Double,
+                          makers: Int = com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
         require(coins.isNotEmpty()) { "No confirmed bc1q coins to pay from." }
         val to = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim())
         val pick = coinjoinPick(decryptCipher, coins, 1, listOf(to))
@@ -2371,7 +2412,18 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
         val change = pick.changeScript
         return com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request(recipient.trim(), amount, feeRate, takerCoins,
-            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change)
+            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change, makers)
+    }
+
+    /**
+     * MAX for PAY THROUGH JOINBLAKET: the most the round can pay from the coins it would use
+     * ([joinBlaketCoins]: the ticked ones, or every coin a pool could take) with up to [makers]
+     * makers at about [feeRate], after the makers' fees and the CoinJoin's mining fee as the
+     * round reserves them ([com.kilombino.pyblockwatch.joinblaket.TakerBudget]). 0 if they can't.
+     */
+    suspend fun joinBlaketMax(ticked: List<Scanner.SpendableUtxo>, feeRate: Double, makers: Int): Long {
+        val coins = joinBlaketCoins(ticked)
+        return com.kilombino.pyblockwatch.joinblaket.TakerBudget.maxAmount(coins.sumOf { it.value }, coins.size, makers, feeRate)
     }
 
     /** Can this wallet take part: a spending wallet with native SegWit (bc1q) addresses. */

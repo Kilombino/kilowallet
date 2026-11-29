@@ -1,5 +1,8 @@
 package com.kilombino.pyblockwatch.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +54,7 @@ fun BondSpendDialog(jvm: JamViewModel, accent: Color) {
     val spend = js.bondSpend ?: return
     Dialog(onDismissRequest = { if (spend !is BondSpend.Broadcasting) jvm.cancelBondSpend() },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(PanelBg)) {
+        Box(Modifier.fillMaxSize().background(PanelBg).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Spacer(Modifier.height(16.dp))

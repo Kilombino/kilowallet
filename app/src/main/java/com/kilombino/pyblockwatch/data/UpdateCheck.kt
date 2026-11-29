@@ -47,8 +47,47 @@ object UpdateCheck {
     /** The newer release, or null when up to date or unreachable. Blocking: call off the UI thread. */
     fun check(current: String): Release? = (outcome(current) as? Outcome.Newer)?.release
 
-    /** Like [check], telling "nothing newer" from "GitHub did not answer". Blocking. */
-    fun outcome(current: String): Outcome = runCatching<Outcome> {
+    /**
+     * How long an answer is reused. The app (every 5 minutes while open) and the background
+     * watcher (on its own loop) both look; at startup they used to ask GitHub twice within
+     * seconds. One answer now serves both for a while, and two callers at the same moment wait
+     * for the same request.
+     */
+    const val REUSE_MS = 4 * 60 * 1000L
+
+    private val lock = Any()
+    private var cached: Triple<String, Long, Outcome>? = null   // version asked from, when, answer
+
+    /** Clock and network, replaceable in tests. */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+    internal var fetch: (String) -> Outcome = { outcomeRaw(it) }
+
+    /** Forgets the last answer and puts back the real clock and network (tests). */
+    internal fun reset() = synchronized(lock) {
+        cached = null; clock = { System.currentTimeMillis() }; fetch = { outcomeRaw(it) }
+    }
+
+    /**
+     * Like [check], telling "nothing newer" from "GitHub did not answer". Blocking.
+     * A recent answer (within [REUSE_MS], same installed version) is reused unless [fresh]
+     * (CHECK NOW); "no answer" is never reused, so the next look tries again.
+     */
+    fun outcome(current: String, fresh: Boolean = false): Outcome = synchronized(lock) {
+        val now = clock()
+        val c = cached
+        if (!fresh && c != null && c.first == current && now - c.second in 0 until REUSE_MS && c.third !is Outcome.Unreachable)
+            return c.third
+        fetch(current).also {
+            cached = Triple(current, now, it)
+            DiagLog.i("update", "check from $current: " + when (it) {
+                is Outcome.Newer -> "newer ${it.release.version}${if (it.release.sha256 == null) " (no published hash: page only)" else ""}"
+                Outcome.UpToDate -> "up to date"
+                Outcome.Unreachable -> "GitHub did not answer"
+            })
+        }
+    }
+
+    private fun outcomeRaw(current: String): Outcome = runCatching<Outcome> {
         val c = URL(API).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000; c.readTimeout = 10_000
         c.setRequestProperty("Accept", "application/vnd.github+json")

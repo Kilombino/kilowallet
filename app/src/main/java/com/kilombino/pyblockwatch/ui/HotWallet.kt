@@ -84,7 +84,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("New wallet", style = MaterialTheme.typography.titleLarge, color = Purple,
                  modifier = Modifier.weight(1f))
@@ -451,7 +451,7 @@ fun RestoreScreen(vm: WalletViewModel, onBack: () -> Unit) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Restore wallet", style = MaterialTheme.typography.titleLarge, color = Purple,
                  modifier = Modifier.weight(1f))
@@ -929,6 +929,10 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     var jbMarket by remember { mutableStateOf<com.kilombino.pyblockwatch.coinjoin.JoinBlaketMarket.Market?>(null) }
                     var jbFailed by remember { mutableStateOf(false) }
                     var jbError by remember { mutableStateOf<String?>(null) }
+                    // The amount JoinBlaket's MAX filled in and the makers it was computed for: paying that
+                    // amount asks for no more makers than that, so the round reserves what MAX left room for.
+                    var jbMax by remember { mutableStateOf<Pair<String, Int>?>(null) }
+                    var jbMaxBusy by remember { mutableStateOf(false) }
                     val jbScope = androidx.compose.runtime.rememberCoroutineScope()
                     // Read again every 30 s while the screen is open (the summary itself refreshes every 30 s):
                     // makers come and go, and one read at opening could keep showing a market that changed.
@@ -969,6 +973,27 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                             }
                             if (m.makers == 1) Text("With a single maker, that maker can link your coin to your payment.",
                                 color = Warn, style = small)
+                            // MAX for a CoinJoin: what's left after the makers' fees and the bigger mining fee
+                            // the round reserves (SEND's MAX only takes off a plain transaction's fee).
+                            if (extraTo.isEmpty() && state.isHot) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("MAX here leaves room for the makers' fees and the CoinJoin's mining fee.",
+                                    color = TextFaint, style = small, modifier = Modifier.weight(1f))
+                                // It reads the coins from the server first, which can take a moment: say so meanwhile.
+                                TextButton(enabled = !jbMaxBusy, onClick = {
+                                    val ticked = if (coinControl) (state.utxos ?: emptyList()).filter { "${it.txid}:${it.vout}" in selectedOutpoints } else emptyList()
+                                    val makers = m.makers.coerceIn(1, com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS)
+                                    val rate = feeRate.toDoubleOrNull() ?: 1.0
+                                    jbMaxBusy = true
+                                    jbScope.launch {
+                                        try {
+                                            val max = runCatching { vm.joinBlaketMax(ticked, rate, makers) }.getOrDefault(0L)
+                                            if (max > 0) { amount = max.toString(); jbMax = amount to makers; jbError = null }
+                                            else jbError = "Your coins don't cover a CoinJoin's fees."
+                                        } finally { jbMaxBusy = false }
+                                    }
+                                }) { Text(if (jbMaxBusy) "calculating…" else "MAX", color = if (jbMaxBusy) TextFaint else accent,
+                                        style = MaterialTheme.typography.bodyMedium) }
+                            }
                         }
                     }
                     // One recipient, a bc1q address (the CoinJoin's equal outputs are all native SegWit), an amount the
@@ -1022,7 +1047,9 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 onSuccess = { authed ->
                                     jbScope.launch {
                                         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                            vm.joinBlaketRequest(authed, coins, jbTo, jbAmount, rate)
+                                            vm.joinBlaketRequest(authed, coins, jbTo, jbAmount, rate,
+                                                jbMax?.takeIf { it.first == jbAmount.toString() }?.second
+                                                    ?: com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS)
                                         } }.onSuccess { req ->
                                             if (com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.start(context, req)) { vm.resetSend(); onClose() }
                                             else jbError = "Another JoinBlaket payment is going: wait for it to end."
