@@ -867,7 +867,7 @@ private fun BridgePay(accent: Color, invoice: String, sha: Lnd.PayReq, est: com.
                 if (sha.description.isNotBlank()) Text("“${sha.description}”", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                 Text("Invoice: ${groupSats(sha.sats)} sats SHA-256", style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 Text("You pay about ${groupSats(est.paySat)} sats BTC", style = MaterialTheme.typography.titleMedium, color = accent)
-                Text("Bridge fee ${"%.2f".format(est.spread * 100)} %, at the market price (Neoxa, checked against a second market). " +
+                Text("Bridge fee ${"%.2f".format(est.spread * 100)} %, at the market price (NonKYC, checked against its BTCB2/USDT market). " +
                     "If the price moves before paying, at most ${groupSats(est.maxPaySat)} sats; above that nothing is paid. " +
                     "Plus the routing fee to the bridge, at most ${groupSats(feeLimit)} sats.",
                     style = MaterialTheme.typography.bodySmall, color = TextSoft)
