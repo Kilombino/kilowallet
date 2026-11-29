@@ -11,6 +11,7 @@ import com.kilombino.pyblockwatch.crypto.TxParse
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
@@ -58,7 +59,19 @@ sealed interface ScanEvent {
  * header with real proof of work (true), failed (false), or was not checked (null).
  */
 data class TxConf(val txid: String, val confirmations: Int, val pending: Boolean, val amount: Long? = null,
-                  val spv: Boolean? = null)
+                  val spv: Boolean? = null,
+                  /** The miners' fee, known when every input is this wallet's (null: a foreign input, a coinbase, not looked up). */
+                  val fee: Long? = null) {
+    /**
+     * For a send: what went to the recipient(s), the fee left out ([amount] is what the wallet
+     * lost, fee included). Null when it is not a send or the fee is unknown.
+     */
+    val sent: Long? get() {
+        val a = amount ?: return null
+        val f = fee ?: return null
+        return if (a < 0) (-a - f).coerceAtLeast(0) else null
+    }
+}
 
 /**
  * Walks an xpub the way every wallet does: derive `chain/index`, ask the server
@@ -98,7 +111,7 @@ class Scanner(
         // The main account, then (for a hot wallet with Taproot on) its BIP-86 account.
         listOf(Account(xpub, scriptType)) + listOfNotNull(extra?.let { Account(it.xpub, it.type, it.type) }),
         emptyList(), endpoint, pinnedFingerprint, gap, quick,
-    )
+    ).onEach { NodeDiag.note(chain, endpoint, it) }
 
     /**
      * Walks every account in [accounts] (receive then change, each to [gap] empty addresses),
@@ -217,10 +230,10 @@ class Scanner(
             val proof = prover(client, height)
             // Newest first, so the proofs a look has room for go to the latest payments.
             val spv = txHeights.entries.sortedByDescending { if (it.value <= 0) Int.MAX_VALUE else it.value }
-                .associate { (id, h) -> id to proof(id, h, amounts[id]) }
+                .associate { (id, h) -> id to proof(id, h, amounts[id]?.first) }
             val txs = txHeights.map { (id, h) ->
                 val a = amounts[id]
-                TxConf(id, if (h <= 0) 0 else height - h + 1, pending = h <= 0, amount = a, spv = spv[id])
+                TxConf(id, if (h <= 0) 0 else height - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second)
             }.sortedWith(compareBy({ !it.pending }, { it.confirmations }))
             // (Not on a plain JVM, where a look runs in the tests against a regtest node.)
             runCatching { android.util.Log.i("Kilowallet", "scan timing: connect+walk ${t1 - t0} ms, amounts ${t2 - t1} ms, spv ${System.currentTimeMillis() - t2} ms") }
@@ -285,10 +298,10 @@ class Scanner(
             val proof = prover(client, tip)
             // Newest first, so the proofs a look has room for go to the latest payments.
             val spv = txHeights.entries.sortedByDescending { if (it.value <= 0) Int.MAX_VALUE else it.value }
-                .associate { (id, h) -> id to proof(id, h, amounts[id]) }
+                .associate { (id, h) -> id to proof(id, h, amounts[id]?.first) }
             val txs = txHeights.map { (id, h) ->
                 val a = amounts[id]
-                TxConf(id, if (h <= 0) 0 else tip - h + 1, pending = h <= 0, amount = a, spv = spv[id])
+                TxConf(id, if (h <= 0) 0 else tip - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second)
             }.sortedWith(compareBy({ !it.pending }, { it.confirmations }))
             saveDisk()
             Triple(updated, txs, tip)
@@ -331,12 +344,20 @@ class Scanner(
         return entry.history to entry.balance
     }
 
-    private fun netAmounts(client: ElectrumClient, txids: Collection<String>, ours: Set<String>): Map<String, Long> {
+    /**
+     * What each transaction did to the wallet (net, fee included) and, when every input spends a
+     * coin of this wallet (so its previous transaction is among [txids], already fetched), its fee:
+     * inputs minus outputs. No extra request: only the transactions the wallet already reads.
+     */
+    private fun netAmounts(client: ElectrumClient, txids: Collection<String>, ours: Set<String>): Map<String, Pair<Long, Long?>> {
         val txs = txids.mapNotNull { id -> tx(client, id)?.let { id to it } }.toMap()
         fun mine(o: TxParse.Out?) = o != null && Address.electrumScriptHash(o.scriptPubKey) in ours
         return txs.mapValues { (_, tx) ->
-            tx.outputs.filter { mine(it) }.sumOf { it.value } -
-                tx.inputs.sumOf { i -> txs[i.txid]?.outputs?.getOrNull(i.vout)?.takeIf { mine(it) }?.value ?: 0L }
+            val prev = tx.inputs.map { i -> txs[i.txid]?.outputs?.getOrNull(i.vout)?.takeIf { mine(it) } }
+            val net = tx.outputs.filter { mine(it) }.sumOf { it.value } - prev.sumOf { it?.value ?: 0L }
+            val fee = if (tx.inputs.isNotEmpty() && prev.all { it != null })
+                (prev.sumOf { it!!.value } - tx.outputs.sumOf { it.value }).takeIf { it >= 0 } else null
+            net to fee
         }
     }
 
@@ -718,3 +739,32 @@ class Scanner(
         }
     }
 }
+
+/**
+ * How the wallet's server or node answers, in the diagnostic log: only when that changes
+ * (reachable, failing, failing for another reason), not on every 30-second look.
+ */
+internal object NodeDiag {
+    private val last = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun note(chain: com.kilombino.pyblockwatch.chain.Chain, endpoint: com.kilombino.pyblockwatch.chain.NodeEndpoint, ev: ScanEvent) {
+        // Never the host: the user's own node or server is theirs to keep (the log is shared).
+        val via = when {
+            endpoint.rpc != null -> "own node by RPC"
+            endpoint.isCustom -> "own server" + if (endpoint.host.endsWith(".onion")) " (onion)" else ""
+            else -> "default server"
+        }
+        val status = when (ev) {
+            is ScanEvent.Connected -> "ok"
+            is ScanEvent.Failed -> "failed: ${ev.message}"
+            is ScanEvent.CertificateChanged -> "certificate changed"
+            else -> return
+        }
+        val key = "${chain.name}|$via"
+        if (last.put(key, status) == status) return
+        if (last.size > 50) last.keys.take(last.size - 20).forEach { if (it != key) last.remove(it) }
+        if (status == "ok") DiagLog.i("node", "${chain.name}: reachable via $via (height ${(ev as ScanEvent.Connected).height})")
+        else DiagLog.w("node", "${chain.name}: $status (via $via)")
+    }
+}
+

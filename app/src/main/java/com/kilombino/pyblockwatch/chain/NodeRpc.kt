@@ -504,6 +504,12 @@ class NodeRpcBackend(private val node: RpcNode) {
             val dep = b.call(c, "getdeploymentinfo") as JSONObject
             val blake = dep.toString().contains(Regex("\"(blake2b|hardfork)\":\\{[^}]*\"active\":true"))
             val v = (b.call(c, "getnetworkinfo") as JSONObject).optString("subversion").trim('/')
+            // The watch-only wallet needs the node's wallet feature: a node started with
+            // disablewallet answers "Method not found" here. Said now, not at the first scan.
+            runCatching { b.call(c, "listwallets") }.onFailure {
+                if (it.message?.contains("method not found", true) == true)
+                    throw NodeException("The node's wallet is disabled (disablewallet): Method not found for listwallets.")
+            }
             return ("$v · block ${info.getInt("blocks")}" + if (blake) " · BLAKE2b ✓" else " · NOT on BLAKE2b") to b.lastFingerprint
         }
     }

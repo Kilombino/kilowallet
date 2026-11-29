@@ -61,21 +61,30 @@ class XbtWidget : AppWidgetProvider() {
     private fun refreshAsync(ctx: Context, force: Boolean) {
         val app = ctx.applicationContext
         // Button press: the arrow starts spinning at once, so the tap visibly registered.
-        if (force) { spinning = true; renderAll(app) }
+        val gen = if (force) { spinning = true; ++spinGen } else 0
+        if (force) renderAll(app)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // The spinner never stays on: cleared after SPIN_GIVE_UP_MS even if the network hangs.
+        if (force) main.postDelayed({ if (spinning && spinGen == gen) { spinning = false; renderAll(app) } }, SPIN_GIVE_UP_MS)
+        // The broadcast is handed back within 8 s (Android reports an ANR at 10 s); the refresh
+        // itself goes on in its thread and draws the widget again when it ends.
         val pending = goAsync()
-        Thread {
-            val t0 = System.currentTimeMillis()
-            try {
-                MarketFeed.refresh(app, force)
-                // Keep it spinning for a moment even when the answer is instant (or the
-                // ten-second limit says "not yet"), otherwise it only flickers.
-                if (force) Thread.sleep(maxOf(0L, MIN_SPIN_MS - (System.currentTimeMillis() - t0)))
-            } finally {
-                if (force) spinning = false
-                renderAll(app)
-                pending.finish()
-            }
-        }.start()
+        BoundedFinish.start(
+            work = {
+                val t0 = System.currentTimeMillis()
+                try {
+                    MarketFeed.refresh(app, force)
+                    // Keep it spinning for a moment even when the answer is instant (or the
+                    // ten-second limit says "not yet"), otherwise it only flickers.
+                    if (force) Thread.sleep(maxOf(0L, MIN_SPIN_MS - (System.currentTimeMillis() - t0)))
+                } finally {
+                    if (force && spinGen == gen) spinning = false
+                    renderAll(app)
+                }
+            },
+            finish = { pending.finish() },
+            schedule = { ms, r -> main.postDelayed(r, ms) },
+        )
     }
 
     companion object {
@@ -115,6 +124,10 @@ class XbtWidget : AppWidgetProvider() {
 
         /** True while a refresh asked for with the button is running. */
         @Volatile private var spinning = false
+        /** Which button press the spinner belongs to (a later press owns it). */
+        @Volatile private var spinGen = 0
+        /** Longest the spinner shows, whatever the network does (its timeouts add up to ~20 s). */
+        private const val SPIN_GIVE_UP_MS = 25_000L
 
         private const val FULL_MIN_WIDTH_DP = 180
         private const val FULL_MIN_HEIGHT_DP = 100

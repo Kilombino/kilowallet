@@ -1,5 +1,8 @@
 package com.kilombino.pyblockwatch.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import com.kilombino.pyblockwatch.data.Scanner
 import com.kilombino.pyblockwatch.data.AppUpdater
 
@@ -155,7 +158,12 @@ class MainActivity : FragmentActivity() {
                             if (watch) "Unlock to see the watched wallet" else "Unlock to see and spend your hot wallet",
                             onSuccess = { if (watch) vm.viewAsWatchOnly() else vm.viewAsHot() }, onError = {})
                 }
-                Box(Modifier.fillMaxSize().background(Ink)) {
+                // Edge to edge (targetSdk 35): the background fills the whole screen, the content
+                // stays clear of the status bar, the navigation bar (3 buttons or gesture handle),
+                // a camera cutout and the keyboard. Without this the last button of a scrolled
+                // screen (RESTORE on "Restore wallet") sat under the 3-button bar. The inner
+                // imePadding() calls only add what is not already consumed here.
+                Box(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     // A newer release on GitHub: looked for every 5 minutes while the app is open
                     // (the watcher also looks in the background and notifies), offered once per
                     // version, and installed from inside the app (AppUpdater).
@@ -178,7 +186,7 @@ class MainActivity : FragmentActivity() {
                                 com.kilombino.pyblockwatch.data.OpenTab.checkNow = false
                                 val current = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
                                 val o = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    com.kilombino.pyblockwatch.data.UpdateCheck.outcome(current)
+                                    com.kilombino.pyblockwatch.data.UpdateCheck.outcome(current, fresh = now)
                                 }
                                 val r = (o as? com.kilombino.pyblockwatch.data.UpdateCheck.Outcome.Newer)?.release
                                 if (r != null && (forceAsk > 0 || prefs.getString("update_dismissed", null) != r.version)) {
@@ -421,7 +429,7 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
         if (state.hasWallet) {
             TextButton(onClick = { vm.endSetup() }) {
                 Text("← back to wallet", color = TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -670,7 +678,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The switch gets what is left once ⚙, ⏻ and the logo are placed (it never pushes them out).
@@ -1122,6 +1130,12 @@ internal fun SettingsPanel(
         SectionLabel("settings", accent)
         Spacer(Modifier.height(10.dp))
 
+        // First of all, where BTC is read from: one field for the node's address (see NodeSetup).
+        if (chain == Chain.BLAKE2B) {
+            YourNodePanel(vm, accent)
+            Spacer(Modifier.height(10.dp))
+        }
+
         // The app's language: the phone's by default, or one fixed here (each named in its own language).
         Text("Language", style = MaterialTheme.typography.bodyMedium, color = TextMain)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1451,6 +1465,7 @@ internal fun SettingsPanel(
                     Text("COPY THE LAST CRASH REPORT", color = accent, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            DiagnosticsPanel(activity, accent, vm, state)
             // What protects you right now, for checking: the native crypto and the verified headers.
             val secp = com.kilombino.pyblockwatch.crypto.NativeSecp
             val spvTip = com.kilombino.pyblockwatch.chain.HeaderChain.tip
@@ -1635,9 +1650,11 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    // What it did to the wallet: + received, − sent (fee included).
+                    // + received; a send shows what went to the recipient with the fee next to it
+                    // (the total alone looked as if all of it had been sent), or, with the fee unknown
+                    // (an input that isn't this wallet's), what the wallet lost, fee included.
                     t.amount?.let { a ->
-                        Text(street((if (a >= 0) "+" else "−") + groupSats(kotlin.math.abs(a)) + " $unit"),
+                        Text(street(movementAmount(t, unit)),
                              style = MaterialTheme.typography.bodyMedium, color = if (a >= 0) Good else TextMain)
                     }
                     // SPV: only a transaction the server could not prove into a verified block is marked.
@@ -1679,6 +1696,20 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                  style = MaterialTheme.typography.bodySmall, color = TextFaint)
         }
     }
+}
+
+/**
+ * A movement's amount line: "+12 000 sats" received; "−50 000 sats · fee 210" sent, the
+ * recipient's amount with the fee apart; "−210 sats · fee only (to your own addresses)" when
+ * nothing left the wallet but the fee; "−50 210 sats · fee incl." when the fee is not known.
+ */
+internal fun movementAmount(t: TxConf, unit: String): String {
+    val a = t.amount ?: return ""
+    if (a >= 0) return "+" + groupSats(a) + " $unit"
+    val sent = t.sent ?: return "−" + groupSats(-a) + " $unit · fee incl."
+    val fee = t.fee ?: 0
+    return if (sent == 0L) "−" + groupSats(fee) + " $unit · fee only (to your own addresses)"
+    else "−" + groupSats(sent) + " $unit · fee " + groupSats(fee)
 }
 
 /** What [BumpDialog] does with an unconfirmed transaction. */

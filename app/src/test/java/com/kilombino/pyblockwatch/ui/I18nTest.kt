@@ -440,4 +440,30 @@ class I18nTest {
         assertEquals("当前：你的节点（RPC）", I18n.tr("Now: your node (RPC)"))
         I18n.lang.value = I18n.ES
     }
+
+    /** 1.6.6: "Your node" in one field, the LSP's needs_operator, a send's fee apart: every text in every language. */
+    @Test fun nodeSetupLspAndFeeTexts() {
+        val keys = listOf("Your node", "Now: your node by RPC ({0})", "Now: your Electrum server {0}",
+            "Looks like: an Electrum server (Fulcrum, Electrs…)", "Looks like: the node's RPC (Bitcoin Knots)",
+            "The node's RPC needs its user and password too.", "▸ Where do I copy the address?",
+            "The .onion did not answer. Check it is copied whole and that the node is on; a .onion can take a minute the first time. If Orbot or a VPN is on, try with it off: Tor inside Tor often fails.",
+            "⏸ Being reviewed by the operator", "The service says: {0}", "fee incl.", "fee only (to your own addresses)")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        // Built with values, as the code builds them.
+        val onion = "a".repeat(56) + ".onion"
+        assertEquals("Ahora: tu servidor Electrum mi.nodo.lan:50002", I18n.tr("Now: your Electrum server mi.nodo.lan:50002"))
+        assertEquals("Esta dirección .onion no está completa: debería tener 56 letras y cifras antes de .onion y tiene 40. Vuelve a copiarla.",
+            I18n.tr("This .onion address is not complete: it should have 56 letters and digits before .onion and it has 40. Copy it again."))
+        assertEquals("Se llegó al .onion, pero nada responde en el puerto 8332. Seguramente el puerto está mal: Fulcrum suele ser 50001, el RPC del nodo 8332. Vuelve a copiar la dirección entera.",
+            I18n.tr(com.kilombino.pyblockwatch.chain.NodeAddress.explain(com.kilombino.pyblockwatch.chain.NodeAddress.Kind.RPC,
+                com.kilombino.pyblockwatch.chain.NodeAddress.parse("http://u:p@$onion:8332"), "connection refused")))
+        // A send: the amount to the recipient and the fee, piece by piece.
+        assertEquals("−50\u202F000 sats · comisión 210", I18n.tr("−50\u202F000 sats · fee 210"))
+        assertEquals("−50\u202F210 sats · comisión incl.", I18n.tr("−50\u202F210 sats · fee incl."))
+        I18n.lang.value = I18n.EN
+    }
 }

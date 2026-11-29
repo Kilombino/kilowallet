@@ -1,5 +1,8 @@
 package com.kilombino.pyblockwatch.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +51,7 @@ fun JoinBlaketSheet(accent: Color, explorer: String) {
     Dialog(onDismissRequest = { if (view.finished) JoinBlaketPay.dismiss() else JoinBlaketPay.sheetVisible.value = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(16.dp).fillMaxWidth().background(PanelBg, RoundedCornerShape(16.dp)).padding(16.dp)
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).fillMaxWidth().background(PanelBg, RoundedCornerShape(16.dp)).padding(16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
