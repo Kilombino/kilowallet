@@ -1,5 +1,8 @@
 package com.kilombino.pyblockwatch.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -51,7 +54,7 @@ fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, 
             onDispose {}
         }
         val side = androidx.compose.ui.platform.LocalConfiguration.current.let { minOf(it.screenWidthDp, it.screenHeightDp) } - 16
-        Box(Modifier.fillMaxSize().background(Color.White).clickable { full = false }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color.White).clickable { full = false }.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
             QrImage(part, side)
             com.kilombino.pyblockwatch.ui.i18n.Text("tap to close", color = Color.Gray, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))

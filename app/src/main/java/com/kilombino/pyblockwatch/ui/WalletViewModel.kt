@@ -687,6 +687,44 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 .getOrElse { ("✗ " + (it.message ?: it.javaClass.simpleName)) to null }
         }
 
+    /**
+     * What is at an Electrum server [host]:[port]: its software and height, checked to follow
+     * BLAKE2b (164-byte headers), or why it failed. A certificate pinned before for it still counts.
+     */
+    suspend fun testElectrum(host: String, port: Int): Result<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val ep = NodeEndpoint(host, port, true)
+            val c = com.kilombino.pyblockwatch.chain.ElectrumClient(ep, store.pinnedFingerprint(ep))
+            try {
+                c.connect()
+                val h = c.blockHeight()
+                if (c.tipHeaderHex().length != 328) throw com.kilombino.pyblockwatch.chain.ElectrumException("not on BLAKE2b")
+                "${c.serverVersion ?: "Electrum"} · block $h · BLAKE2b ✓"
+            } finally { runCatching { c.close() } }
+        }
+    }
+
+    /** "Your node" as an Electrum server: saved, RPC reading off, rescanned. */
+    fun useElectrumNode(host: String, port: Int) {
+        store.setCustomEndpoint(Chain.BLAKE2B, host, port)
+        store.useRpc = false
+        scan(Chain.BLAKE2B)
+    }
+
+    /** "Your node" by RPC: [c] first (others kept after it), reading by RPC on, rescanned. */
+    fun useRpcNode(c: com.kilombino.pyblockwatch.chain.RpcConn) {
+        store.rpcConns = listOf(c) + store.rpcConns.filter { it.url != c.url }
+        store.useRpc = true
+        scan(Chain.BLAKE2B)
+    }
+
+    /** Back to the default server: no Electrum server of one's own, RPC reading off (its connections kept). */
+    fun removeOwnNode() {
+        store.setCustomEndpoint(Chain.BLAKE2B, null, 0)
+        store.useRpc = false
+        scan(Chain.BLAKE2B)
+    }
+
     fun setCustomNode(chain: Chain, host: String?, port: Int) {
         store.setCustomEndpoint(chain, host, port)
         scan(chain)
@@ -827,7 +865,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             val txs = org.json.JSONArray()
             cs.transactions.forEach { t ->
                 txs.put(org.json.JSONObject().put("id", t.txid).put("cf", t.confirmations).put("p", t.pending)
-                    .put("a", t.amount ?: org.json.JSONObject.NULL).put("v", t.spv ?: org.json.JSONObject.NULL))
+                    .put("a", t.amount ?: org.json.JSONObject.NULL).put("v", t.spv ?: org.json.JSONObject.NULL)
+                    .put("f", t.fee ?: org.json.JSONObject.NULL))
             }
             f.parentFile?.mkdirs()
             val tmp = java.io.File(f.path + ".tmp")
@@ -851,7 +890,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             }
             val txs = (0 until ta.length()).map { val t = ta.getJSONObject(it)
                 TxConf(t.getString("id"), t.getInt("cf"), t.getBoolean("p"),
-                    if (t.isNull("a")) null else t.getLong("a"), if (t.isNull("v")) null else t.getBoolean("v"))
+                    if (t.isNull("a")) null else t.getLong("a"), if (t.isNull("v")) null else t.getBoolean("v"),
+                    if (!t.has("f") || t.isNull("f")) null else t.getLong("f"))
             }
             Snapshot(xpub, rows, txs, o.optInt("h")).takeIf { rows.isNotEmpty() }
         }.getOrNull()
