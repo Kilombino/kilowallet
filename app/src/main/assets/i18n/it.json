@@ -216,7 +216,7 @@
 "Beta. Never run Lightning with these words on another phone or profile at the same time. Node: {0}…": "Beta. Non eseguire mai Lightning con queste parole su un altro telefono o profilo contemporaneamente. Nodo: {0}…",
 "Both kinds are always scanned and spent, so switching never hides a coin. ": "Entrambi i tipi vengono sempre scansionati e spesi, quindi cambiare non nasconde mai una moneta. ",
 "Both match.": "Coincidono.",
-"Bridge fee {0} %, at the market price (Neoxa, checked against a second market). ": "Commissione del bridge {0} %, al prezzo di mercato (Neoxa, confrontato con un secondo mercato). ",
+"Bridge fee {0} %, at the market price (NonKYC, checked against its BTCB2/USDT market). ": "Commissione del bridge {0} %, al prezzo di mercato (NonKYC, confrontato con il suo mercato BTCB2/USDT). ",
 "Broadcasting needs {0} sats confirmed in your on-chain deposit and ": "Per trasmettere servono {0} sats confermati nel tuo deposito on-chain e ",
 "CALCULATING…": "CALCOLO…",
 "CANCEL": "ANNULLA",
