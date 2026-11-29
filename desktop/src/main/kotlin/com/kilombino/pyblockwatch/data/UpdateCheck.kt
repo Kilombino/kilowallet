@@ -54,7 +54,27 @@ object UpdateCheck {
 
     fun check(current: String): Release? = (outcome(current) as? Outcome.Newer)?.release
 
-    fun outcome(current: String): Outcome = runCatching<Outcome> {
+    /**
+     * One answer serves the app and its background check for [REUSE_MS] (Android 1.6.6: GitHub was
+     * asked twice at every start); two callers at once wait for the same request; [fresh] (CHECK NOW)
+     * always asks, and "no answer" is never reused.
+     */
+    const val REUSE_MS = 4 * 60 * 1000L
+    private val lock = Any()
+    private var cached: Triple<String, Long, Outcome>? = null
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+    internal var fetch: (String) -> Outcome = { outcomeRaw(it) }
+    internal fun reset() = synchronized(lock) { cached = null; clock = { System.currentTimeMillis() }; fetch = { outcomeRaw(it) } }
+
+    fun outcome(current: String, fresh: Boolean = false): Outcome = synchronized(lock) {
+        val now = clock()
+        val c = cached
+        if (!fresh && c != null && c.first == current && now - c.second in 0 until REUSE_MS && c.third !is Outcome.Unreachable)
+            return c.third
+        fetch(current).also { cached = Triple(current, now, it) }
+    }
+
+    private fun outcomeRaw(current: String): Outcome = runCatching<Outcome> {
         val list = JSONArray(get(API))
         val newest = (0 until list.length()).map { list.getJSONObject(it) }
             .filter { !it.optBoolean("draft") }

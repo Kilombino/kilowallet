@@ -49,6 +49,8 @@ val sharedSources by tasks.registering(Sync::class) {
         exclude(
             "com/kilombino/pyblockwatch/widget/**",
             "com/kilombino/pyblockwatch/ui/QrScanner.kt",
+            // No share sheet or FileProvider on the desktop: copy, save to a file, clear (src/main/kotlin).
+            "com/kilombino/pyblockwatch/ui/DiagnosticsPanel.kt",
             "com/kilombino/pyblockwatch/data/UpdateCheck.kt",
             "com/kilombino/pyblockwatch/data/AppUpdater.kt",
             // The phone runs Arti (libarti.so, Android 1.1.7+); the desktop keeps the C tor of the

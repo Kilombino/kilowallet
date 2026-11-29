@@ -8,6 +8,7 @@ object DesktopServices {
     val alarms = android.app.AlarmManager()
     val vibrator = android.os.Vibrator()
     val clipboard = ClipboardManager()
+    val connectivity = android.net.ConnectivityManager()
     fun byName(name: String): Any? = when (name) {
         Context.NOTIFICATION_SERVICE -> notifications
         Context.POWER_SERVICE -> power
@@ -23,6 +24,7 @@ object DesktopServices {
         android.app.ActivityManager::class.java -> activities
         android.app.AlarmManager::class.java -> alarms
         ClipboardManager::class.java -> clipboard
+        android.net.ConnectivityManager::class.java -> connectivity
         else -> null
     }
 }
