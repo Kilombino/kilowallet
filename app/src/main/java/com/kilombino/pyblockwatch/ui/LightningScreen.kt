@@ -411,6 +411,8 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
     }
 
     InboundPanel(accent, s, onTx = { showTx = "Funding transaction" to it })
+    // Lightning → on-chain through Kiloswap: room in the channels, coins on-chain.
+    if (s.channels.isNotEmpty()) KiloswapPanel(vm, accent, s)
 
 
     Panel(accent = Warn) {
