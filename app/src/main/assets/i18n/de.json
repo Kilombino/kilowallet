@@ -216,7 +216,7 @@
 "Beta. Never run Lightning with these words on another phone or profile at the same time. Node: {0}…": "Beta. Betreibe Lightning mit diesen Wörtern nie gleichzeitig auf einem anderen Handy oder Profil. Knoten: {0}…",
 "Both kinds are always scanned and spent, so switching never hides a coin. ": "Beide Arten werden immer gescannt und ausgegeben, ein Wechsel versteckt also nie eine Münze. ",
 "Both match.": "Beide passen.",
-"Bridge fee {0} %, at the market price (NonKYC, checked against its BTCB2/USDT market). ": "Bridge-Gebühr {0} %, zum Marktpreis (NonKYC, gegen seinen BTCB2/USDT-Markt geprüft). ",
+"Bridge fee {0} %, at the market price (NonKYC, checked against its USDT market). ": "Bridge-Gebühr {0} %, zum Marktpreis (NonKYC, gegen seinen USDT-Markt geprüft). ",
 "Broadcasting needs {0} sats confirmed in your on-chain deposit and ": "Zum Senden werden {0} bestätigte sats in deiner On-chain-Einzahlung gebraucht, und ",
 "CALCULATING…": "BERECHNE…",
 "CANCEL": "ABBRECHEN",

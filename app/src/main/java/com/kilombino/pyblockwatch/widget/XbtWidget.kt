@@ -193,12 +193,12 @@ class XbtWidget : AppWidgetProvider() {
             val trade = "https://nonkyc.io/market/"
             val explorer = "https://${MarketFeed.SOURCE}"
             val graph = "$explorer/graphs/mining/hashrate-difficulty"
-            link(R.id.price, "The price, on the exchange it comes from", trade + "BTCB2_USDT")
-            link(R.id.change, "The price, on the exchange it comes from", trade + "BTCB2_USDT")
+            link(R.id.price, "The price, on the exchange it comes from", trade + "XBT_USDT")
+            link(R.id.change, "The price, on the exchange it comes from", trade + "XBT_USDT")
             if (size != Size.SMALL) {
-                link(R.id.range, "The price, on the exchange it comes from", trade + "BTCB2_USDT")
-                link(R.id.poolsats, "The price in Poolsats, on the exchange it comes from", trade + "BTCB2_BTC")
-                link(R.id.poolsats_change, "The price in Poolsats, on the exchange it comes from", trade + "BTCB2_BTC")
+                link(R.id.range, "The price, on the exchange it comes from", trade + "XBT_USDT")
+                link(R.id.poolsats, "The price in Poolsats, on the exchange it comes from", trade + "XBT_BTC")
+                link(R.id.poolsats_change, "The price in Poolsats, on the exchange it comes from", trade + "XBT_BTC")
                 link(R.id.hashrate, "Hashrate and difficulty, on the explorer", graph)
                 link(R.id.diff_row, "Hashrate and difficulty, on the explorer", graph)
                 link(R.id.block, "The latest block, on the explorer", m?.height?.let { "$explorer/block/$it" } ?: explorer)
