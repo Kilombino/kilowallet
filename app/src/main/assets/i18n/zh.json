@@ -216,7 +216,7 @@
 "Beta. Never run Lightning with these words on another phone or profile at the same time. Node: {0}…": "测试版。切勿同时在另一部手机或用户资料上用这套助记词运行 Lightning。节点：{0}…",
 "Both kinds are always scanned and spent, so switching never hides a coin. ": "两种类型始终都会扫描和花费，所以切换不会隐藏任何币。 ",
 "Both match.": "两次一致。",
-"Bridge fee {0} %, at the market price (NonKYC, checked against its BTCB2/USDT market). ": "桥手续费 {0} %，按市场价（NonKYC，并与其 BTCB2/USDT 市场核对）。 ",
+"Bridge fee {0} %, at the market price (NonKYC, checked against its USDT market). ": "桥手续费 {0} %，按市场价（NonKYC，并与其 USDT 市场核对）。 ",
 "Broadcasting needs {0} sats confirmed in your on-chain deposit and ": "广播需要你的链上存款中有 {0} sats 已确认，而 ",
 "CALCULATING…": "计算中…",
 "CANCEL": "取消",
