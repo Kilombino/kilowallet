@@ -61,12 +61,37 @@ object Kiloswap {
         fun post(path: String, body: JSONObject): JSONObject
     }
 
-    /** swap.kilombino.com, through the app's Tor (its onion) when Tor runs, else straight. */
+    /**
+     * swap.kilombino.com, through the app's Tor (its onion) when Tor runs, else straight. The onion
+     * is plain http, which the app's network security config refuses to HttpURLConnection ("Cleartext
+     * HTTP traffic … not permitted"): it goes as HTTP on a socket of our own through the SOCKS proxy
+     * (the onion address is what authenticates the server). If the onion can't be reached, https.
+     */
     object Http : Api {
         private fun call(method: String, path: String, body: JSONObject?): JSONObject {
             val proxy = com.kilombino.pyblockwatch.chain.Tor.proxyIfRunning()
-            val url = URL((if (proxy != null) ONION else API) + path)
-            val c = ((if (proxy != null) url.openConnection(proxy) else url.openConnection()) as HttpURLConnection).apply {
+            if (proxy != null) {
+                val host = URL(ONION).host
+                val sock = java.net.Socket(proxy)
+                val connected = runCatching {
+                    sock.connect(java.net.InetSocketAddress.createUnresolved(host, 80), 30_000); true
+                }.getOrDefault(false)
+                if (connected) {
+                    // Connected: whatever happens now is the answer (a POST is never sent twice).
+                    val r = com.kilombino.pyblockwatch.net.HttpLite.request(
+                        method, ONION + path,
+                        buildMap {
+                            put("Accept", "application/json")
+                            if (body != null) put("Content-Type", "application/json")
+                        },
+                        body?.toString()?.toByteArray(),
+                        { _, _, _ -> sock }, readTimeoutMs = 60_000)
+                    return answer(r.code, r.text())
+                }
+                runCatching { sock.close() }
+            }
+            val url = URL(API + path)
+            val c = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method; connectTimeout = 30_000; readTimeout = 60_000
                 setRequestProperty("Accept", "application/json"); setRequestProperty("User-Agent", "Kilowallet")
                 if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
@@ -75,10 +100,13 @@ object Kiloswap {
                 body?.let { b -> c.outputStream.use { it.write(b.toString().toByteArray()) } }
                 val code = c.responseCode
                 val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
-                val o = runCatching { JSONObject(text) }.getOrElse { throw IllegalStateException("Kiloswap answered HTTP $code") }
-                if (code !in 200..299) throw IllegalStateException(o.optString("error", "HTTP $code"))
-                return o
+                return answer(code, text)
             } finally { c.disconnect() }
+        }
+        private fun answer(code: Int, text: String): JSONObject {
+            val o = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrElse { throw IllegalStateException("Kiloswap answered HTTP $code") }
+            if (code !in 200..299) throw IllegalStateException(o.optString("error", "HTTP $code"))
+            return o
         }
         override fun get(path: String) = call("GET", path, null)
         override fun post(path: String, body: JSONObject) = call("POST", path, body)
