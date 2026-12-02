@@ -24,7 +24,7 @@ android {
         applicationId = "com.kilombino.pyblockwatch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 255
+        versionCode = 256
         versionName = "1.6.8"
         // One native library of ours: the Ark engine, arm64-v8a only, rebuilt from a pinned
         // commit and checked against ark-engine/ENGINE before every release build. On other
@@ -88,7 +88,7 @@ android {
         create("beta") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            versionNameSuffix = "-roblo7"
+            versionNameSuffix = "-roblo8"
             buildConfigField("boolean", "ROBLO", "true")
         }
     }
