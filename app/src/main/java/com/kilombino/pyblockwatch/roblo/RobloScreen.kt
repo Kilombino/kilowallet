@@ -73,12 +73,15 @@ fun RobloScreen(state: UiState, vm: WalletViewModel) {
             Spacer(Modifier.width(4.dp))
             AppLogo(34)
         }
-        AndroidView(
-            factory = { RobloWeb.obtain(activity) },
-            modifier = Modifier.fillMaxSize(),
-            // Kept for the next time the tab opens: RobloWeb ends it after a while off screen.
-            onRelease = { w -> (w.parent as? android.view.ViewGroup)?.removeView(w) },
-        )
+        // A new view whenever RobloWeb ended the page (see RobloWeb.generation).
+        androidx.compose.runtime.key(RobloWeb.generation.intValue) {
+            AndroidView(
+                factory = { RobloWeb.obtain(activity) },
+                modifier = Modifier.fillMaxSize(),
+                // Kept for the next time the tab opens: RobloWeb ends it after a while off screen.
+                onRelease = { w -> (w.parent as? android.view.ViewGroup)?.removeView(w) },
+            )
+        }
     }
 }
 

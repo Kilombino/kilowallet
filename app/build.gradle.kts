@@ -88,7 +88,7 @@ android {
         create("beta") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            versionNameSuffix = "-roblo8"
+            versionNameSuffix = "-roblo9"
             buildConfigField("boolean", "ROBLO", "true")
         }
     }

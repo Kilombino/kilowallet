@@ -54,6 +54,13 @@ object RobloWeb {
     /** The photo picker for the chat's image button: set by the screen showing the page. */
     @Volatile var pickImage: ((ValueCallback<Array<Uri>>) -> Unit)? = null
 
+    /**
+     * Bumped each time the page is ended. The screen keys its AndroidView on it, so a page ended
+     * while its tab was still the open one (renderer killed in the background, 10 min idle with the
+     * app hidden) gets a new WebView when the app comes back, instead of an empty, black tab.
+     */
+    val generation = androidx.compose.runtime.mutableIntStateOf(0)
+
     /** The WebView, created (and the client loaded) the first time; attached to [act] now. */
     fun obtain(act: Activity): WebView {
         main.removeCallbacks(idle)
@@ -154,6 +161,7 @@ object RobloWeb {
         activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         ctxWrapper?.baseContext?.applicationContext?.let { Tor.release(it, TOR_OWNER) }
         ctxWrapper = null
+        generation.intValue++
     }
 
     /**
