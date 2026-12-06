@@ -91,7 +91,7 @@ fun WalletModeSwitch(state: UiState, vm: WalletViewModel, accent: Color, modifie
                 "Unlock to see the JoinMarket wallet", onSuccess = { if (vm.hasJamWallet()) vm.viewJam() else setupJam = true },
                 onError = {})
         }
-        // 🤖 ROBLO: the Roblosats client (beta builds only). The fingerprint first, as for the wallets.
+        // 🤖 ROBLO: the Roblosats client. The fingerprint first, as for the wallets.
         if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) seg("🤖 ROBLO", roblo) {
             if (!roblo) Biometric.confirm(activity, "Open Roblosats",
                 "Unlock to see your robots and orders", onSuccess = { vm.viewRoblo() }, onError = {})

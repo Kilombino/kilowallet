@@ -59,7 +59,8 @@ producing a quietly different APK. Inspect or regenerate with:
 ## 4. Build
 
 First rebuild the Ark engine (§8) and place it at
-`app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`. Then:
+`app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`, and (since 1.7.0) the Roblosats client
+zip into `roblo-client/` (§10). Then:
 
 ```
 ./gradlew clean assembleRelease
@@ -176,16 +177,16 @@ service hosting, bridges or pluggable transports. (1.1.7-beta2 to 1.6.7 shipped 
 info stripped.)
 
 
-## 10. The Roblosats client (beta builds only)
+## 10. The Roblosats client
 
-The 🤖 ROBLO tab shows the Roblosats client (AGPL-3.0) in a WebView. It exists only in the `beta`
-build type (`./gradlew assembleBeta`) and in debug builds; `assembleRelease` carries none of it
-(`BuildConfig.ROBLO` is false there). `roblo-client/CLIENT` pins the client's repository, commit and
+The 🤖 ROBLO tab shows the Roblosats client (AGPL-3.0) in a WebView. Since 1.7.0 it is in every
+build, the release one included, so `assembleRelease` needs the client zip next to `CLIENT`.
+`roblo-client/CLIENT` pins the client's repository, commit and
 SHA-256, and `verifyRobloClient` checks the zip before it is unpacked into `assets/roblo/`. To rebuild
 it (the zip is not committed):
 
 ```
-git clone --branch kilowallet-embed https://github.com/Kilombino/roblosats
+git clone --branch <branch from CLIENT> https://github.com/Kilombino/roblosats
 cd roblosats && git checkout <commit from CLIENT>
 (cd frontend && npm ci)
 scripts/kilowallet-client.sh <tag from CLIENT> /path/to/kilowallet/roblo-client

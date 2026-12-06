@@ -117,7 +117,7 @@ class WatchService : Service() {
             if (com.kilombino.pyblockwatch.data.SeedVault(this@WatchService).hasSeed() && com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.supported(store)) {
                 runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.checkNewPools(this@WatchService) }
             }
-            // Roblosats (ROBLO tab, beta builds): the robots' notices since the last look.
+            // Roblosats (ROBLO tab): the robots' notices since the last look.
             if (com.kilombino.pyblockwatch.BuildConfig.ROBLO)
                 runCatching { com.kilombino.pyblockwatch.roblo.RobloWatch.lookOnce(this@WatchService) }
             // A newer release: notified once per version (the app installs it from inside).

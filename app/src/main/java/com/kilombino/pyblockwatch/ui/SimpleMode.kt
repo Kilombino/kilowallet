@@ -339,14 +339,21 @@ private fun SimpleBalance(
         // show the last known figure dimmed, or "…" when there is none, and say what is going on.
         val checking = cs.phase !is ScanPhase.Complete
         if (StreetMode.hidden) Text(StreetMode.MASK, style = MaterialTheme.typography.headlineMedium, color = accent)
-        else Row(verticalAlignment = Alignment.Bottom) {
-            Text(if (checking && cs.total == 0L) "…" else groupSats(cs.total), style = MaterialTheme.typography.displayLarge,
+        // sats (exact, no decimals) or BTC, as the switch under it says.
+        val satsUnit = if (btc) "sats" else "poolsats"
+        if (!StreetMode.hidden) Row(verticalAlignment = Alignment.Bottom) {
+            val (fig, figUnit) = BalanceUnit.big(cs.total, satsUnit, unit)
+            Text(if (checking && cs.total == 0L) "…" else fig,
+                 style = if (BalanceUnit.inBtc) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
                  color = if (checking) accent.copy(alpha = 0.45f) else accent)
             Spacer(Modifier.width(8.dp))
-            Text(if (btc) "sats" else "poolsats", style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
+            Text(figUnit, style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
         }
-        Text(street("%.8f $unit".format(Locale.US, cs.total / 100_000_000.0)),
-             style = MaterialTheme.typography.bodySmall, color = TextFaint)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(street(BalanceUnit.small(cs.total, satsUnit, unit)),
+                 style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.weight(1f))
+            BalanceUnitToggle(accent, unit)
+        }
         ImmatureBalanceNote(vm, chain, cs)
         if (checking) {
             Spacer(Modifier.height(8.dp))

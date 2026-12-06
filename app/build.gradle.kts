@@ -24,14 +24,13 @@ android {
         applicationId = "com.kilombino.pyblockwatch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 256
-        versionName = "1.6.8"
+        versionCode = 257
+        versionName = "1.7.0"
         // One native library of ours: the Ark engine, arm64-v8a only, rebuilt from a pinned
         // commit and checked against ark-engine/ENGINE before every release build. On other
         // ABIs the wallet runs without Ark. See README-REPRODUCIBLE.md §1.
-        // The 🤖 ROBLO tab (the Roblosats client, roblo-client/CLIENT): off in the release build
-        // until Kilombino approves it; on in debug and in the beta build type.
-        buildConfigField("boolean", "ROBLO", "false")
+        // The 🤖 ROBLO tab (the Roblosats client, roblo-client/CLIENT): in every build since 1.7.0.
+        buildConfigField("boolean", "ROBLO", "true")
         // A debug build with the regtest lab's client (-ProbloLabZip): RobloNet reaches the lab only.
         buildConfigField("boolean", "ROBLO_LAB", "false")
     }
@@ -76,20 +75,18 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            buildConfigField("boolean", "ROBLO", "true")
             // Emulator tests next to another debug install signed with a different key:
             // -PkwDebugSuffix=.roblotest. Never set for anything handed out.
             providers.gradleProperty("kwDebugSuffix").orNull?.let { applicationIdSuffix = it }
             if (providers.gradleProperty("robloLabZip").orNull != null) buildConfigField("boolean", "ROBLO_LAB", "true")
         }
-        // The private beta of the ROBLO tab: the release build (R8, same applicationId, signed with
-        // the release key when keystore.properties is there, unsigned otherwise) plus the
-        // Roblosats client. `./gradlew assembleBeta`; assembleRelease is unchanged.
+        // A private beta: the release build (R8, same applicationId, signed with the release key
+        // when keystore.properties is there, unsigned otherwise) with a -beta suffix.
+        // `./gradlew assembleBeta`. Since 1.7.0 the ROBLO tab is in the release build too.
         create("beta") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            versionNameSuffix = "-roblo9"
-            buildConfigField("boolean", "ROBLO", "true")
+            versionNameSuffix = "-beta"
         }
     }
 
@@ -160,8 +157,8 @@ tasks.matching { it.name == "preReleaseBuild" || it.name == "preBetaBuild" }.con
 
 // The Roblosats client of the ROBLO tab: a zip built from Roblosats (scripts/kilowallet-client.sh),
 // pinned in roblo-client/CLIENT like the engines; anyone can rebuild it from that commit and get the
-// same SHA-256. It is checked and unpacked into the assets (assets/roblo/) of the builds that have
-// the tab (debug, beta); the release build carries none of it.
+// same SHA-256. It is checked and unpacked into the assets (assets/roblo/) of every build (the tab is
+// in the release build since 1.7.0).
 fun robloPin(key: String): String = rootProject.file("roblo-client/CLIENT").readLines()
     .first { it.startsWith("$key=") }.substringAfter("=").trim()
 
@@ -210,6 +207,7 @@ tasks.matching { it.name == "preBetaBuild" || it.name == "preReleaseBuild" }.con
 androidComponents {
     onVariants(selector().withBuildType("debug")) { v -> v.sources.assets?.addGeneratedSourceDirectory(unpackRobloClient, UnpackRobloClient::outputDir) }
     onVariants(selector().withBuildType("beta")) { v -> v.sources.assets?.addGeneratedSourceDirectory(unpackRobloClient, UnpackRobloClient::outputDir) }
+    onVariants(selector().withBuildType("release")) { v -> v.sources.assets?.addGeneratedSourceDirectory(unpackRobloClient, UnpackRobloClient::outputDir) }
 }
 
 // The Lightning engine's AAR carries an x86_64 build for the emulator: debug builds keep it,

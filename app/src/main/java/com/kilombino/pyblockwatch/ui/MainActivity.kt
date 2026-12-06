@@ -148,6 +148,7 @@ class MainActivity : FragmentActivity() {
         }
         enableEdgeToEdge()
         StreetMode.init(this)
+        BalanceUnit.init(this)
         com.kilombino.pyblockwatch.chain.Tor.install(this)
         setContent {
             PyBlockWatchTheme {
@@ -910,13 +911,21 @@ private fun BalanceCard(
         Spacer(Modifier.height(6.dp))
         // Sats is the primary figure — an exact integer count, never rounded to bitcoin.
         if (StreetMode.hidden) Text(StreetMode.MASK, style = MaterialTheme.typography.headlineMedium, color = accent)
-        else Row(verticalAlignment = Alignment.Bottom) {
-            Text(groupSats(cs.total), style = MaterialTheme.typography.displayLarge, color = accent)
+        // sats (exact, no decimals) or BTC, as the switch under it says.
+        val satsUnit = if (chain == Chain.BLAKE2B) "sats" else "poolsats"
+        val coin = if (chain == Chain.BLAKE2B) "BTC" else "Spamcoin"
+        if (!StreetMode.hidden) Row(verticalAlignment = Alignment.Bottom) {
+            val (fig, unit) = BalanceUnit.big(cs.total, satsUnit, coin)
+            Text(fig, style = if (BalanceUnit.inBtc) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
+                 color = accent)
             Spacer(Modifier.width(8.dp))
-            Text(if (chain == Chain.BLAKE2B) "sats" else "poolsats", style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
+            Text(unit, style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
         }
-        Text(street("%.8f ₿".format(cs.total / 100_000_000.0)),
-             style = MaterialTheme.typography.bodySmall, color = TextFaint)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(street(BalanceUnit.small(cs.total, satsUnit, coin)),
+                 style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.weight(1f))
+            BalanceUnitToggle(accent, coin)
+        }
 
         // Value in the chosen currency, the same choice as in simple mode and Ark.
         Spacer(Modifier.height(8.dp))
