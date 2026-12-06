@@ -87,12 +87,22 @@ class Scanner(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    /** A second account walked after the main one; its rows carry [type]. */
-    data class Extra(val xpub: String, val type: ScriptType)
+    /** A second account walked after the main one; its rows carry [type]. [walkTo] as in [Account]. */
+    data class Extra(val xpub: String, val type: ScriptType, val walkTo: Map<Int, Int> = emptyMap())
 
-    /** An account walked with the gap limit: [tag] is set on its rows, [jar] for a JoinMarket jar. */
+    /**
+     * An account walked with the gap limit: [tag] is set on its rows, [jar] for a JoinMarket jar.
+     *
+     * [walkTo]: per branch (0 receive, 1 change), how far this wallet is known to have handed out
+     * addresses, one past the highest index (used on the other chain, remembered from an earlier
+     * look or our own send, held by a coinjoin). The walk asks about every address below it, and
+     * only [gapLimit] empty ones past it end it. The gap alone is not enough on two chains that
+     * share one key: a send on one chain takes the next change index after what BOTH have used,
+     * so its change can sit far past this chain's last used address plus the gap.
+     */
     data class Account(val xpub: String, val type: ScriptType, val tag: ScriptType? = null,
-                       val accountIndex: Int = 0, val jar: Int? = null)
+                       val accountIndex: Int = 0, val jar: Int? = null,
+                       val walkTo: Map<Int, Int> = emptyMap())
 
     /** A script asked about as it is, with no gap walk (a JoinMarket fidelity bond). */
     data class Fixed(val address: String, val scriptHash: String, val path: String,
@@ -107,14 +117,17 @@ class Scanner(
         gap: Int = gapLimit,
         extra: Extra? = null,
         quick: Boolean = false,
+        walkTo: Map<Int, Int> = emptyMap(),
     ): Flow<ScanEvent> = scanAccounts(
         // The main account, then (for a hot wallet with Taproot on) its BIP-86 account.
-        listOf(Account(xpub, scriptType)) + listOfNotNull(extra?.let { Account(it.xpub, it.type, it.type) }),
+        listOf(Account(xpub, scriptType, walkTo = walkTo)) +
+            listOfNotNull(extra?.let { Account(it.xpub, it.type, it.type, walkTo = it.walkTo) }),
         emptyList(), endpoint, pinnedFingerprint, gap, quick,
     ).onEach { NodeDiag.note(chain, endpoint, it) }
 
     /**
-     * Walks every account in [accounts] (receive then change, each to [gap] empty addresses),
+     * Walks every account in [accounts] (receive then change, each past its [Account.walkTo] and
+     * then to [gap] empty addresses),
      * then asks about each [fixed] script; the statuses go out in batches, as for one account.
      * Fixed scripts are always in the result, used or not.
      */
@@ -159,13 +172,16 @@ class Scanner(
                 val purpose = purposeFor(type)
                 val branch = Bip32.deriveChild(parsed, chainIndex)
                 val accountTag = accountTag(parsed, type)
+                val floor = acc.walkTo[chainIndex] ?: 0
                 var index = 0
                 var consecutiveEmpty = 0
                 while (consecutiveEmpty < gap) {
                     // The next addresses, never more than the walk could still need before it
                     // stops (so the server hears of no address a one-by-one walk would not ask
-                    // about), with their statuses asked in one batch.
-                    val batch = (index until index + (gap - consecutiveEmpty)).map { i ->
+                    // about), with their statuses asked in one batch. Below [floor] that is up to
+                    // it and then the whole gap.
+                    val need = if (index < floor) floor - index + gap else gap - consecutiveEmpty
+                    val batch = (index until index + need).map { i ->
                         val (address, sh) = derived(accountTag, chainIndex, i) {
                             val child = Bip32.deriveChild(branch, i)
                             Address.encode(child.pubkey(), type) to Address.scriptHashFor(child.pubkey(), type)
@@ -200,7 +216,9 @@ class Scanner(
                             consecutiveEmpty = 0
                             emit(ScanEvent.Found(row))
                         } else {
-                            consecutiveEmpty++
+                            // Below [floor] an empty address does not count towards the gap: the
+                            // gap is counted from the last address known to be handed out.
+                            if (i < floor) consecutiveEmpty = 0 else consecutiveEmpty++
                             emit(ScanEvent.GapProgress(chainIndex, consecutiveEmpty, gap))
                             if (consecutiveEmpty >= gap) { stop = true; break }
                         }
