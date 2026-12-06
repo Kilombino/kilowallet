@@ -953,7 +953,7 @@
 "The PSBT has no transaction in it.": "PSBT 中没有交易。",
 "The PSBT is cut short.": "PSBT 不完整。",
 "The SHA-256 chain is lookup-only: it finds your coins from the xpub, so it ": "SHA-256 链仅供查询：它通过 xpub 找到你的币，所以 ",
-"The XBT price in your currency and the mining figures come from mempool.kilombino.com, at most every 15 minutes (the server sees your address and when you ask). Off: no fiat values, no request; everything else works the same.": "XBT 价格（按你的货币计）与挖矿数据来自 mempool.kilombino.com，最多每 15 分钟一次（服务器会看到你的地址和请求时间）。关闭后：不显示法币价值，也不发出请求；其余功能完全不变。",
+"The BTC price in your currency and the mining figures come from mempool.kilombino.com, at most every 15 minutes (the server sees your address and when you ask). Off: no fiat values, no request; everything else works the same.": "BTC 价格（按你的货币计）与挖矿数据来自 mempool.kilombino.com，最多每 15 分钟一次（服务器会看到你的地址和请求时间）。关闭后：不显示法币价值，也不发出请求；其余功能完全不变。",
 "The address": "地址",
 "The app closes now. Open it again to turn Lightning on or to move another phone's node in.": "应用现在会关闭。重新打开它来开启 Lightning，或迁入另一部手机的节点。",
 "The app's accent: purple, or blue (with Lightning in gold).": "应用的主题色：紫色，或蓝色（Lightning 为金色）。",
