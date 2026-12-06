@@ -78,4 +78,35 @@ class DesktopShimsTest {
         }
         assertFalse(svc.alive)
     }
+
+    /** The system's torrc (/etc/tor/torrc, with onion services the user's tor cannot read) is never read: our own empty one is. */
+    @Test fun torIgnoresTheSystemTorrc() {
+        if (Platform.os == Platform.Os.WINDOWS) return
+        val dir = kotlin.io.path.createTempDirectory("kw-fake-tor").toFile()
+        val old = System.getProperty("kilowallet.natives")
+        java.io.File(dir, "tor").apply {
+            writeText("#!/bin/sh\necho \"Dec 06 10:00:00.000 [notice] args: $*\"\nsleep 30\n")
+            setExecutable(true, true)
+        }
+        val log = java.io.File(dir, "tor.log")
+        System.setProperty("kilowallet.natives", dir.path)
+        org.torproject.jni.TorService.logTo = log
+        val svc = org.torproject.jni.TorService()
+        try {
+            svc.onBind(null)
+            val end = System.currentTimeMillis() + 10_000
+            while (!log.exists() || log.length() == 0L) { require(System.currentTimeMillis() < end) { "no tor output" }; Thread.sleep(100) }
+            Thread.sleep(200)
+            val args = log.readText().substringAfter("args: ").trim().split(" ")
+            val rc = args[args.indexOf("-f") + 1]
+            assertEquals(rc, args[args.indexOf("--defaults-torrc") + 1])
+            assertTrue(rc.endsWith("kw-empty-torrc"))
+            assertEquals(0L, java.io.File(rc).length())
+        } finally {
+            svc.onDestroy()
+            if (old == null) System.clearProperty("kilowallet.natives") else System.setProperty("kilowallet.natives", old)
+            org.torproject.jni.TorService.logTo = null
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -30,7 +30,10 @@ class TorService : Service() {
         val dir = DesktopContext.root("tor")
         val portFile = File(dir, "socks-port")
         portFile.delete()
-        proc = ProcessBuilder(exe.path, "--DataDirectory", dir.path, "--SocksPort", "auto", "--ControlPort", "0",
+        // Our own empty torrc (and defaults): never the system's /etc/tor/torrc, whose onion services
+        // or User line a tor started by this user cannot honour ("Reading config failed": no Tor at all).
+        val rc = File(dir, "kw-empty-torrc").apply { if (!isFile || length() > 0L) writeText("") }
+        proc = ProcessBuilder(exe.path, "-f", rc.path, "--defaults-torrc", rc.path, "--DataDirectory", dir.path, "--SocksPort", "auto", "--ControlPort", "0",
             "--SocksPolicy", "accept 127.0.0.1", "--ClientOnly", "1", "--AvoidDiskWrites", "1",
             "--__OwningControllerProcess", ProcessHandle.current().pid().toString(),
             "--ControlPortWriteToFile", File(dir, "control-port").path, "--Log", "notice stdout")
