@@ -4,14 +4,12 @@
 # JVM loads like Android does: libgojni.so (Linux), gojni.dll (Windows), libgojni.dylib (macOS).
 # Output: $LND/mobile/build/desktop/.
 #
-# LND: a checkout of Kilombino/lnd at the pinned commit. With LND_OVERLAY=1 the files in
-# lnd-overlay/ are copied over it first: the gomobile go.mod and go.sum and the generated mobile
-# API (what lnrpc/gen_protos_docker.sh writes with COMPILE_MOBILE=1), as the Android engine was
-# built. Runs on Linux, macOS and Windows (Git Bash, with MinGW-w64's gcc).
+# LND: a checkout of Kilombino/lnd at the pinned commit (branch mobile-24.5: the Lightning Fork
+# tag plus the gomobile go.mod and go.sum and the generated mobile API, as the Android engine is
+# built). Runs on Linux, macOS and Windows (Git Bash, with MinGW-w64's gcc).
 set -e
 LND=${LND:?set LND to a checkout of the Lightning Fork (lnd) at the pinned commit}
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ "${LND_OVERLAY:-0}" = 1 ] && cp -R "$HERE/lnd-overlay/." "$LND/"
 cd "$LND"
 export GOTOOLCHAIN=local
 TC=$HOME/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.3.linux-amd64/bin

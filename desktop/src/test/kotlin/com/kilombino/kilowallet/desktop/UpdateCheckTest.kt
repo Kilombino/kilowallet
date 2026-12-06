@@ -46,6 +46,14 @@ class UpdateCheckTest {
         assertFalse(UpdateCheck.isNewer("v0.1.0-beta30-roblo1", "0.1.0-beta23"))
     }
 
+    /** beta28 (= Android 1.7.0) is the regular line with ROBLO: newer than every copy out there, and nothing it replaced is offered back. */
+    @Test fun beta28ReachesEveryLine() {
+        for (old in listOf("0.1.0-beta4", "0.1.0-beta23", "0.1.0-beta25", "0.1.0-beta26", "0.1.0-beta27", "0.1.0-beta24-roblo1", "0.1.0-beta24-roblo2"))
+            assertTrue(old, UpdateCheck.isNewer("v0.1.0-beta28", old))
+        for (old in listOf("v0.1.0-beta27", "v0.1.0-beta24-roblo2", "v0.1.0-beta9"))
+            assertFalse(old, UpdateCheck.isNewer(old, "0.1.0-beta28"))
+    }
+
     @Test fun theVersionComesFromTheSignedFileName() {
         assertEquals("0.1.0-beta6", UpdateCheck.signedVersion("Kilowallet-0.1.0-beta6-x86_64.AppImage"))
         assertEquals("0.1.0-beta6", UpdateCheck.signedVersion("kilowallet_0.1.0-beta6_amd64.deb"))

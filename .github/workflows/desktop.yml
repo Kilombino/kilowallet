@@ -3,8 +3,8 @@
 # tor from the Tor Project's expert bundle (pinned by hash, checked against its signed sums).
 # The packages are uploaded as this run's artifacts; the release (SHA256SUMS signed with the
 # release key, which never comes near CI) is made from them by hand.
-# ROBLO (desktop-roblo* branches, by hand only): the packages are cut from the JetBrains Runtime
-# with JCEF pinned in desktop/engines/JBR (Chromium for the Roblosats tab, bundled).
+# The packages are cut from the JetBrains Runtime with JCEF pinned in desktop/engines/JBR
+# (Chromium for the ROBLO tab, the Roblosats client, bundled).
 name: desktop
 
 on:
@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 env:
-  LND_REPO: paulscode/lightning-fork
-  LND_COMMIT: 7c8f252b13d37f4160cce1c5916477b3edca5565
+  LND_REPO: Kilombino/lnd
+  LND_COMMIT: 9154aa7fbd5534a1a3224c8ba4e23b0e11cc2a89
   ARK_REPO: Kilombino/paperclip-wallet-app
   ARK_COMMIT: 349d199250b407fdf84f0986e94e4f427d5a5f61
   GOBIND: golang.org/x/mobile/cmd/gobind@v0.0.0-20261011034528-197770444867
@@ -94,7 +94,7 @@ jobs:
         run: |
           go install "$GOBIND"
           [ "$RUNNER_OS" = Windows ] && gcc --version | head -1
-          LND="$GITHUB_WORKSPACE/lnd" LND_OVERLAY=1 bash kilowallet/desktop/engines/build-lnd.sh
+          LND="$GITHUB_WORKSPACE/lnd" bash kilowallet/desktop/engines/build-lnd.sh
           # The Java glue gobind wrote must be the one in this branch.
           diff -r --strip-trailing-cr lnd/mobile/build/desktop/java/go kilowallet/desktop/src/main/java/go
           diff -r --strip-trailing-cr lnd/mobile/build/desktop/java/lndmobile kilowallet/desktop/src/main/java/lndmobile

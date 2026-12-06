@@ -48,7 +48,7 @@ for a separate data folder).
 ## Windows and macOS
 
 Built by `.github/workflows/desktop.yml` on GitHub's runners from this branch: the engines from
-the same pinned commits (with `engines/lnd-overlay` over LND, as the Android engine was built),
+the same pinned commits as the Android engines (LND from Kilombino/lnd, branch mobile-24.5),
 tor from the Tor Project's expert bundle pinned by hash, the tests run, then an .msi
 (`Kilowallet-<v>-windows-x64.msi`) and two .dmg (`-macos-arm64`, `-macos-x64`). The release key
 is not in CI: the packages are signed into SHA256SUMS afterwards, with the Linux ones.
@@ -67,7 +67,8 @@ sha256sum -c SHA256SUMS
 
 The .deb installs on Ubuntu 24.04+ and Debian 12/13 (each renamed library has its Debian name as
 an alternative); the AppImage runs on other distributions with glibc 2.34 or newer (Ubuntu 22.04,
-Debian 12, Fedora 35 and later): its Java runtime is Temurin's, and the two engines need 2.34.
+Debian 12, Fedora 35 and later): its Java runtime is the JetBrains Runtime with JCEF (Chromium for
+the ROBLO tab), and the two engines need 2.34.
 
 ## What the password protects, and what it does not
 
