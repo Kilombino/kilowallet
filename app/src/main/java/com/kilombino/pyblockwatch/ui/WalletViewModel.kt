@@ -346,6 +346,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             scan(chain); return
         }
         if (refreshJobs[chain]?.isActive == true) return
+        // How far this wallet has handed out addresses (on either chain), worked out now, before
+        // a switch to the other wallet could change what [nextUnused] reads.
+        val walkTo = walkTo(null); val extra = extraAccount()
         refreshJobs[chain] = viewModelScope.launch {
             updateIf(xpub, chain) { it.copy(refreshing = "connecting") }
             try { runCatching {
@@ -363,7 +366,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 val quick = !full && !ws.fullLookDue(chain)
                 val started = System.currentTimeMillis()
                 var lastShown = 0L
-                scanner.scan(xpub, chain, endpoint, pin, ws.scriptType, ws.gapLimit, extraAccount(), quick).collect { ev ->
+                scanner.scan(xpub, chain, endpoint, pin, ws.scriptType, ws.gapLimit, extra, quick, walkTo).collect { ev ->
                     when (ev) {
                         is ScanEvent.Connected ->
                             if (pin == null && ev.fingerprint != null) ws.pinFingerprint(endpoint, ev.fingerprint)
@@ -771,6 +774,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         jobs[chain]?.cancel()
         val endpoint = ws.endpoint(chain)
         val pin = ws.pinnedFingerprint(endpoint)
+        val walkTo = walkTo(null); val extra = extraAccount()
 
         jobs[chain] = viewModelScope.launch {
             val found = mutableListOf<AddressRow>()
@@ -779,7 +783,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             // of times in a scan, and copied the growing list each time.
             var progress: ScanPhase.Scanning? = null
             var lastShown = 0L
-            scanner.scan(xpub, chain, endpoint, pin, ws.scriptType, ws.gapLimit, extraAccount()).collect { ev ->
+            scanner.scan(xpub, chain, endpoint, pin, ws.scriptType, ws.gapLimit, extra, walkTo = walkTo).collect { ev ->
                 when (ev) {
                     is ScanEvent.Deriving -> progress = ScanPhase.Scanning(ev.path, ev.chainIndex, 0, 20)
                     is ScanEvent.GapProgress -> progress = progress?.copy(gapUsed = ev.consecutiveEmpty, gapLimit = ev.gapLimit)
@@ -848,7 +852,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     private fun snapshotFile(chain: Chain): java.io.File? {
         val xpub = _state.value.xpub ?: return null
         val id = com.kilombino.pyblockwatch.crypto.Hashes.sha256(
-            "$xpub|${_state.value.scriptType}|${extraAccount()?.xpub ?: ""}|${chain.name}".toByteArray())
+            "$xpub|${_state.value.scriptType}|${_state.value.taprootXpub?.takeIf { _state.value.isHot } ?: ""}|${chain.name}".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(24)
         return java.io.File(java.io.File(getApplication<Application>().noBackupFilesDir, "snapshots"), id)
     }
@@ -2013,7 +2017,17 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The hot wallet's Taproot account, scanned next to the main one once it exists. */
     private fun extraAccount(): Scanner.Extra? =
-        _state.value.taprootXpub?.takeIf { _state.value.isHot }?.let { Scanner.Extra(it, ScriptType.P2TR) }
+        _state.value.taprootXpub?.takeIf { _state.value.isHot }?.let { Scanner.Extra(it, ScriptType.P2TR, walkTo(ScriptType.P2TR)) }
+
+    /**
+     * How far a look at either chain must walk each branch of the account [tag] picks before the
+     * gap limit may end it: past every index used on EITHER chain, remembered, or held by a
+     * coinjoin ([nextUnused]). A send takes its change index from that same count, so a look
+     * that stopped at this chain's own last used address plus the gap missed the change of a
+     * send on the chain with fewer addresses used, and the next send reused that address.
+     */
+    private fun walkTo(tag: ScriptType?): Map<Int, Int> =
+        if (xpubFor(tag) == null) emptyMap() else (0..1).associateWith { nextUnused(it, tag) }
 
     /** How many of [coins] are Taproot: they weigh less than the native SegWit ones. */
     private fun taprootIn(coins: List<Scanner.SpendableUtxo>): Int = coins.count { typeFor(it.type) == ScriptType.P2TR }
@@ -2113,6 +2127,26 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             com.kilombino.pyblockwatch.crypto.Address.scriptPubKey(pub, type).toList()
         }
 
+    /**
+     * A send of ours just went out: the addresses of this wallet it pays (its change, a payment
+     * to ourselves) count as used from now on, on both chains, before any look has found them.
+     * Otherwise the next send, on either chain, could pick the same change address again while
+     * no look had seen it used yet. Only indexes at or past what is already counted are checked.
+     */
+    private fun noteOwnOutputs(outputs: List<com.kilombino.pyblockwatch.crypto.TxBuilder.Output>) = runCatching {
+        val scripts = outputs.map { it.scriptPubKey.toList() }.toSet()
+        for (tag in listOf(null, ScriptType.P2TR)) {
+            val xpub = xpubFor(tag) ?: continue
+            val type = typeFor(tag)
+            for (ci in 0..1) {
+                val from = store.usedTop(xpub, ci, type)
+                val last = (from until nextUnused(ci, tag) + store.gapLimit)
+                    .lastOrNull { derivedScript(xpub, ci, it, type) in scripts } ?: continue
+                store.noteUsedTop(xpub, ci, last + 1, type)
+            }
+        }
+    }
+
     /** Remember how far each branch has been used, so the other chain knows before its own scan. */
     private fun noteUsed(rows: List<AddressRow>) {
         for (tag in listOf(null, ScriptType.P2TR)) {
@@ -2207,6 +2241,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 val txid = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     scanner.broadcast(signed.rawHex, endpoint, pin)
                 }
+                noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
                 // A coin of a waiting pool went: give up that seat, so the pool doesn't wait on it.
                 com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.leavePools(getApplication(), draft.leavesPools)
@@ -2318,6 +2353,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 val pin = store.pinnedFingerprint(endpoint)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { scanner.broadcast(signed.rawHex, endpoint, pin) }
             }.onSuccess { txid ->
+                noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
                 refresh(draft.chain)
             }.onFailure { e ->

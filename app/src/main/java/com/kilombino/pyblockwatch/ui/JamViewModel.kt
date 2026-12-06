@@ -161,7 +161,7 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             val found = mutableListOf<AddressRow>()
             var last = 0L
-            scanner.scanAccounts(JamWatch.accounts(e), JamWatch.fixed(e), endpoint, pin, store.gapLimit).collect { ev ->
+            scanner.scanAccounts(JamWatch.accounts(e, store), JamWatch.fixed(e), endpoint, pin, store.gapLimit).collect { ev ->
                 when (ev) {
                     is ScanEvent.Connecting -> _state.update { it.copy(phase = ScanPhase.Connecting(ev.endpoint), stale = it.stale) }
                     is ScanEvent.Connected -> {
