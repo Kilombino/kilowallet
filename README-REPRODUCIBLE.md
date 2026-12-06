@@ -59,7 +59,8 @@ producing a quietly different APK. Inspect or regenerate with:
 ## 4. Build
 
 First rebuild the Ark engine (§8) and place it at
-`app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`. Then:
+`app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`, and (since 1.7.0) the Roblosats client
+zip into `roblo-client/` (§10). Then:
 
 ```
 ./gradlew clean assembleRelease
@@ -161,7 +162,7 @@ anything lives: two clean clones in different directories produced that identica
 `tor-engine/ENGINE` pins the tag, commit, features, toolchain and SHA-256. To rebuild:
 
 ```
-git clone --branch arti-v2.7.0 https://gitlab.torproject.org/tpo/core/arti
+git clone --branch arti-v2.9.0 https://gitlab.torproject.org/tpo/core/arti
 ARTI=$PWD/arti tor-engine/build.sh arm64-v8a
 cp arti/target/aarch64-linux-android/release-small/arti app/src/main/jniLibs/arm64-v8a/libarti.so
 ```
@@ -170,7 +171,28 @@ cp arti/target/aarch64-linux-android/release-small/arti app/src/main/jniLibs/arm
 profile with all symbols stripped, and path remapping, so the program has no build paths in it and the same bytes come out
 on any machine with the same toolchain; its SHA-256 must equal `sha256=` in `ENGINE`. Features:
 a SOCKS proxy with `.onion` client support, rustls (no OpenSSL) and SQLite built in; no onion
-service hosting, bridges or pluggable transports. (1.1.7-beta1 shipped
+service hosting, bridges or pluggable transports. (1.1.7-beta2 to 1.6.7 shipped Arti 2.7.0,
+`593badad3adc2825153546757fd92e120916bd02c5c012cd6c1bcf319ba09d05` (tag arti-v2.7.0); 1.1.7-beta1 shipped
 `b4b50742a24ff3dc540e6fbad4c269c68f515982314629551a0b9834f584d846`, the same build with only debug
 info stripped.)
 
+
+## 10. The Roblosats client
+
+The 🤖 ROBLO tab shows the Roblosats client (AGPL-3.0) in a WebView. Since 1.7.0 it is in every
+build, the release one included, so `assembleRelease` needs the client zip next to `CLIENT`.
+`roblo-client/CLIENT` pins the client's repository, commit and
+SHA-256, and `verifyRobloClient` checks the zip before it is unpacked into `assets/roblo/`. To rebuild
+it (the zip is not committed):
+
+```
+git clone --branch <branch from CLIENT> https://github.com/Kilombino/roblosats
+cd roblosats && git checkout <commit from CLIENT>
+(cd frontend && npm ci)
+scripts/kilowallet-client.sh <tag from CLIENT> /path/to/kilowallet/roblo-client
+```
+
+The script builds from a copy of the commit in a fixed folder (`/tmp/roblo-client-build`: webpack
+names the WebAssembly files after the modules' paths) and writes the zip with sorted entries, a fixed
+date and fixed permissions, so the same commit and lock file give the same SHA-256. The zip carries
+the client's `LICENSE` and a `SOURCE` file with its commit.

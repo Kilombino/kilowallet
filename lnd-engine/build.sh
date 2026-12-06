@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
-# Kilombino/lnd branch neutrino-blake2b-2: tag v0.21.4-beta-blake2b.21.1 + gomobile, the generated
+# Kilombino/lnd branch mobile-24.5: tag v0.21.8-beta-blake2b.24.5 + gomobile, the generated
 # mobile wrappers and neutrino from paulscode/neutrino-blake2b v0.17.1-blake2b.2.
-cd "${LND_DIR:-/mnt/datos2/lnd-mobile-n2}"
+cd "${LND_DIR:-/mnt/datos2/lnd-mobile-245}"
 export ANDROID_HOME=$HOME/Android/Sdk ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/27.1.12297006
 export GOMAXPROCS=3 GOTOOLCHAIN=local PATH=$HOME/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.3.linux-amd64/bin:$PATH
 # Neutrino that advertises NODE_BLAKE2B (Knots 29.4.3 serves headers past the fork only to such peers):

@@ -90,12 +90,24 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisible.value = true
+        if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) com.kilombino.pyblockwatch.roblo.RobloWeb.appShown()
     }
 
     override fun onStop() {
         super.onStop()
         AppVisible.value = false
+        if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) com.kilombino.pyblockwatch.roblo.RobloWeb.appHidden()
         StreetMode.lock()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) com.kilombino.pyblockwatch.roblo.RobloWeb.onTrimMemory(level, AppVisible.value)
+    }
+
+    override fun onDestroy() {
+        if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) com.kilombino.pyblockwatch.roblo.RobloWeb.detach(this)
+        super.onDestroy()
     }
 
     // A notification asks to open its tab (BTC, SPAMCOIN, ARK, COINJOIN), refreshed.
@@ -103,6 +115,19 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         com.kilombino.pyblockwatch.data.OpenTab.from(intent)
+        robloLink(intent)
+    }
+
+    /** A Roblosats notification was tapped: remember its order for the page and ask to open ROBLO. */
+    private fun robloLink(intent: Intent?) {
+        if (!com.kilombino.pyblockwatch.BuildConfig.ROBLO || intent?.action != com.kilombino.pyblockwatch.roblo.RobloLinks.ACTION) return
+        val nav = com.kilombino.pyblockwatch.roblo.RobloLinks.navigation(
+            intent.getStringExtra(com.kilombino.pyblockwatch.roblo.RobloLinks.EXTRA_PATH),
+            intent.getStringExtra(com.kilombino.pyblockwatch.roblo.RobloLinks.EXTRA_ROBOT)) ?: return
+        com.kilombino.pyblockwatch.roblo.RobloLinks.pending = nav
+        com.kilombino.pyblockwatch.roblo.RobloLinks.asked.value++
+        // handled once: a later recreation of the activity must not open it again
+        intent.action = Intent.ACTION_MAIN
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +137,7 @@ class MainActivity : FragmentActivity() {
         com.kilombino.pyblockwatch.data.JoinMarket.testNetworksAllowed =
             (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         com.kilombino.pyblockwatch.data.OpenTab.from(intent)
+        robloLink(intent)
         // A coinjoin round left running (app killed, updated, phone restarted) picks up again.
         // Looked for off the main thread: it opens each round's key from the Keystore.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -122,6 +148,7 @@ class MainActivity : FragmentActivity() {
         }
         enableEdgeToEdge()
         StreetMode.init(this)
+        BalanceUnit.init(this)
         com.kilombino.pyblockwatch.chain.Tor.install(this)
         setContent {
             PyBlockWatchTheme {
@@ -144,6 +171,18 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(openTab) {
                     if (state.uiMode == "simple" && (openTab == com.kilombino.pyblockwatch.data.OpenTab.ARK ||
                             openTab == com.kilombino.pyblockwatch.data.OpenTab.COINJOIN)) vm.setUiMode("advanced")
+                }
+                // A Roblosats notification: ROBLO after the fingerprint (as its button asks), then its order.
+                if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) {
+                    val robloAsked by com.kilombino.pyblockwatch.roblo.RobloLinks.asked.collectAsState()
+                    LaunchedEffect(robloAsked, state.hasWallet) {
+                        if (robloAsked == 0 || com.kilombino.pyblockwatch.roblo.RobloLinks.pending.isEmpty() || !state.hasWallet) return@LaunchedEffect
+                        // From a cold start the prompt can only show once the activity is resumed.
+                        lifecycle.withResumed { }
+                        if (state.robloView) com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow()
+                        else Biometric.confirm(this@MainActivity, "Open Roblosats", "Unlock to see your robots and orders",
+                            onSuccess = { vm.viewRoblo(); com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow() }, onError = {})
+                    }
                 }
                 // A payment's notification opens BTC on the wallet it is about; the other wallet after the
                 // fingerprint, as its button at the top asks.
@@ -351,7 +390,10 @@ class MainActivity : FragmentActivity() {
                     }
                     // A JoinBlaket payment going (or just ended): its sheet over whatever is on screen.
                     JoinBlaketSheet(Good, vm.explorerFor(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B))
-                    if (state.jamView && !state.setupMode) {
+                    if (com.kilombino.pyblockwatch.BuildConfig.ROBLO && state.robloView && !state.setupMode) {
+                        // 🤖 ROBLO: the Roblosats client, its page kept alive between tabs.
+                        com.kilombino.pyblockwatch.roblo.RobloScreen(state, vm)
+                    } else if (state.jamView && !state.setupMode) {
                         // The JoinMarket wallet (Jam, read-only): its own screen, no simple mode.
                         val jvm: JamViewModel = viewModel()
                         JamScreen(vm, jvm, onToggleNotifications = { on -> toggleNotifications(vm, on) })
@@ -869,13 +911,21 @@ private fun BalanceCard(
         Spacer(Modifier.height(6.dp))
         // Sats is the primary figure — an exact integer count, never rounded to bitcoin.
         if (StreetMode.hidden) Text(StreetMode.MASK, style = MaterialTheme.typography.headlineMedium, color = accent)
-        else Row(verticalAlignment = Alignment.Bottom) {
-            Text(groupSats(cs.total), style = MaterialTheme.typography.displayLarge, color = accent)
+        // sats (exact, no decimals) or BTC, as the switch under it says.
+        val satsUnit = if (chain == Chain.BLAKE2B) "sats" else "poolsats"
+        val coin = if (chain == Chain.BLAKE2B) "BTC" else "Spamcoin"
+        if (!StreetMode.hidden) Row(verticalAlignment = Alignment.Bottom) {
+            val (fig, unit) = BalanceUnit.big(cs.total, satsUnit, coin)
+            Text(fig, style = if (BalanceUnit.inBtc) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
+                 color = accent)
             Spacer(Modifier.width(8.dp))
-            Text(if (chain == Chain.BLAKE2B) "sats" else "poolsats", style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
+            Text(unit, style = MaterialTheme.typography.titleLarge, color = accent.copy(alpha = 0.7f))
         }
-        Text(street("%.8f ₿".format(cs.total / 100_000_000.0)),
-             style = MaterialTheme.typography.bodySmall, color = TextFaint)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(street(BalanceUnit.small(cs.total, satsUnit, coin)),
+                 style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.weight(1f))
+            BalanceUnitToggle(accent, coin)
+        }
 
         // Value in the chosen currency, the same choice as in simple mode and Ark.
         Spacer(Modifier.height(8.dp))

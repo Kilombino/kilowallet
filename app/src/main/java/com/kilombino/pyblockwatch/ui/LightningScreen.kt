@@ -411,6 +411,8 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
     }
 
     InboundPanel(accent, s, onTx = { showTx = "Funding transaction" to it })
+    // Lightning → on-chain through Kiloswap: room in the channels, coins on-chain.
+    if (s.channels.isNotEmpty()) KiloswapPanel(vm, accent, s)
 
 
     Panel(accent = Warn) {
@@ -867,7 +869,7 @@ private fun BridgePay(accent: Color, invoice: String, sha: Lnd.PayReq, est: com.
                 if (sha.description.isNotBlank()) Text("“${sha.description}”", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                 Text("Invoice: ${groupSats(sha.sats)} sats SHA-256", style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 Text("You pay about ${groupSats(est.paySat)} sats BTC", style = MaterialTheme.typography.titleMedium, color = accent)
-                Text("Bridge fee ${"%.2f".format(est.spread * 100)} %, at the market price (NonKYC, checked against its BTCB2/USDT market). " +
+                Text("Bridge fee ${"%.2f".format(est.spread * 100)} %, at the market price (NonKYC, checked against its USDT market). " +
                     "If the price moves before paying, at most ${groupSats(est.maxPaySat)} sats; above that nothing is paid. " +
                     "Plus the routing fee to the bridge, at most ${groupSats(feeLimit)} sats.",
                     style = MaterialTheme.typography.bodySmall, color = TextSoft)
