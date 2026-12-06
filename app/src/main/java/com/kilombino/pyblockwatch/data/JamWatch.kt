@@ -18,6 +18,14 @@ object JamWatch {
     fun accounts(e: JoinMarket.Export): List<Scanner.Account> =
         e.xpubs.mapIndexed { md, x -> Scanner.Account(normalized(x), ScriptType.P2WPKH, accountIndex = md, jar = md) }
 
+    /**
+     * [accounts], each walked at least as far as the watcher already follows it ([knownRows]:
+     * every address used so far): a look must not stop short of what the watcher has seen used.
+     */
+    fun accounts(e: JoinMarket.Export, store: Store): List<Scanner.Account> = accounts(e).map { a ->
+        a.copy(walkTo = (0..1).associateWith { store.usedTop(a.xpub, it, ScriptType.P2WPKH) })
+    }
+
     /** The bonds: fixed P2WSH scripts on mixdepth 0's branch 2. */
     fun fixed(e: JoinMarket.Export): List<Scanner.Fixed> = JoinMarket.bondScripts(e).map {
         Scanner.Fixed(it.address, it.scriptHash, it.path, JoinMarket.BOND_BRANCH, it.bond.timenumber, jar = 0)
