@@ -143,7 +143,8 @@ class I18nTest {
             com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.NO_TOR, com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.CHAIN)
         val keys = reasons + listOf("🔀 PAY THROUGH JOINBLAKET", "No confirmed bc1q coins to pay from.", "Pay through JoinBlaket",
             "Unlock to let the CoinJoin use your coins", "Another JoinBlaket payment is going: wait for it to end.",
-            "One recipient only: JoinBlaket pays one address per CoinJoin.", "Only plain bc1q addresses can be paid through JoinBlaket.",
+            "One recipient only: JoinBlaket pays one address per CoinJoin.", "JoinBlaket pays a plain address (bc1q, bc1p, 1… or 3…), not a silent payment (sp1…) or a user@domain name.",
+            "Less privacy with this address", "PAY ANYWAY",
             "JoinBlaket needs a spending wallet with native SegWit (bc1q) addresses.",
             "You confirm the makers' fees and the mining fee before anything is signed. It takes a few minutes, over Tor.",
             "🔀 Pay through JoinBlaket", "Paying {0} sats to {1}", "📋 COPY LOG", "LOG COPIED ✓",
@@ -156,7 +157,7 @@ class I18nTest {
             "Connecting to JoinBlaket through Tor…", "Reading the makers' offers…", "Checking the makers' fidelity bonds…",
             "Confirm the CoinJoin: open the app.", "Waiting for the makers: {0} of {1} ready", "Collecting the makers' signatures…",
             "Signing and broadcasting…", "the amount must be above zero", "no coins to pay from", "the number of makers is wrong",
-            "the address is not valid", "only native SegWit (bc1q) addresses look like the makers' outputs",
+            "the address is not valid", "JoinBlaket can't pay this kind of address",
             "the change address is not valid", "the same coin twice")
         for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
             val o = JSONObject(File(dir, "$l.json").readText())

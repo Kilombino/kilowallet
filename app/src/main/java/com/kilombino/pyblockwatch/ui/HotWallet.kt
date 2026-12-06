@@ -986,7 +986,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                     jbMaxBusy = true
                                     jbScope.launch {
                                         try {
-                                            val max = runCatching { vm.joinBlaketMax(ticked, rate, makers) }.getOrDefault(0L)
+                                            val max = runCatching { vm.joinBlaketMax(ticked, rate, makers, to.trim()) }.getOrDefault(0L)
                                             if (max > 0) { amount = max.toString(); jbMax = amount to makers; jbError = null }
                                             else jbError = "Your coins don't cover a CoinJoin's fees."
                                         } finally { jbMaxBusy = false }
@@ -996,19 +996,20 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                             }
                         }
                     }
-                    // One recipient, a bc1q address (the CoinJoin's equal outputs are all native SegWit), an amount the
-                    // makers take, and no other JoinBlaket payment going.
+                    // One recipient, any plain address (a script or Taproot one stands out among the CoinJoin's
+                    // single-key bc1q outputs: warned before paying), an amount the makers take, and no other
+                    // JoinBlaket payment going.
                     val jbTo = to.trim()
                     val jbAmount = amount.toLongOrNull() ?: 0L
-                    val jbRecipientOk = remember(jbTo) {
-                        runCatching { com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(jbTo) }.getOrNull()
-                            ?.let { it.size == 22 && it[0] == 0.toByte() } == true
-                    }
+                    val jbKind = remember(jbTo) { com.kilombino.pyblockwatch.joinblaket.JbDestination.of(jbTo) }
+                    val jbRecipientOk = jbKind != null
+                    val jbStandsOut = jbKind?.standsOut == true
+                    var jbAskStandsOut by remember { mutableStateOf(false) }
                     val jbBusy by com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.state.collectAsState()
                     val jbRunning = jbBusy?.finished == false
                     val jbReady = m != null && jbTakes && extraTo.isEmpty() && jbAmount > 0 && jbRecipientOk &&
                         vm.coinjoinSupported() && !jbRunning && (!coinControl || selectedOutpoints.isNotEmpty())
-                    androidx.compose.material3.OutlinedButton(onClick = {
+                    val startJb: () -> Unit = {
                         jbError = null
                         val ticked = if (coinControl) (state.utxos ?: emptyList()).filter { "${it.txid}:${it.vout}" in selectedOutpoints } else emptyList()
                         val rate = feeRate.toDoubleOrNull() ?: 1.0
@@ -1058,18 +1059,29 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 },
                                 onError = { jbError = it })
                         }
-                    }, enabled = jbReady, modifier = Modifier.fillMaxWidth()) {
+                    }
+                    if (jbAskStandsOut) AlertDialog(
+                        onDismissRequest = { jbAskStandsOut = false },
+                        title = { Text("Less privacy with this address") },
+                        text = { Text(JB_STANDS_OUT) },
+                        confirmButton = { TextButton(onClick = { jbAskStandsOut = false; startJb() }) { Text("PAY ANYWAY", color = Warn) } },
+                        dismissButton = { TextButton(onClick = { jbAskStandsOut = false }) { Text("CANCEL", color = TextSoft) } },
+                        containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
+                    )
+                    androidx.compose.material3.OutlinedButton(onClick = { if (jbStandsOut) jbAskStandsOut = true else startJb() },
+                        enabled = jbReady, modifier = Modifier.fillMaxWidth()) {
                         Text("🔀 PAY THROUGH JOINBLAKET", color = if (jbReady) accent else TextFaint, style = MaterialTheme.typography.bodyMedium)
                     }
                     val jbWhy = when {
                         m == null || !jbTakes || jbAmount <= 0 -> null
                         extraTo.isNotEmpty() -> "One recipient only: JoinBlaket pays one address per CoinJoin."
-                        !jbRecipientOk -> "Only plain bc1q addresses can be paid through JoinBlaket."
+                        !jbRecipientOk -> "JoinBlaket pays a plain address (bc1q, bc1p, 1… or 3…), not a silent payment (sp1…) or a user@domain name."
                         !vm.coinjoinSupported() -> "JoinBlaket needs a spending wallet with native SegWit (bc1q) addresses."
                         jbRunning -> "Another JoinBlaket payment is going: wait for it to end."
                         else -> "You confirm the makers' fees and the mining fee before anything is signed. It takes a few minutes, over Tor."
                     }
                     jbWhy?.let { Text(it, color = TextFaint, style = small) }
+                    if (jbStandsOut && m != null && jbTakes && jbAmount > 0) Text(JB_STANDS_OUT, color = Warn, style = small)
                     jbError?.let { Text(it, color = Bad, style = small) }
                 }
 
@@ -1486,3 +1498,7 @@ private const val JB_WAIT_UNCONFIRMED =
     "Your coin is still unconfirmed: it needs {0} confirmations before it can open a CoinJoin (~{1} min)."
 private const val JB_NO_BIG_COIN =
     "None of these coins can open this CoinJoin: one needs at least {0} sats (20% of the amount)."
+
+/** JoinBlaket to a script or Taproot address: allowed, but its output stands out among the CoinJoin's bc1q ones. */
+internal const val JB_STANDS_OUT =
+    "This is a script or Taproot address, not a single-key bc1q. The CoinJoin outputs are all single-key bc1q, so this payment output will stand out: much less privacy than a normal JoinBlaket payment."
