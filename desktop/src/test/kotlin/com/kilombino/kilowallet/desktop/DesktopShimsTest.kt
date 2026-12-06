@@ -85,7 +85,7 @@ class DesktopShimsTest {
         val dir = kotlin.io.path.createTempDirectory("kw-fake-tor").toFile()
         val old = System.getProperty("kilowallet.natives")
         java.io.File(dir, "tor").apply {
-            writeText("#!/bin/sh\necho \"Dec 06 10:00:00.000 [notice] args: $*\"\nsleep 30\n")
+            writeText("#!/bin/sh\nfor a in \"$@\"; do echo \"arg: \$a\"; done\nsleep 30\n")
             setExecutable(true, true)
         }
         val log = java.io.File(dir, "tor.log")
@@ -97,7 +97,8 @@ class DesktopShimsTest {
             val end = System.currentTimeMillis() + 10_000
             while (!log.exists() || log.length() == 0L) { require(System.currentTimeMillis() < end) { "no tor output" }; Thread.sleep(100) }
             Thread.sleep(200)
-            val args = log.readText().substringAfter("args: ").trim().split(" ")
+            // one line per argument: the data folder may have a space in it (macOS: Application Support)
+            val args = log.readLines().filter { it.startsWith("arg: ") }.map { it.removePrefix("arg: ") }
             val rc = args[args.indexOf("-f") + 1]
             assertEquals(rc, args[args.indexOf("--defaults-torrc") + 1])
             assertTrue(rc.endsWith("kw-empty-torrc"))
