@@ -2457,9 +2457,14 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * makers at about [feeRate], after the makers' fees and the CoinJoin's mining fee as the
      * round reserves them ([com.kilombino.pyblockwatch.joinblaket.TakerBudget]). 0 if they can't.
      */
-    suspend fun joinBlaketMax(ticked: List<Scanner.SpendableUtxo>, feeRate: Double, makers: Int): Long {
+    suspend fun joinBlaketMax(ticked: List<Scanner.SpendableUtxo>, feeRate: Double, makers: Int, recipient: String = ""): Long {
         val coins = joinBlaketCoins(ticked)
-        return com.kilombino.pyblockwatch.joinblaket.TakerBudget.maxAmount(coins.sumOf { it.value }, coins.size, makers, feeRate)
+        // A script or Taproot recipient makes our CoinJoin output bigger (P2WSH/P2TR 43 vbytes, not 31): its fee counts too.
+        val extra = runCatching {
+            com.kilombino.pyblockwatch.joinblaket.Fees.extraOutputVbytes(com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim()))
+        }.getOrDefault(0L)
+        return com.kilombino.pyblockwatch.joinblaket.TakerBudget.maxAmount(coins.sumOf { it.value }, coins.size, makers, feeRate,
+            extraVbytes = extra)
     }
 
     /** Can this wallet take part: a spending wallet with native SegWit (bc1q) addresses. */

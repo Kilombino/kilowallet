@@ -87,11 +87,25 @@ object Fees {
         return fees
     }
 
-    /** `estimate_p2wpkh_vsize`: 68 per input, 31 per output, 11 overhead. */
-    fun vsizeEstimate(inputs: Int, outputs: Int): Long = inputs * 68L + outputs * 31L + 11
+    /** A P2WPKH output: 8 bytes of value, 1 of script length, 22 of script. */
+    const val P2WPKH_OUTPUT_VBYTES = 31L
+
+    /**
+     * `estimate_p2wpkh_vsize`: 68 per input, 31 per output, 11 overhead; plus [extraVbytes] for a
+     * destination that is not P2WPKH ([extraOutputVbytes]: our CoinJoin output pays any address).
+     */
+    fun vsizeEstimate(inputs: Int, outputs: Int, extraVbytes: Long = 0): Long =
+        inputs * 68L + outputs * P2WPKH_OUTPUT_VBYTES + 11 + extraVbytes
 
     /** `_estimate_tx_fee`: `ceil(vsize_estimate * rate)`. */
-    fun txFee(inputs: Int, outputs: Int, rate: Double): Long = ceil(vsizeEstimate(inputs, outputs) * rate).toLong()
+    fun txFee(inputs: Int, outputs: Int, rate: Double, extraVbytes: Long = 0): Long =
+        ceil(vsizeEstimate(inputs, outputs, extraVbytes) * rate).toLong()
+
+    /** An output's size: 8 bytes of value, 1 of script length, the script (P2WPKH 31, P2SH 32, P2PKH 34, P2WSH/P2TR 43). */
+    fun outputVbytes(scriptPubKey: ByteArray): Long = 8L + 1 + scriptPubKey.size
+
+    /** What an output to [scriptPubKey] adds over a P2WPKH one (0 for P2WPKH, 12 for P2WSH or P2TR). */
+    fun extraOutputVbytes(scriptPubKey: ByteArray): Long = maxOf(0L, outputVbytes(scriptPubKey) - P2WPKH_OUTPUT_VBYTES)
 
     /** Outputs of a normal (non-sweep) CoinJoin: our cj + change and one cj + change per maker. */
     fun outputCount(makers: Int): Int = 1 + makers + 1 + makers
@@ -134,9 +148,12 @@ object Fees {
      * minus all output values, non-negative, at most `maxRate * vsize_estimate`, at least
      * `minRate * vsize_estimate`. Returns null if fine, else the reason.
      */
-    fun checkMinerFee(totalIn: Long, totalOut: Long, inputs: Int, outputs: Int, maxRate: Double = 100.0, minRate: Double? = 1.0): String? {
+    fun checkMinerFee(
+        totalIn: Long, totalOut: Long, inputs: Int, outputs: Int, maxRate: Double = 100.0, minRate: Double? = 1.0,
+        extraVbytes: Long = 0,
+    ): String? {
         val fee = totalIn - totalOut
-        val vsize = vsizeEstimate(inputs, outputs)
+        val vsize = vsizeEstimate(inputs, outputs, extraVbytes)
         if (fee < 0) return "CoinJoin has a negative miner fee"
         if (fee > maxRate * vsize) return "miner fee rate above the safety cap"
         if (minRate != null && fee < minRate * vsize) return "miner fee rate below the minimum"

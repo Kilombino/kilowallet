@@ -130,7 +130,8 @@ class TakerSessionTest {
     private class Run(val result: TakerResult, val env: Env, val pushed: List<String>, val store: FileCommitmentStore, val coin: TakerCoin)
 
     private fun run(chain: FakeChain, makers: List<FakeMaker>, n: Int, minimum: Int,
-                    coinValue: Long = 50_000_000, amount: Long = 10_000_000, cjfee: String = "0.0002"): Run {
+                    coinValue: Long = 50_000_000, amount: Long = 10_000_000, cjfee: String = "0.0002",
+                    recipient: String = address()): Run {
         val k = key()
         val coin = TakerCoin(txid(), 1, coinValue, k, tip - 9)
         chain.utxos[coin.outpoint] = IoauthCheck.ChainUtxo(coin.value, coin.scriptPubKey, 10)
@@ -138,7 +139,7 @@ class TakerSessionTest {
         val store = FileCommitmentStore(File.createTempFile("cmt", ".json").apply { delete(); deleteOnExit() })
         directory(chain, makers, pushed, cjfee).use { dir ->
             val env = Env(chain, dir.port, store)
-            val r = runBlocking { TakerSession(env, config).run(TakerRequest(address(), amount, 2.0, listOf(coin), address(), n, minimum)) }
+            val r = runBlocking { TakerSession(env, config).run(TakerRequest(recipient, amount, 2.0, listOf(coin), address(), n, minimum)) }
             dir.finish()
             return Run(r, env, pushed, store, coin)
         }
@@ -246,6 +247,34 @@ class TakerSessionTest {
         assertTrue(reason, reason.endsWith(TakerText.fill("Lower the amount to {0} sats or tick another coin.", max)))
         assertTrue(r.pushed.isEmpty() && r.env.broadcasts.isEmpty())
         assertFalse("nothing went to the makers", "Confirm" in r.env.steps)
+    }
+
+    /**
+     * A P2WSH or P2TR recipient (1.7.1): the round pays it, as JoinMarket-NG does, and counts its
+     * bigger output (43 vbytes, not 31) in the mining fee: MAX for it is a little lower, and paying
+     * exactly that MAX still passes the round's own checks (the makers don't mind the type).
+     */
+    @Test fun paysScriptAndTaprootRecipients() {
+        val coins = 1_000_000L
+        for (version in listOf(0, 1)) {
+            val program = ByteArray(32).also(rng::nextBytes)
+            val to = com.kilombino.pyblockwatch.crypto.Bech32.encodeSegwit(net.hrp, version, program)
+            val script = net.scriptPubKey(to)
+            assertEquals(12L, Fees.extraOutputVbytes(script))
+            val max = TakerBudget.maxAmount(coins, 1, 2, 2.0, config, extraVbytes = 12)
+            assertTrue(max < TakerBudget.maxAmount(coins, 1, 2, 2.0, config))
+            val chain = FakeChain()
+            val r = run(chain, listOf(FakeMaker(chain, 100_000), FakeMaker(chain, 100_000)), n = 2, minimum = 1,
+                coinValue = coins, amount = max, cjfee = "0.001", recipient = to)
+            val sent = r.result as TakerResult.Sent
+            assertEquals(2, sent.makers)
+            val tx = TxParse.parse(sent.rawHex)
+            val pay = tx.outputs.filter { it.scriptPubKey.contentEquals(script) }
+            assertEquals(1, pay.size); assertEquals(max, pay[0].value)
+            // our share of the mining fee covers the real size, the 12 extra vbytes included (at the 1 sat/vB floor at least)
+            val outputs = tx.outputs.size; val inputs = tx.inputs.size
+            assertTrue(sent.txFee >= Fees.txFee(inputs, outputs, 1.0, 12))
+        }
     }
 
     /** Fewer makers than asked for are fine down to the minimum, and below it nothing is sent. */
