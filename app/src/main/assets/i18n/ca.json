@@ -2727,5 +2727,7 @@
 "Signed · the round stopped · your coin is held": "Signat · la ronda s'ha aturat · la teva moneda està reservada",
 "Signed · the round stopped · you freed your coin": "Signat · la ronda s'ha aturat · has alliberat la teva moneda",
 "{0}. You had freed your coin; the round's transaction never went out.": "{0}. Havies alliberat la teva moneda; la transacció de la ronda no va sortir mai.",
-"{0}. You had freed your coins; the round's transaction never went out.": "{0}. Havies alliberat les teves monedes; la transacció de la ronda no va sortir mai."
+"{0}. You had freed your coins; the round's transaction never went out.": "{0}. Havies alliberat les teves monedes; la transacció de la ronda no va sortir mai.",
+"Coinjoin: a round you freed went out after all": "Coinjoin: una ronda que vas alliberar ha sortit al final",
+"its transaction appeared: your mixed coin comes to your wallet as usual, and a payment made meanwhile with the freed coin will not go through.": "la seva transacció ha aparegut: la teva moneda barrejada arriba al moneder com sempre, i un pagament fet mentrestant amb la moneda alliberada no sortirà."
 }

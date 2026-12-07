@@ -849,7 +849,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 Text(if (sel) "☑" else "☐", color = if (sel) accent else TextFaint,
                                      modifier = Modifier.width(26.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("${groupSats(u.value)} sats",
+                                    Text(BalanceUnit.amount(u.value, state.selected),
                                          color = if (sel) accent else TextMain,
                                          style = MaterialTheme.typography.bodyMedium)
                                     Text((vm.coinAddress(u)?.let { shortAddress(it) } ?: "${u.txid.take(8)}…:${u.vout}") +
@@ -869,7 +869,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                         }
                         if (selectedOutpoints.isNotEmpty()) {
                             val selSum = utxos.filter { "${it.txid}:${it.vout}" in selectedOutpoints }.sumOf { it.value }
-                            Text("selected: ${groupSats(selSum)} sats", color = accent,
+                            Text("selected: ${BalanceUnit.amount(selSum, state.selected)}", color = accent,
                                  style = MaterialTheme.typography.bodySmall)
                             // Two outputs of one coinjoin round spent together: the spend shows they were one person's.
                             val sameRound = state.selected == com.kilombino.pyblockwatch.chain.Chain.BLAKE2B &&

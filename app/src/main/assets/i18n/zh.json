@@ -2700,5 +2700,7 @@
 "Signed · the round stopped · your coin is held": "已签名 · 本轮已停止 · 你的币被保留",
 "Signed · the round stopped · you freed your coin": "已签名 · 本轮已停止 · 你已释放你的币",
 "{0}. You had freed your coin; the round's transaction never went out.": "{0}。你之前已释放你的币；本轮交易从未发出。",
-"{0}. You had freed your coins; the round's transaction never went out.": "{0}。你之前已释放你的币；本轮交易从未发出。"
+"{0}. You had freed your coins; the round's transaction never went out.": "{0}。你之前已释放你的币；本轮交易从未发出。",
+"Coinjoin: a round you freed went out after all": "Coinjoin：你释放过的一轮最终还是发出了",
+"its transaction appeared: your mixed coin comes to your wallet as usual, and a payment made meanwhile with the freed coin will not go through.": "它的交易出现了：你的混合币照常进入你的钱包，而在此期间用已释放的币进行的付款将不会成功。"
 }

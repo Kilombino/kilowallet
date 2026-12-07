@@ -1056,12 +1056,12 @@ internal fun AddressList(rows: List<AddressRow>, accent: Color, vm: WalletViewMo
     open?.let { row ->
         val cs = coins?.get(row.scriptHash).orEmpty()
         TxDetailDialog(row.address, accent, vm.explorerFor(chain),
-            status = "${row.path} · ${if (row.chainIndex == 0) "receive" else "change"} · ${street("${groupSats(row.total)} sats")}",
+            status = "${row.path} · ${if (row.chainIndex == 0) "receive" else "change"} · ${street(BalanceUnit.amount(row.total, chain))}",
             onSpeedUp = null, onClose = { open = null }, vm = vm, chain = chain, kind = "address",
             extra = {
                 val seatedHere = vm.seatedInWaitingPools()
                 cs.forEach { u ->
-                    Text(street("${groupSats(u.value)} sats") + " · " + confText(u) + " · ${u.txid.take(8)}…:${u.vout}",
+                    Text(street(BalanceUnit.amount(u.value, chain)) + " · " + confText(u) + " · ${u.txid.take(8)}…:${u.vout}",
                         style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     if (chain == com.kilombino.pyblockwatch.chain.Chain.BLAKE2B && vm.isMixedCoin(u))
                         Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
@@ -1099,7 +1099,7 @@ internal fun AddressList(rows: List<AddressRow>, accent: Color, vm: WalletViewMo
                     if (lk != null) Text(immatureLine(im!!, lk), style = MaterialTheme.typography.bodySmall, color = Warn)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(street("${groupSats(u.value)} sats"),
+                    Text(street(BalanceUnit.amount(u.value, chain)),
                         style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextSoft else accent, fontWeight = FontWeight.Bold)
                     Text(confText(u), style = MaterialTheme.typography.bodySmall, color = if (lk != null) TextFaint else Good)
                 }
@@ -1144,7 +1144,7 @@ internal fun AddressList(rows: List<AddressRow>, accent: Color, vm: WalletViewMo
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(street("${groupSats(row.total)} sats"),
+                    Text(street(BalanceUnit.amount(row.total, chain)),
                         style = MaterialTheme.typography.bodyMedium, color = accent, fontWeight = FontWeight.Bold)
                     when {
                         cs == null -> Text("…", style = MaterialTheme.typography.bodySmall, color = TextFaint)

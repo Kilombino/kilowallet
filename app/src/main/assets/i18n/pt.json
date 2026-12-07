@@ -2712,5 +2712,7 @@
 "Signed · the round stopped · your coin is held": "Assinado · a ronda parou · a tua moeda está retida",
 "Signed · the round stopped · you freed your coin": "Assinado · a ronda parou · libertaste a tua moeda",
 "{0}. You had freed your coin; the round's transaction never went out.": "{0}. Tinhas libertado a tua moeda; a transação da ronda nunca saiu.",
-"{0}. You had freed your coins; the round's transaction never went out.": "{0}. Tinhas libertado as tuas moedas; a transação da ronda nunca saiu."
+"{0}. You had freed your coins; the round's transaction never went out.": "{0}. Tinhas libertado as tuas moedas; a transação da ronda nunca saiu.",
+"Coinjoin: a round you freed went out after all": "Coinjoin: uma ronda que libertaste acabou por sair",
+"its transaction appeared: your mixed coin comes to your wallet as usual, and a payment made meanwhile with the freed coin will not go through.": "a sua transação apareceu: a tua moeda misturada chega à tua carteira como sempre, e um pagamento feito entretanto com a moeda libertada não vai passar."
 }

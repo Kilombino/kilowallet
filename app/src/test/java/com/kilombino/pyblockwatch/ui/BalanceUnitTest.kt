@@ -17,4 +17,16 @@ class BalanceUnitTest {
         assertEquals("1.50000000", BalanceUnit.btc(150_000_000))
         BalanceUnit.set(false)
     }
+
+    /** 1.7.4: the coin lists next to the balance (addresses with balance, an address's coins, coin control) follow it. */
+    @Test fun listsFollowTheSwitch() {
+        val btc = com.kilombino.pyblockwatch.chain.Chain.BLAKE2B; val spam = com.kilombino.pyblockwatch.chain.Chain.SHA256
+        BalanceUnit.set(false)
+        assertEquals("150 000 sats", s(BalanceUnit.amount(150_000, btc)))
+        assertEquals("150 000 poolsats", s(BalanceUnit.amount(150_000, spam)))
+        BalanceUnit.set(true)
+        assertEquals("0.00150000 BTC", BalanceUnit.amount(150_000, btc))
+        assertEquals("0.00150000 Spamcoin", BalanceUnit.amount(150_000, spam))
+        BalanceUnit.set(false)
+    }
 }

@@ -172,9 +172,13 @@ object CoinjoinHub {
         return synchronized(this) { sessions.values.filter { !it.done }.map { it.state.poolId }.toSet() }
     }
 
-    /** A round past the open stage (voting, closing, signing): not the moment for interruptions. */
-    fun inRound(): Boolean = synchronized(this) {
-        sessions.values.any { it.state.phase in setOf(PoolSession.Phase.VOTING, PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING) }
+    /**
+     * A round past the open stage (voting, closing, signing): not the moment for interruptions. A round that only
+     * holds signed coins after its time (or was freed by hand) waits on nobody: it does not count ([PoolSession.State.busy]).
+     */
+    fun inRound(): Boolean {
+        val now = System.currentTimeMillis() / 1000
+        return synchronized(this) { sessions.values.map { it.state } }.any { it.busy(now) }
     }
 
     /** True while some pool still needs this phone online. */
@@ -225,7 +229,9 @@ object CoinjoinHub {
         live.forEach { s -> Thread { runCatching { s.start() } }.start() }
     }
 
-    fun stopAll() = synchronized(this) { sessions.values.forEach { runCatching { it.stop() } } }
+    // Stopped outside the hub's lock: a session's stop() waits for its own lock, which start() holds while it waits
+    // on the relay, and the screen takes the hub's lock to read the rounds.
+    fun stopAll() { synchronized(this) { sessions.values.toList() }.forEach { runCatching { it.stop() } } }
 
     // ------------------------------------------------------------------------------- joining
 
@@ -344,7 +350,8 @@ object CoinjoinHub {
 
     /** Forget a finished seat from the list. */
     fun remove(ctx: Context, key: String) {
-        synchronized(this) { sessions.remove(key)?.stop() }
+        // Off the caller's thread: the screen calls this, and stop() waits for the session's lock.
+        synchronized(this) { sessions.remove(key) }?.let { s -> Thread { runCatching { s.stop() } }.start() }
         persist(ctx)
     }
 
@@ -566,12 +573,15 @@ object CoinjoinHub {
                 "$pool · the transaction is ready. Open the app and sign within ${Protocol.SIGN_SECONDS / 60} min.")
             // Two notes for the whole round, in place of the wallets' own (which stay quiet for it): sent,
             // with what it cost; then received, in the wallet it went to.
-            is PoolSession.Event.Broadcast -> roundNote(ctx, st, e.txid, id, confirmed = false)
+            // A round freed by hand whose transaction turned up after all: said once, plainly.
+            is PoolSession.Event.Broadcast -> if (st.freedAt > 0) {
+                if (told.add("f:" + e.txid)) PoolSession.freedWentOutNote(st, amountOf(st.terms)).let { (t, x) ->
+                    notify(ctx, own, t, x, com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY) }
+            } else roundNote(ctx, st, e.txid, id, confirmed = false)
             is PoolSession.Event.Confirmed -> roundNote(ctx, st, e.txid, id, confirmed = true)
-            is PoolSession.Event.Aborted -> notify(ctx, own, "Coinjoin cancelled", "$pool · ${e.reason}. " + if (st.freedAt > 0) {
-                if (st.seat.coins.size > 1) "You had freed your coins; the round's transaction never went out."
-                else "You had freed your coin; the round's transaction never went out."
-            } else "Your coin did not move.", com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY)
+            // A freed round ends quietly (a coin of it spent elsewhere): the user already let it go.
+            is PoolSession.Event.Aborted -> if (st.freedAt == 0L)
+                notify(ctx, own, "Coinjoin cancelled", "$pool · ${e.reason}. Your coin did not move.", com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY)
             is PoolSession.Event.ExpiringSoon -> if (leads(st)) notify(ctx, id, "Coinjoin: under an hour left",
                 "$pool · ${e.peers}/${st.terms.maxPeers} people, enough to mix. It expires in ${e.minutes} min: open the app and tap ASK TO CLOSE NOW.")
         }

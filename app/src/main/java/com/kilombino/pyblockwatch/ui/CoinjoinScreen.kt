@@ -84,8 +84,7 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
     var creating by remember { mutableStateOf(false) }
     // 0 JOIN, 1 IN PROGRESS, 2 HISTORY: a round going opens on IN PROGRESS.
     var tab by androidx.compose.runtime.saveable.rememberSaveable {
-        mutableStateOf(com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList ?: if (CoinjoinHub.states.value.any { it.phase !in setOf(PoolSession.Phase.CONFIRMED,
-                PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED) } ||
+        mutableStateOf(com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList ?: if (CoinjoinHub.states.value.any { !it.inHistory } ||
             com.kilombino.pyblockwatch.coinjoin.PerfectCoin.hasWaiting(ctx)) 1 else 0)
     }
     androidx.compose.runtime.SideEffect { com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList = tab }
@@ -186,9 +185,9 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
         Panel(accent = Warn) { Text(m, color = Warn, style = MaterialTheme.typography.bodySmall) }
     }
 
-    val finishedPhases = setOf(PoolSession.Phase.CONFIRMED, PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED)
-    val active = mine.filter { it.phase !in finishedPhases }
-    val finished = mine.filter { it.phase in finishedPhases }
+    // A round freed by hand (FREE MY COIN) is over for the user: HISTORY, though it is still watched in the background.
+    val active = mine.filter { !it.inHistory }
+    val finished = mine.filter { it.inHistory }
 
     // ---- join / create sheets
     joining?.let { t ->
@@ -1211,7 +1210,7 @@ private fun MyPoolCard(
                 }
             }
             PoolSession.Phase.SIGNING -> {
-                val plan = session?.plan()
+                val plan = session?.planSnapshot // off the lock (see PoolSession.planSnapshot)
                 // Inside a round's card the explanation and FREE MY COIN are already above it.
                 if (session?.holdOver == true) { if (!embedded) HeldRound(st, Destination.of(ctx, st.key) == Destination.Kind.PAY, accent, onMessage) }
                 else if (st.postedSig && st.terms.v6) Text("Signed, and the relay has your signature: you can close the app. " +
@@ -1732,7 +1731,8 @@ private fun hhmm(at: Long): String =
 @Composable
 private fun HeldRound(st: PoolSession.State, pay: Boolean, accent: Color, onMessage: (String) -> Unit) {
     val session = CoinjoinHub.session(st.key)
-    val plan = remember(st.key, st.sigs.size) { session?.plan() }
+    // Never session.plan() here: it takes the session's lock, which start() holds while it waits on the relay.
+    val plan = session?.planSnapshot
     val many = st.seat.coins.size > 1
     val freed = session?.freed == true
     // Whole sentences (one per case), so each is found in the translations as it is.
