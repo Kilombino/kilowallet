@@ -606,7 +606,8 @@ class AsyncRoundsE2ETest {
         assertTrue(a.session.freed)
         // Still in HISTORY, and the event the app turns into "a round you freed went out after all" was given.
         assertTrue(a.st.inHistory)
-        assertTrue(a.log.toString(), a.log.contains("Broadcast"))
+        // The event follows the saved phase (save, then event): waited for, not read at once (a slow runner saw it late).
+        waitFor("A's Broadcast event") { a.log.contains("Broadcast") }
         val (title, text) = PoolSession.freedWentOutNote(a.st, "10 000")
         assertEquals("Coinjoin: a round you freed went out after all", title)
         assertTrue(text, text.startsWith("10 000 sats pool · its transaction appeared"))
