@@ -16,8 +16,8 @@ import java.util.Locale
 /**
  * How the balance's big figure reads (Kilombino TG 16752): in sats (the default, an exact integer,
  * no decimals) or in BTC (8 decimals), with the other unit on the small line under it. Only the
- * balance cards follow it, and the on-chain amount lists next to them (addresses with balance, an address's coins,
- * coin control: [amount]). Amounts typed to send, fees, sat/vB, the widget and coinjoin denominations stay in sats.
+ * balance cards follow it, and the on-chain amount lists next to them (the wallet's tabs ACTIVITY, COINS, MINED and
+ * ADDRESSES, an address's coins, coin control: [amount]). Amounts typed to send, fees, sat/vB, the widget and coinjoin denominations stay in sats.
  */
 object BalanceUnit {
     private const val KEY = "balance_in_btc"

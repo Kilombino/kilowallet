@@ -247,15 +247,8 @@ fun SimpleScreen(state: UiState, vm: WalletViewModel, onToggleNotifications: (Bo
             }
         }
 
-        // The coins with their confirmations first, then the movements.
-        // Hot: the coins with their confirmations. Watch-only: its addresses, used and unused.
-        // As in advanced: the coins by address (a tap shows the derivation, copy, explorer),
-        // then the movements; the watch-only wallet then lists its addresses to receive on.
-        if (!showSend && !showReceive && cs.rows.isNotEmpty()) AddressList(cs.rows, accent, vm, chain, cs.height)
-        if (!showSend && !showReceive && cs.transactions.isNotEmpty())
-            MovementsCard(cs.transactions, accent, vm.explorerFor(chain), vm, state.isHot,
-                if (chain == Chain.BLAKE2B) "sats" else "poolsats", balance = cs.total)
-        if (!showSend && !showReceive && !state.isHot) WatchAddressesCard(state, vm, chain, accent)
+        // ACTIVITY · COINS · MINED · ADDRESSES, as in advanced mode.
+        if (!showSend && !showReceive) WalletTabs(state, vm, chain, accent)
 
         AddWidgetButton(accent)
         Spacer(Modifier.height(30.dp))
@@ -373,7 +366,7 @@ private fun SimpleBalance(
         }
         if (cs.unconfirmed != 0L) {
             Spacer(Modifier.height(4.dp))
-            Text(street("unconfirmed: ${groupSats(cs.unconfirmed)} " + if (btc) "sats" else "poolsats"),
+            Text(street("unconfirmed: " + BalanceUnit.amount(cs.unconfirmed, chain)),
                  style = MaterialTheme.typography.bodySmall, color = Warn)
         }
         Spacer(Modifier.height(8.dp))
