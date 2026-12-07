@@ -1,8 +1,8 @@
 repo=https://github.com/Kilombino/roblosats
-branch=kilowallet-embed-kw9
-tag=v0.9.17-kw9
-commit=b8eca29f24b3ccab890bafbad3ebf6c22d71bf3e
-file=roblo-client-v0.9.17-kw9.zip
-build=scripts/kilowallet-client.sh v0.9.17-kw9 (Roblosats repo, node_modules from frontend/package-lock.json with npm ci)
+branch=kilowallet-embed-kw10
+tag=v0.9.17-kw10
+commit=d6e40b711055864c0f5d30bc97e05960fd535400
+file=roblo-client-v0.9.17-kw10.zip
+build=scripts/kilowallet-client.sh v0.9.17-kw10 (Roblosats repo, node_modules from frontend/package-lock.json with npm ci)
 license=AGPL-3.0 (the client; LICENSE and SOURCE inside the zip)
-sha256=152f3a0330c8cdc4b23ce0897278efcfea615b42d3e5e470e298f43faab0c7b8
+sha256=68f2c6628754d4fb2a7fa72d167a903ba2b738d13bf0cf30df5b1ba011f568d9
