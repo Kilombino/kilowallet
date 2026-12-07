@@ -1,0 +1,357 @@
+package com.kilombino.pyblockwatch.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kilombino.pyblockwatch.chain.Chain
+import com.kilombino.pyblockwatch.data.AddressRow
+import com.kilombino.pyblockwatch.data.Scanner
+import com.kilombino.pyblockwatch.ui.WalletTabsLogic.Kind
+import com.kilombino.pyblockwatch.ui.WalletTabsLogic.Tab
+import com.kilombino.pyblockwatch.ui.i18n.I18n
+import com.kilombino.pyblockwatch.ui.i18n.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The coins of the addresses with balance, with what is marked on them (worked out off the screen). */
+private class HeldCoins(
+    /** By script hash, as [WalletViewModel.addressCoins] gives them. */
+    val byAddress: Map<String, List<Scanner.SpendableUtxo>>,
+    /** Every coin with its address, in COINS order ([WalletTabsLogic.coinOrder]). */
+    val flat: List<Pair<AddressRow, Scanner.SpendableUtxo>>,
+    /** "txid:vout" of the coins that came out of a coinjoin, and of those seated in a pool still waiting for people. */
+    val mixed: Set<String>, val seated: Set<String>,
+)
+
+/** One address of ADDRESSES, with its text worked out ([reserved]: a skipped one a coinjoin round holds). */
+private class AddressEntry(val slot: WalletTabsLogic.Slot, val address: String, val path: String, val reserved: Boolean)
+
+/**
+ * Under RECEIVE and SEND, in simple and advanced mode, hot and watch-only, BTC and the spamchain:
+ * ACTIVITY (the movements, as before), COINS (every coin with its address and confirmations), MINED
+ * (mined rewards still maturing: n of M confirmations and when they can be spent) and ADDRESSES (every
+ * address in derivation order, used or not, with its balance, and unused ones to receive on at the end).
+ * Everything opens its details as before (copy, explorer). The tab is kept per wallet and chain.
+ * Nothing here waits on the network or a lock while drawing: coins, marks and addresses are looked up
+ * in effects, the slow parts off the main thread; long lists draw [WalletTabsLogic.PAGE] rows at a time.
+ */
+@Composable
+internal fun WalletTabs(state: UiState, vm: WalletViewModel, chain: Chain, accent: Color) {
+    val cs = state.chains[chain] ?: return
+    val wallet = "${state.xpub}/${state.isHot}/${chain.name}"
+    var tabName by rememberSaveable(wallet) { mutableStateOf(Tab.ACTIVITY.name) }
+    val tab = runCatching { Tab.valueOf(tabName) }.getOrDefault(Tab.ACTIVITY)
+
+    // The coins of the addresses that hold something: looked up again when one changes or confirms and on each block.
+    val held = remember(cs.rows) { cs.rows.filter { it.total > 0 && it.jar == null } }
+    var coins by remember(wallet) { mutableStateOf<HeldCoins?>(null) }
+    LaunchedEffect(wallet, held.map { Triple(it.scriptHash, it.total, it.confirmed) }, cs.height) {
+        if (held.isEmpty()) { coins = HeldCoins(emptyMap(), emptyList(), emptySet(), emptySet()); return@LaunchedEffect }
+        val by = runCatching { vm.addressCoins(chain, held) }.getOrNull() ?: return@LaunchedEffect
+        coins = withContext(Dispatchers.Default) {
+            val rowOf = held.associateBy { it.scriptHash }
+            val pairs = by.flatMap { (sh, us) -> rowOf[sh]?.let { r -> us.map { r to it } }.orEmpty() }
+            val order = WalletTabsLogic.coinOrder(pairs.map { it.second }).withIndex().associate { (i, u) -> "${u.txid}:${u.vout}" to i }
+            val btc = chain == Chain.BLAKE2B
+            HeldCoins(by, pairs.sortedBy { order["${it.second.txid}:${it.second.vout}"] ?: 0 },
+                if (btc) runCatching { vm.mixedOutpoints(pairs.map { it.second }) }.getOrDefault(emptySet()) else emptySet(),
+                if (btc) runCatching { vm.seatedInWaitingPools() }.getOrDefault(emptySet()) else emptySet())
+        }
+    }
+    // Mined rewards still locked (the balance card looks them up too; asked again only when something changed).
+    LaunchedEffect(chain, cs.height, cs.total, cs.rows.size) { vm.refreshImmature(chain) }
+    val allImmature by vm.immature.collectAsState()
+    val im = vm.immatureFor(chain, allImmature)
+
+    Panel(accent = accent) {
+        WalletTabRow(tab, im?.coins?.size ?: 0, accent) { tabName = it.name }
+        Spacer(Modifier.height(10.dp))
+        when (tab) {
+            Tab.ACTIVITY -> ActivityTab(state, vm, chain, cs, accent)
+            Tab.COINS -> CoinsTab(vm, chain, cs, coins, im, accent)
+            Tab.MINED -> MinedTab(vm, chain, cs, coins, im, accent)
+            Tab.ADDRESSES -> AddressesTab(state, vm, chain, cs, coins, im, accent)
+        }
+    }
+}
+
+/** ACTIVITY · COINS · MINED · ADDRESSES: the chosen one in the accent, underlined; MINED with how many are maturing. */
+@Composable
+private fun WalletTabRow(tab: Tab, mined: Int, accent: Color, onTab: (Tab) -> Unit) {
+    // A language with longer names gets the smaller letters, so the four fit on a phone.
+    val small = Tab.entries.any { I18n.tr(it.label).length > 9 }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Tab.entries.forEach { t ->
+                val on = t == tab
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onTab(t) }.padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.label, style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                            color = if (on) accent else TextSoft, fontWeight = if (on) FontWeight.Bold else null,
+                            maxLines = 1, softWrap = false)
+                        if (t == Tab.MINED && mined > 0) {
+                            Spacer(Modifier.width(4.dp))
+                            Text("$mined", style = MaterialTheme.typography.labelSmall, color = Ink,
+                                modifier = Modifier.clip(CircleShape).background(Warn).padding(horizontal = 5.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(0.8f).height(2.dp).clip(RoundedCornerShape(1.dp))
+                        .background(if (on) accent else Color.Transparent))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(TextFaint.copy(alpha = 0.25f)))
+    }
+}
+
+/** "show 50 more of 120": the next page of a long list. */
+@Composable
+private fun MoreButton(left: Int, accent: Color, onMore: () -> Unit) {
+    if (left <= 0) return
+    TextButton(onClick = onMore) {
+        Text("show ${minOf(WalletTabsLogic.PAGE, left)} more of $left", style = MaterialTheme.typography.bodySmall, color = accent)
+    }
+}
+
+private fun branchName(chainIndex: Int) = if (chainIndex == 0) "receive" else "change"
+
+private fun confText(c: Int) = if (c == 0) "in mempool · 0 conf" else "$c conf" + if (c >= 6) "  ✓" else ""
+
+// ------------------------------------------------------------------------------------------ ACTIVITY
+
+@Composable
+private fun ActivityTab(state: UiState, vm: WalletViewModel, chain: Chain, cs: ChainState, accent: Color) {
+    if (cs.transactions.isEmpty()) {
+        Explain("No movements yet.")
+        return
+    }
+    val explorer = vm.explorerFor(chain)
+    Text("tap a movement for its details: copy the txid or open it on ${explorer.removePrefix("https://").removePrefix("http://")}",
+        style = MaterialTheme.typography.bodySmall, color = TextFaint)
+    Spacer(Modifier.height(4.dp))
+    MovementList(cs.transactions, accent, explorer, vm, state.isHot, if (chain == Chain.BLAKE2B) "sats" else "poolsats",
+        balance = cs.total, inTab = true)
+}
+
+// ------------------------------------------------------------------------------------------ COINS
+
+/** The lines under a coin: mixed, seated in a pool, a mined reward still locked. */
+@Composable
+private fun CoinMarks(u: Scanner.SpendableUtxo, held: HeldCoins, im: Scanner.Immature?) {
+    val op = "${u.txid}:${u.vout}"
+    if (op in held.mixed) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
+    if (op in held.seated) Text("in a pool waiting for people: sending it leaves that pool", style = MaterialTheme.typography.bodySmall, color = Warn)
+    im?.of(u)?.let { Text(immatureLine(im, it), style = MaterialTheme.typography.bodySmall, color = Warn) }
+}
+
+/** An address's details (copy, explorer) with its coins listed, as the addresses with balance opened before. */
+@Composable
+private fun AddressDialog(vm: WalletViewModel, chain: Chain, address: String, status: String, coins: List<Scanner.SpendableUtxo>,
+                          held: HeldCoins?, im: Scanner.Immature?, tip: Int, accent: Color, onClose: () -> Unit) {
+    val extra: (@Composable () -> Unit)? = if (coins.isEmpty()) null else {
+        {
+            coins.forEach { u ->
+                Text(street(BalanceUnit.amount(u.value, chain)) + " · " + confText(WalletTabsLogic.confirmations(u.height, tip)) +
+                    " · ${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = TextSoft)
+                if (held != null) CoinMarks(u, held, im)
+            }
+        }
+    }
+    TxDetailDialog(address, accent, vm.explorerFor(chain), status = status, onSpeedUp = null, onClose = onClose,
+        vm = vm, chain = chain, kind = "address", extra = extra)
+}
+
+@Composable
+private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: HeldCoins?, im: Scanner.Immature?, accent: Color) {
+    if (held == null) { Text("looking up your coins…", style = MaterialTheme.typography.bodySmall, color = TextFaint); return }
+    if (held.flat.isEmpty()) { Explain("No coins yet. Each payment you receive is a coin; it shows here with its address and confirmations."); return }
+    var open by remember { mutableStateOf<Pair<AddressRow, Scanner.SpendableUtxo>?>(null) }
+    open?.let { (row, u) ->
+        AddressDialog(vm, chain, row.address,
+            "${row.path} · ${branchName(row.chainIndex)} · ${street(BalanceUnit.amount(row.total, chain))}",
+            listOf(u), held, im, cs.height, accent) { open = null }
+    }
+    Text("${held.flat.size} coins · tap one to copy its address or open it on the explorer",
+        style = MaterialTheme.typography.bodySmall, color = TextFaint)
+    Spacer(Modifier.height(4.dp))
+    var shown by remember(held) { mutableStateOf(WalletTabsLogic.PAGE) }
+    held.flat.take(shown).forEach { (row, u) ->
+        val lk = im?.of(u)
+        val c = WalletTabsLogic.confirmations(u.height, cs.height)
+        Row(Modifier.fillMaxWidth().clickable { open = row to u }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextFaint else TextMain)
+                Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                CoinMarks(u, held, im)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(street(BalanceUnit.amount(u.value, chain)), style = MaterialTheme.typography.bodyMedium,
+                    color = if (lk != null) TextSoft else accent, fontWeight = FontWeight.Bold)
+                Text(confText(c), style = MaterialTheme.typography.bodySmall,
+                    color = if (lk != null) TextFaint else if (c == 0) Warn else if (c >= 6) Good else TextSoft)
+            }
+        }
+    }
+    MoreButton(held.flat.size - shown, accent) { shown += WalletTabsLogic.PAGE }
+}
+
+// ------------------------------------------------------------------------------------------ MINED
+
+@Composable
+private fun MinedTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: HeldCoins?, im: Scanner.Immature?, accent: Color) {
+    if (im == null) {
+        Text(if (cs.rows.isEmpty()) "No mined rewards." else "looking up your mined rewards…",
+            style = MaterialTheme.typography.bodySmall, color = TextFaint)
+        return
+    }
+    if (im.coins.isEmpty()) {
+        Explain("No mined rewards maturing. A reward of a block mined to this wallet shows here, with its confirmations, until it can be spent.")
+        return
+    }
+    val tip = maxOf(cs.height, im.tip)
+    var open by remember { mutableStateOf<Scanner.ImmatureCoin?>(null) }
+    open?.let { c ->
+        val m = WalletTabsLogic.maturity(c.coin.height, tip)
+        val addr = held?.flat?.firstOrNull { it.second.txid == c.coin.txid && it.second.vout == c.coin.vout }?.first
+        TxDetailDialog(c.coin.txid, accent, vm.explorerFor(chain),
+            status = "mined reward · output ${c.coin.vout} · ${m.confirmations} of ${m.needed} confirmations",
+            onSpeedUp = null, onClose = { open = null }, vm = vm, chain = chain,
+            extra = {
+                Text(street(BalanceUnit.amount(c.coin.value, chain)), style = MaterialTheme.typography.bodyMedium, color = TextMain)
+                Text("spendable from block ${m.maturesAt} (~${approxDay(im, m.maturesAt)})", style = MaterialTheme.typography.bodySmall, color = Warn)
+                addr?.let { r ->
+                    Text("${r.path} · ${branchName(r.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                    SelectionContainer { Text(r.address, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = TextSoft) }
+                }
+            })
+    }
+    Text(street("${im.coins.size} maturing · ${BalanceUnit.amount(im.total, chain)}"), style = MaterialTheme.typography.bodySmall, color = Warn)
+    Text("A mined reward can be spent only after enough confirmations, counted from its own block. Tap one for its transaction.",
+        style = MaterialTheme.typography.bodySmall, color = TextFaint)
+    Spacer(Modifier.height(4.dp))
+    var shown by remember(im) { mutableStateOf(WalletTabsLogic.PAGE) }
+    im.coins.take(shown).forEach { c ->
+        val m = WalletTabsLogic.maturity(c.coin.height, tip)
+        Column(Modifier.fillMaxWidth().clickable { open = c }.padding(vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(street(BalanceUnit.amount(c.coin.value, chain)), style = MaterialTheme.typography.bodyMedium,
+                    color = accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${m.confirmations} of ${m.needed} confirmations", style = MaterialTheme.typography.bodySmall, color = TextSoft)
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(PanelSoft)) {
+                Box(Modifier.fillMaxWidth(m.fraction).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Warn))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(if (m.mature) "spendable now" else
+                "spendable from block ${m.maturesAt} (~${approxDay(im, m.maturesAt)}) · ${m.blocksLeft} blocks to go",
+                style = MaterialTheme.typography.bodySmall, color = if (m.mature) Good else Warn)
+            held?.flat?.firstOrNull { it.second.txid == c.coin.txid && it.second.vout == c.coin.vout }?.first?.let { r ->
+                Text("${shortAddress(r.address)}  ·  ${r.path}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+            }
+        }
+    }
+    MoreButton(im.coins.size - shown, accent) { shown += WalletTabsLogic.PAGE }
+}
+
+// ------------------------------------------------------------------------------------------ ADDRESSES
+
+@Composable
+private fun AddressesTab(state: UiState, vm: WalletViewModel, chain: Chain, cs: ChainState, held: HeldCoins?, im: Scanner.Immature?, accent: Color) {
+    val wallet = "${state.xpub}/${state.isHot}/${chain.name}"
+    var entries by remember(wallet) { mutableStateOf<List<AddressEntry>?>(null) }
+    // Worked out off the main thread: the next index to hand out (it looks at coinjoin seats) and the
+    // addresses no look has found used (each one derived from the xpub, cached) are not for the screen to wait on.
+    LaunchedEffect(wallet, cs.rows, state.gapLimit, state.receiveTaproot, state.taprootXpub) {
+        entries = withContext(Dispatchers.Default) {
+            runCatching {
+                val next = vm.nextReceiveIndex()
+                val reserved = vm.reservedReceiveScripts()
+                WalletTabsLogic.addressSlots(cs.rows, vm.addressAccounts(), vm.newAddressTag(), next, state.gapLimit).mapNotNull { s ->
+                    val (addr, path) = s.row?.let { it.address to it.path } ?: vm.addressOf(s.tag, s.chainIndex, s.index) ?: return@mapNotNull null
+                    val isReserved = s.kind == Kind.SKIPPED && reserved.isNotEmpty() && runCatching {
+                        com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(addr).toList() in reserved }.getOrDefault(false)
+                    AddressEntry(s, addr, path, isReserved)
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val list = entries
+    if (list == null) { Text("deriving your addresses…", style = MaterialTheme.typography.bodySmall, color = TextFaint); return }
+    var open by remember { mutableStateOf<AddressEntry?>(null) }
+    open?.let { e ->
+        val what = entryState(e, chain)
+        AddressDialog(vm, chain, e.address, "${e.path} · ${branchName(e.slot.chainIndex)} · $what",
+            e.slot.row?.let { held?.byAddress?.get(it.scriptHash) }.orEmpty(), held, im, cs.height, accent) { open = null }
+    }
+    val (used, funded, fresh) = remember(list) { WalletTabsLogic.addressSummary(list.map { it.slot }) }
+    Text("$used used · $funded with balance · $fresh unused at the end", style = MaterialTheme.typography.bodySmall, color = TextSoft)
+    Text("In derivation order. Tap an address to copy it or open it on the explorer.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+    Spacer(Modifier.height(4.dp))
+    var shown by remember(list) { mutableStateOf(WalletTabsLogic.PAGE) }
+    var lastHeader: String? = null
+    list.take(shown).forEachIndexed { i, e ->
+        // A small heading where a branch (or the unused tail) starts.
+        val header = when {
+            e.slot.kind == Kind.FRESH -> "unused · to receive on"
+            else -> (if (e.slot.tag == com.kilombino.pyblockwatch.crypto.ScriptType.P2TR) "Taproot · " else "") + branchName(e.slot.chainIndex)
+        }
+        if (header != lastHeader) {
+            if (i > 0) Spacer(Modifier.height(6.dp))
+            SectionLabel(header, TextSoft)
+            lastHeader = header
+        }
+        val k = e.slot.kind
+        Row(Modifier.fillMaxWidth().clickable { open = e }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shortAddress(e.address), style = MaterialTheme.typography.bodyMedium,
+                    color = when (k) { Kind.FUNDED -> TextMain; Kind.FRESH -> TextMain; else -> TextSoft })
+                Text("#${e.slot.index} · ${entryState(e, chain, short = true)}", style = MaterialTheme.typography.bodySmall,
+                    color = when { e.reserved -> Warn; k == Kind.FRESH -> Good; k == Kind.FUNDED -> accent; else -> TextFaint })
+            }
+            Text(if (k == Kind.FUNDED) street(BalanceUnit.amount(e.slot.balance, chain)) else "—",
+                style = MaterialTheme.typography.bodyMedium, color = if (k == Kind.FUNDED) accent else TextFaint,
+                fontWeight = if (k == Kind.FUNDED) FontWeight.Bold else null)
+        }
+    }
+    MoreButton(list.size - shown, accent) { shown += WalletTabsLogic.PAGE }
+}
+
+/** "used · has balance", "used · empty now", "unused", "reserved for a coinjoin"; the short form for the row's second line. */
+private fun entryState(e: AddressEntry, chain: Chain, short: Boolean = false): String = when {
+    e.reserved -> "reserved for a coinjoin"
+    e.slot.kind == Kind.FUNDED -> if (short) "used · has balance" else "used · " + street(BalanceUnit.amount(e.slot.balance, chain))
+    e.slot.kind == Kind.USED -> "used · empty now"
+    else -> "unused"
+}

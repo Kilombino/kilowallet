@@ -1981,6 +1981,23 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The accounts this wallet's addresses come from, as ADDRESSES lists them: its own, then (hot wallet, when on) Taproot. */
+    fun addressAccounts(): List<ScriptType?> =
+        if (_state.value.isHot && _state.value.taprootXpub != null) listOf(null, ScriptType.P2TR) else listOf(null)
+
+    /** The account new receive addresses come from ([newTag]), for the ADDRESSES list's unused tail. */
+    fun newAddressTag(): ScriptType? = newTag
+
+    /** Address and derivation path of [tag]'s [chainIndex]/[index], derived publicly from the xpub (cached). Off the main thread. */
+    fun addressOf(tag: ScriptType?, chainIndex: Int, index: Int): Pair<String, String>? {
+        val u = Scanner.SpendableUtxo("", 0, 0, chainIndex, index, 0, tag)
+        return coinAddress(u)?.let { it to coinPath(u) }
+    }
+
+    /** scriptPubKeys of receive addresses a coinjoin round (or a perfect coin) holds: ADDRESSES says so on them. */
+    fun reservedReceiveScripts(): Set<List<Byte>> =
+        runCatching { com.kilombino.pyblockwatch.coinjoin.Destination.reserved(getApplication()) }.getOrDefault(emptySet())
+
     /**
      * Receive indexes of the account new addresses come from that hold nothing and never did:
      * the ones skipped below the last used address (handed out and never paid) and [ahead] past

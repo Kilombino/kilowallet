@@ -149,53 +149,6 @@ fun WatchWalletSetup(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
     )
 }
 
-/**
- * Watch-only wallet: its addresses, used ones (with their balance) and the next unused ones
- * to receive on, in derivation order.
- */
-@Composable
-fun WatchAddressesCard(state: UiState, vm: WalletViewModel, chain: Chain, accent: Color) {
-    val cs = state.chains[chain] ?: return
-    // Unused first (to receive on), then the used ones in derivation order: ten, or all on request.
-    val used = cs.rows.filter { it.chainIndex == 0 }.sortedWith(compareBy({ it.type?.ordinal ?: -1 }, { it.index }))
-    var open by remember { mutableStateOf<Pair<String, String>?>(null) } // address, its status line
-    open?.let { (addr, status) ->
-        TxDetailDialog(addr, accent, vm.explorerFor(chain), status = status,
-            onSpeedUp = null, onClose = { open = null }, vm = vm, chain = chain, kind = "address")
-    }
-    // From just past the last used address: the ones a coinjoin round holds show as such, not skipped.
-    val unused = remember(cs.rows) { vm.receiveSlots() }
-    var all by remember { mutableStateOf(false) }
-    Panel(accent = accent) {
-        SectionLabel("Addresses · unused and used", accent)
-        Spacer(Modifier.height(8.dp))
-        unused.forEach { slot ->
-            val what = if (slot.reserved) "reserved for a coinjoin" else "unused"
-            Row(Modifier.fillMaxWidth().clickable { open = slot.address to "${slot.path} · receive · $what" }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(shortAddress(slot.address), style = MaterialTheme.typography.bodyMedium, color = if (slot.reserved) TextSoft else TextMain)
-                    Text("#${slot.index} · $what", style = MaterialTheme.typography.bodySmall, color = if (slot.reserved) Warn else Good)
-                }
-            }
-        }
-        (if (all) used else used.take(10)).forEach { r ->
-            Row(Modifier.fillMaxWidth().clickable { open = r.address to "${r.path} · receive · " + street("${groupSats(r.total)} sats") }
-                    .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(shortAddress(r.address), style = MaterialTheme.typography.bodyMedium, color = TextSoft)
-                    Text("#${r.index} · used", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-                }
-                Text(if (r.total > 0) street(groupSats(r.total)) else "—", style = MaterialTheme.typography.bodySmall,
-                    color = if (r.total > 0) accent else TextFaint)
-            }
-        }
-        if (used.size > 10) androidx.compose.material3.TextButton(onClick = { all = !all }) {
-            Text(if (all) "show fewer" else "show all ${used.size} used", color = accent, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
 /** A function that asks for the notification permission (Android 13+) when it is missing. */
 @Composable
 fun rememberNotificationPermission(): () -> Unit {

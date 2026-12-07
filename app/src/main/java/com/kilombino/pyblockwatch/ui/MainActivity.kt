@@ -801,11 +801,9 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
             }
         }
 
-        // The coins (by address, with their confirmations) first, then the movements.
-        if (cs.rows.isNotEmpty()) AddressList(cs.rows, accent, vm, chain, cs.height)
-
-        if (cs.transactions.isNotEmpty()) MovementsCard(cs.transactions, accent, vm.explorerFor(chain), vm, state.isHot,
-            if (chain == Chain.BLAKE2B) "sats" else "poolsats", balance = cs.total)
+        // ACTIVITY · COINS · MINED · ADDRESSES: the movements, every coin, mined rewards maturing and every
+        // address (in place of the addresses with balance, the movements card and the watch-only addresses card).
+        WalletTabs(state, vm, chain, accent)
 
         if (cs.fingerprintChanged) {
             Panel(accent = Bad) {
@@ -826,8 +824,6 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
                 }
             }
         }
-
-        if (!state.isHot) WatchAddressesCard(state, vm, chain, accent)
 
         Panel(accent = accent) {
             SectionLabel("How your coins are found", accent)
@@ -1027,139 +1023,6 @@ internal fun ScanStatus(cs: ChainState, accent: Color, onRetry: () -> Unit, onCh
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun AddressList(rows: List<AddressRow>, accent: Color, vm: WalletViewModel, chain: Chain, tip: Int) {
-    // Only the addresses that hold something now; spent-out ones are history, not coins.
-    // In derivation order: account, receive before change, then index.
-    val held = rows.filter { it.total > 0 }.sortedWith(compareBy({ it.type?.ordinal ?: -1 }, { it.chainIndex }, { it.index }))
-    if (held.isEmpty()) return
-    // The coins in each address, with their height, for the confirmations.
-    // Kept per wallet and chain: the same list switching wallet must not carry the other's coins or folds.
-    val wallet = vm.state.value.xpub + "/" + vm.state.value.isHot + "/" + chain.name
-    var coins by remember(wallet) { mutableStateOf<Map<String, List<Scanner.SpendableUtxo>>?>(null) }
-    // Looked up again when a coin confirms (its total stays the same but moves from unconfirmed
-    // to confirmed) and on each new block, so the confirmations keep pace with the movements.
-    LaunchedEffect(held.map { Triple(it.scriptHash, it.total, it.confirmed) }, tip) {
-        coins = runCatching { vm.addressCoins(chain, held) }.getOrNull()
-    }
-    var open by remember { mutableStateOf<AddressRow?>(null) }
-    // Mined rewards still locked, marked on their coins (the balance card looks them up).
-    val allImmature by vm.immature.collectAsState()
-    val im = vm.immatureFor(chain, allImmature)
-    // A coin from a block newer than the tip known here is confirmed all the same: at least 1.
-    fun conf(u: Scanner.SpendableUtxo) = if (u.height <= 0 || tip <= 0) 0 else maxOf(1, tip - u.height + 1)
-    fun confText(u: Scanner.SpendableUtxo) = conf(u).let { c -> if (c == 0) "in mempool · 0 conf" else "$c conf" + if (c >= 6) "  ✓" else "" }
-    open?.let { row ->
-        val cs = coins?.get(row.scriptHash).orEmpty()
-        TxDetailDialog(row.address, accent, vm.explorerFor(chain),
-            status = "${row.path} · ${if (row.chainIndex == 0) "receive" else "change"} · ${street(BalanceUnit.amount(row.total, chain))}",
-            onSpeedUp = null, onClose = { open = null }, vm = vm, chain = chain, kind = "address",
-            extra = {
-                val seatedHere = vm.seatedInWaitingPools()
-                cs.forEach { u ->
-                    Text(street(BalanceUnit.amount(u.value, chain)) + " · " + confText(u) + " · ${u.txid.take(8)}…:${u.vout}",
-                        style = MaterialTheme.typography.bodySmall, color = TextSoft)
-                    if (chain == com.kilombino.pyblockwatch.chain.Chain.BLAKE2B && vm.isMixedCoin(u))
-                        Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
-                    if ("${u.txid}:${u.vout}" in seatedHere)
-                        Text("in a pool waiting for people: sending it leaves that pool", style = MaterialTheme.typography.bodySmall, color = Warn)
-                    im?.of(u)?.let { Text(immatureLine(im, it), style = MaterialTheme.typography.bodySmall, color = Warn) }
-                }
-            })
-    }
-    Panel(accent = accent) {
-        SectionLabel("addresses with balance · confirmations", accent)
-        Spacer(Modifier.height(4.dp))
-        Text("tap an address to copy it or open it on the explorer", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-        Spacer(Modifier.height(6.dp))
-        // Mixed by a coinjoin, or seated in a pool still waiting: marked as in coin control.
-        val seated = remember(coins) { vm.seatedInWaitingPools() }
-        val btc = chain == com.kilombino.pyblockwatch.chain.Chain.BLAKE2B
-        // Addresses opened coin by coin (by script hash): all folded at first.
-        var unfolded by rememberSaveable(wallet) { mutableStateOf("") }
-        /**
-         * One coin of [row], in the same pattern as an address; [inner] when it is one of a folded address's
-         * coins, set in under it. A mined reward still locked is dimmer: it can't be spent yet.
-         */
-        @Composable fun coinRow(row: AddressRow, u: Scanner.SpendableUtxo, inner: Boolean = false) {
-            val lk = im?.of(u)
-            Row(Modifier.fillMaxWidth().clickable { open = row }.padding(start = if (inner) 16.dp else 0.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextFaint else TextMain)
-                    Text("${row.path}  ·  ${if (row.chainIndex == 0) "receive" else "change"}",
-                        style = MaterialTheme.typography.bodySmall, color = TextFaint)
-                    if (btc && vm.isMixedCoin(u)) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
-                    if ("${u.txid}:${u.vout}" in seated) Text("in a pool waiting for people: sending it leaves that pool",
-                        style = MaterialTheme.typography.bodySmall, color = Warn)
-                    if (lk != null) Text(immatureLine(im!!, lk), style = MaterialTheme.typography.bodySmall, color = Warn)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(street(BalanceUnit.amount(u.value, chain)),
-                        style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextSoft else accent, fontWeight = FontWeight.Bold)
-                    Text(confText(u), style = MaterialTheme.typography.bodySmall, color = if (lk != null) TextFaint else Good)
-                }
-            }
-        }
-        held.forEach { row ->
-            val cs = coins?.get(row.scriptHash)
-            val many = (cs?.size ?: 0) > 1
-            // One coin, a mined reward still locked: that coin, with when it matures.
-            if (!many && cs.orEmpty().any { im?.of(it) != null }) {
-                cs!!.forEach { u -> coinRow(row, u) }
-                return@forEach
-            }
-            // Several coins (a pool's payout address gets one per block): one row, folded; the toggle
-            // opens it coin by coin, each in the same pattern as an address.
-            val isOpen = many && row.scriptHash in unfolded.split(',')
-            Row(Modifier.fillMaxWidth().clickable { open = row }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(shortAddress(row.address),
-                         style = MaterialTheme.typography.bodyMedium, color = TextMain)
-                    Text(
-                        "${row.path}  ·  ${if (row.chainIndex == 0) "receive" else "change"}",
-                        style = MaterialTheme.typography.bodySmall, color = TextFaint,
-                    )
-                    val mixed = btc && cs.orEmpty().any { vm.isMixedCoin(it) }
-                    val inPool = cs.orEmpty().any { "${it.txid}:${it.vout}" in seated }
-                    if (mixed) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
-                    if (inPool) Text("in a pool waiting for people: sending it leaves that pool",
-                        style = MaterialTheme.typography.bodySmall, color = Warn)
-                    if (many) {
-                        val locked = cs!!.mapNotNull { im?.of(it) }
-                        val next = locked.minByOrNull { it.maturesAt }
-                        // Mined rewards still locked among them: how many, and when the next one can be spent.
-                        if (next != null) Text("${cs.size} coins · ${locked.size} locked until ~${approxDay(im!!, next.maturesAt)}",
-                            style = MaterialTheme.typography.bodySmall, color = Warn)
-                        Text((if (isOpen) "▾ " else "▸ ") + "${cs.size} coins", style = MaterialTheme.typography.bodySmall, color = accent,
-                            modifier = Modifier.clickable {
-                                val l = unfolded.split(',').filter { it.isNotEmpty() }
-                                unfolded = (if (isOpen) l - row.scriptHash else l + row.scriptHash).joinToString(",")
-                            }.padding(vertical = 2.dp))
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(street(BalanceUnit.amount(row.total, chain)),
-                        style = MaterialTheme.typography.bodyMedium, color = accent, fontWeight = FontWeight.Bold)
-                    when {
-                        cs == null -> Text("…", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-                        // The least-confirmed coin is the one that decides whether it can be spent.
-                        cs.isNotEmpty() -> cs.minByOrNull { conf(it) }!!.let { u ->
-                            val c = conf(u)
-                            Text(confText(u),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (c == 0) Warn else if (c >= 6) Good else TextSoft)
-                        }
-                        else -> Text("not yet spendable (mined reward maturing)", style = MaterialTheme.typography.bodySmall, color = Warn)
-                    }
-                }
-            }
-            if (isOpen) cs!!.sortedBy { it.height }.forEach { u -> coinRow(row, u, inner = true) }
         }
     }
 }
@@ -1658,28 +1521,20 @@ private fun DerivationSelector(current: ScriptType?, accent: Color, onSelect: (S
     }
 }
 
-@Composable
-internal fun MovementsCard(txs: List<TxConf>, accent: Color, explorer: String, vm: WalletViewModel, isHot: Boolean, unit: String = "sats",
-                           balance: Long? = null) {
-    val site = explorer.removePrefix("https://").removePrefix("http://")
-    Panel(accent = accent) {
-        SectionLabel("movements · confirmations", accent)
-        Spacer(Modifier.height(8.dp))
-        Text("tap a movement for its details: copy the txid or open it on $site", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-        Spacer(Modifier.height(4.dp))
-        MovementList(txs, accent, explorer, vm, isHot, unit, balance)
-    }
-}
-
 /**
- * The movements themselves, newest first (at most 15), each opening its details (copy the txid,
- * the explorer; speed up or cancel a pending send of the hot wallet). [balance]: today's, to show
- * what was left after each one. Also used inside an open JoinMarket jar, with that jar's movements.
+ * The movements themselves, newest first (15, or a page at a time in the wallet's ACTIVITY tab), each
+ * opening its details (copy the txid, the explorer; speed up or cancel a pending send of the hot wallet).
+ * [balance]: today's, to show what was left after each one. Also used inside an open JoinMarket jar,
+ * with that jar's movements.
  */
 @Composable
 internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm: WalletViewModel, isHot: Boolean, unit: String = "sats",
-                          balance: Long? = null) {
+                          balance: Long? = null,
+                          /** The wallet's ACTIVITY tab: amounts in the balance's unit (sats/BTC), and [WalletTabsLogic.PAGE] more on request instead of "… and N more". */
+                          inTab: Boolean = false) {
     val chain = if (unit == "sats") Chain.BLAKE2B else Chain.SHA256
+    val amountOf: (Long) -> String = if (inTab) ({ BalanceUnit.amount(it, chain) }) else ({ groupSats(it) + " $unit" })
+    var shown by remember(inTab) { mutableStateOf(if (inTab) WalletTabsLogic.PAGE else 15) }
     // Tapping a movement asks before leaving the app: opening it reveals the txid (and so
     // which addresses are yours) to whoever runs that explorer.
     var asking by remember { mutableStateOf<TxConf?>(null) }
@@ -1705,7 +1560,7 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
             var run: Long? = balance
             for (t in txs) { val r = run ?: break; after[t.txid] = r; run = t.amount?.let { r - it } }
         }
-        txs.take(15).forEach { t ->
+        txs.take(shown).forEach { t ->
             Row(
                 Modifier.fillMaxWidth().clickable { asking = t }.padding(vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1715,14 +1570,14 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                     // (the total alone looked as if all of it had been sent), or, with the fee unknown
                     // (an input that isn't this wallet's), what the wallet lost, fee included.
                     t.amount?.let { a ->
-                        Text(street(movementAmount(t, unit)),
+                        Text(street(movementAmount(t, if (inTab && BalanceUnit.inBtc) " $unit" else "", amountOf)),
                              style = MaterialTheme.typography.bodyMedium, color = if (a >= 0) Good else TextMain)
                     }
                     // SPV: only a transaction the server could not prove into a verified block is marked.
                     if (t.spv == false) Text("⚠ not proven: the server's proof failed. Don't count on it.",
                         style = MaterialTheme.typography.bodySmall, color = Bad)
                     after[t.txid]?.let { left ->
-                        Text(street("(left: ${groupSats(left)} $unit)"), style = MaterialTheme.typography.bodySmall, color = TextSoft)
+                        Text(street(if (inTab) "(left: ${amountOf(left)})" else "(left: ${groupSats(left)} $unit)"), style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     }
                     Text(
                         "${t.txid.take(8)}…${t.txid.takeLast(6)}",
@@ -1752,8 +1607,12 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                 }
             }
         }
-        if (txs.size > 15) {
-            Text("… and ${txs.size - 15} more",
+        if (txs.size > shown) {
+            if (inTab) TextButton(onClick = { shown += WalletTabsLogic.PAGE }) {
+                Text("show ${minOf(WalletTabsLogic.PAGE, txs.size - shown)} more of ${txs.size - shown}",
+                    style = MaterialTheme.typography.bodySmall, color = accent)
+            }
+            else Text("… and ${txs.size - 15} more",
                  style = MaterialTheme.typography.bodySmall, color = TextFaint)
         }
     }
@@ -1764,13 +1623,20 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
  * recipient's amount with the fee apart; "−210 sats · fee only (to your own addresses)" when
  * nothing left the wallet but the fee; "−50 210 sats · fee incl." when the fee is not known.
  */
-internal fun movementAmount(t: TxConf, unit: String): String {
+internal fun movementAmount(t: TxConf, unit: String): String = movementAmount(t) { groupSats(it) + " $unit" }
+
+/**
+ * [movementAmount] with each amount written by [amount] ("12 345 sats", or "0.00012345 BTC" in the
+ * ACTIVITY tab with the balance in BTC). The fee of a send is always in sats, the unit fees are typed in:
+ * plain after an amount in sats; [feeUnit] (" sats") names it after one in BTC: "fee 210 sats".
+ */
+internal fun movementAmount(t: TxConf, feeUnit: String = "", amount: (Long) -> String): String {
     val a = t.amount ?: return ""
-    if (a >= 0) return "+" + groupSats(a) + " $unit"
-    val sent = t.sent ?: return "−" + groupSats(-a) + " $unit · fee incl."
+    if (a >= 0) return "+" + amount(a)
+    val sent = t.sent ?: return "−" + amount(-a) + " · fee incl."
     val fee = t.fee ?: 0
-    return if (sent == 0L) "−" + groupSats(fee) + " $unit · fee only (to your own addresses)"
-    else "−" + groupSats(sent) + " $unit · fee " + groupSats(fee)
+    return if (sent == 0L) "−" + amount(fee) + " · fee only (to your own addresses)"
+    else "−" + amount(sent) + " · fee " + groupSats(fee) + feeUnit
 }
 
 /** What [BumpDialog] does with an unconfirmed transaction. */

@@ -518,4 +518,41 @@ class I18nTest {
         assertEquals("−50\u202F210 sats · comisión incl.", I18n.tr("−50\u202F210 sats · fee incl."))
         I18n.lang.value = I18n.EN
     }
+
+    /** 1.7.5: the tabs under RECEIVE and SEND (ACTIVITY · COINS · MINED · ADDRESSES), as the code builds the texts, in every language. */
+    @Test fun walletTabsTexts() {
+        val keys = listOf("Activity", "Coins", "Mined", "Addresses", "show {0} more of {1}", "looking up your coins…",
+            "No coins yet. Each payment you receive is a coin; it shows here with its address and confirmations.",
+            "{0} coins · tap one to copy its address or open it on the explorer", "No mined rewards.", "looking up your mined rewards…",
+            "No mined rewards maturing. A reward of a block mined to this wallet shows here, with its confirmations, until it can be spent.",
+            "mined reward · output {0} · {1} of {2} confirmations", "{0} of {1} confirmations", "spendable from block {0} (~{1})",
+            "{0} maturing · {1}",
+            "A mined reward can be spent only after enough confirmations, counted from its own block. Tap one for its transaction.",
+            "spendable now", "spendable from block {0} (~{1}) · {2} blocks to go", "deriving your addresses…",
+            "{0} used · {1} with balance · {2} unused at the end",
+            "In derivation order. Tap an address to copy it or open it on the explorer.",
+            "unused · to receive on", "has balance", "empty now", "(left: {0})")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        // The tab names, upper-cased as the tab row shows them.
+        assertEquals(listOf("ACTIVIDAD", "MONEDAS", "MINADO", "DIRECCIONES"), WalletTabsLogic.Tab.entries.map { I18n.tr(it.label) })
+        assertEquals("1000 de 25920 confirmaciones", I18n.tr("1000 of 25920 confirmations"))
+        assertEquals("se puede gastar desde el bloque 1005938 (~2027-06-01) · faltan 24920 bloques",
+            I18n.tr("spendable from block 1005938 (~2027-06-01) · 24920 blocks to go"))
+        assertEquals("12 monedas · pulsa una para copiar su dirección o abrirla en el explorador",
+            I18n.tr("12 coins · tap one to copy its address or open it on the explorer"))
+        assertEquals("4 usadas · 2 con saldo · 20 sin usar al final", I18n.tr("4 used · 2 with balance · 20 unused at the end"))
+        assertEquals("#3 · usada · con saldo", I18n.tr("#3 · used · has balance"))
+        assertEquals("SIN USAR · PARA RECIBIR", I18n.tr("UNUSED · TO RECEIVE ON"))
+        assertEquals("TAPROOT · RECIBIR", I18n.tr("TAPROOT · RECEIVE"))
+        assertEquals("(queda: 0.00150000 BTC)", I18n.tr("(left: 0.00150000 BTC)"))
+        assertEquals("−0.00050000 BTC · comisión 210 sats", I18n.tr("−0.00050000 BTC · fee 210 sats"))
+        assertEquals("mostrar 50 más de 120", I18n.tr("show 50 more of 120"))
+        I18n.lang.value = I18n.ZH
+        assertEquals(listOf("动态", "币", "挖矿", "地址"), WalletTabsLogic.Tab.entries.map { I18n.tr(it.label) })
+        I18n.lang.value = I18n.EN
+    }
 }
