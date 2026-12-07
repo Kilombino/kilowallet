@@ -28,8 +28,8 @@ val engineFiles = when (hostOs) {
 }
 
 /** The desktop app's own version (its betas are numbered apart from Android's). */
-val desktopVersion = "0.1.0-beta31"
-val desktopCode = 28
+val desktopVersion = "0.1.0-beta32"
+val desktopCode = 29
 
 /**
  * 🤖 ROBLO (the Roblosats client tab, roblo-client/CLIENT): on in this beta line, like Android's
