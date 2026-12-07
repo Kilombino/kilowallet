@@ -141,6 +141,9 @@ object I18n {
     private fun translate(t: Table, s: String, depth: Int): String {
         t.exact[s]?.let { return it }
         t.upper[s]?.let { return it }
+        // A reason kept in lower case and shown as a sentence ("Not everyone signed in time. …"): the same entry, capitalised.
+        if (s.length > 1 && s[0].isUpperCase() && s[1].isLowerCase())
+            t.exact[s.replaceFirstChar { it.lowercaseChar() }]?.let { return it.replaceFirstChar { c -> c.uppercaseChar() } }
         if (depth > 4 || s.isEmpty()) return s
         for (tp in t.templates) {
             if (!s.startsWith(tp.head)) continue

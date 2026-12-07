@@ -1067,7 +1067,9 @@ private fun MyPoolCard(
             PoolSession.Phase.OPEN -> "Waiting for people · $people/${st.terms.maxPeers} · closes in ${remaining(st.terms.expiresAt)}"
             PoolSession.Phase.VOTING -> "Close now with $people people?"
             PoolSession.Phase.CLOSING -> "Closing with $people people · collecting outputs"
-            PoolSession.Phase.SIGNING -> if (session?.reserved == true) "Signed · your coins are held until the round resolves"
+            PoolSession.Phase.SIGNING -> if (session?.holdOver == true) {
+                    if (st.seat.coins.size > 1) "Signed · the round stopped · your coins are held" else "Signed · the round stopped · your coin is held"
+                }
                 else "Ready: sign within ${remaining(st.phaseDeadline)}"
             PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
                 else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}"
@@ -1210,9 +1212,8 @@ private fun MyPoolCard(
             }
             PoolSession.Phase.SIGNING -> {
                 val plan = session?.plan()
-                if (session?.reserved == true) Text("Signed, and the time to sign is over without every signature. Your coins stay " +
-                    "held: the transaction can still go out if the last signatures arrive. They are free once it confirms, or once a " +
-                    "coin of the round is spent elsewhere.", color = Warn, style = MaterialTheme.typography.bodySmall)
+                // Inside a round's card the explanation and FREE MY COIN are already above it.
+                if (session?.holdOver == true) { if (!embedded) HeldRound(st, Destination.of(ctx, st.key) == Destination.Kind.PAY, accent, onMessage) }
                 else if (st.postedSig && st.terms.v6) Text("Signed, and the relay has your signature: you can close the app. " +
                     "Whoever has every signature sends the transaction. (${st.sigs.size}/${plan?.coins?.size ?: "?"} coins)",
                     color = TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -1721,6 +1722,61 @@ private fun timesOf(st: PoolSession.State): String? {
 private fun hhmm(at: Long): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(at * 1000))
 
+/**
+ * Kilojoin v6: a round we signed that can no longer finish on time (its creator called it off, or the time to
+ * sign ended without every signature). What happened, how many signatures came in, and that the coins are safe
+ * but held: the transaction may still go out if the missing signatures turn up. FREE MY COIN drops the hold here
+ * after asking ([PoolSession.release]); nothing is sent. The round goes on being watched, so a transaction that
+ * still turns up is shown as usual.
+ */
+@Composable
+private fun HeldRound(st: PoolSession.State, pay: Boolean, accent: Color, onMessage: (String) -> Unit) {
+    val session = CoinjoinHub.session(st.key)
+    val plan = remember(st.key, st.sigs.size) { session?.plan() }
+    val many = st.seat.coins.size > 1
+    val freed = session?.freed == true
+    // Whole sentences (one per case), so each is found in the translations as it is.
+    Text(if (st.calledOff) "The round was called off after you signed: ${st.reason}."
+        else "The time to sign ended before every signature arrived.",
+        style = MaterialTheme.typography.bodySmall, color = TextSoft)
+    plan?.let { Text("Signatures arrived for ${st.sigs.size} of ${it.coins.size} coins in the round.",
+        style = MaterialTheme.typography.bodySmall, color = TextSoft) }
+    Text(when {
+        freed && many -> "You freed your coins: they are in your wallet and you can spend them. If the round's transaction still goes out, it shows here."
+        freed -> "You freed your coin: it is in your wallet and you can spend it. If the round's transaction still goes out, it shows here."
+        many -> "Your coins are safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. " +
+            "They are free once it confirms, or once a coin of the round is spent elsewhere. To use them now, free them."
+        else -> "Your coin is safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. " +
+            "It is free once it confirms, or once a coin of the round is spent elsewhere. To use it now, free it."
+    }, style = MaterialTheme.typography.bodySmall, color = if (freed) Good else Warn)
+    if (freed || session == null) return
+    var ask by remember(st.key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text(if (many) "Free your coins?" else "Free your coin?") },
+        text = { Text(if (pay) "Nothing is sent: the coin just stops being held, and you can spend it. But if the missing signature " +
+                "turns up later and the round's transaction goes out, the payment is made then: don't pay it again another way meanwhile."
+            else "Nothing is sent: the coin just stops being held, and you can spend it. The round's transaction only pays to your own " +
+                "addresses, so if it still goes out later you lose nothing; a payment you make with this coin meanwhile would then fail.") },
+        confirmButton = { TextButton(onClick = {
+            ask = false
+            // Off the main thread: the session's lock may be held while it waits on the relay.
+            scope.launch {
+                if (withContext(Dispatchers.IO) { runCatching { session.release() }.getOrDefault(false) })
+                    onMessage(if (many) "Your coins are free to spend." else "Your coin is free to spend.")
+            }
+        }) { Text(if (many) "FREE MY COINS" else "FREE MY COIN", color = Warn) } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("KEEP IT HELD", color = TextSoft) } },
+        containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
+    )
+    Spacer(Modifier.height(6.dp))
+    Button(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = Warn), shape = RoundedCornerShape(12.dp)) {
+        Text(if (many) "FREE MY COINS" else "FREE MY COIN")
+    }
+}
+
 /** Steps done in green, the current one in the accent, the rest as empty rings. */
 @Composable
 private fun RoundSteps(step: Int, accent: Color) {
@@ -1755,12 +1811,19 @@ private fun RoundCard(
     val over = step == 0
     val people = CoinjoinHub.people(st)
     val color = if (over) Bad else if (step == STEPS) Good else accent
+    // v6: signed, and the round can no longer finish on time (called off, or the time to sign is over).
+    val held = st.holdOver(System.currentTimeMillis() / 1000)
     val status = when (st.phase) {
         PoolSession.Phase.JOINING -> "Asking to join"
-        PoolSession.Phase.OPEN -> "Waiting for people · $people/${st.terms.maxPeers} people · closes at ${hhmm(st.terms.expiresAt)}"
+        // The countdown at the top right says when it closes; here the fewest people it needs to close.
+        PoolSession.Phase.OPEN -> "Waiting for people · $people/${st.terms.maxPeers} people · min. ${st.terms.minPeers}"
         PoolSession.Phase.VOTING -> if (needsMe(st)) "Closing vote · your answer, by ${hhmm(st.voteDeadline)}" else "Closing vote · $people people"
         PoolSession.Phase.CLOSING -> "Closing · $people people · collecting outputs"
-        PoolSession.Phase.SIGNING -> if (st.postedSig && st.terms.v6 && st.reason.isNotEmpty()) "Signed · coins held until the round resolves"
+        PoolSession.Phase.SIGNING -> if (held && CoinjoinHub.session(st.key)?.freed == true) {
+                if (st.seat.coins.size > 1) "Signed · the round stopped · you freed your coins" else "Signed · the round stopped · you freed your coin"
+            } else if (held) {
+                if (st.seat.coins.size > 1) "Signed · the round stopped · your coins are held" else "Signed · the round stopped · your coin is held"
+            }
             else if (st.postedSig) "Signed · waiting for the others" else if (needsMe(st)) "Ready to sign" else "Signing"
         PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
                 else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}" else "Sent · waiting for a block"
@@ -1771,13 +1834,20 @@ private fun RoundCard(
     // A payment through the pool: its outputs are the recipients', never this wallet's.
     val pay = remember(st.key) { Destination.of(activity.applicationContext, st.key) == Destination.Kind.PAY }
     val where = when (st.phase) {
-        PoolSession.Phase.BROADCAST -> if (pay) "The payment left in the group transaction. Waiting for a block."
+        // Once in a block, what it waits for is the depth at which the round counts as done.
+        PoolSession.Phase.BROADCAST -> if (st.confs > 0) {
+                if (pay) "The payment left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
+                else "Your coin left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
+            } else if (pay) "The payment left in the group transaction. Waiting for a block."
             else "Your coin left in the group transaction. Waiting for a block."
         PoolSession.Phase.CONFIRMED -> if (pay) "Done: paid ${groupSats(st.terms.mixTotal)} sats to the recipients."
             else if (st.terms.outputs > 1) "Done: your ${st.terms.outputs} mixed coins of ${groupSats(st.terms.amount)} sats are in your wallet."
             else "Done: your mixed coin of ${groupSats(st.terms.amount)} sats is in your wallet."
         PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED -> "${st.reason.replaceFirstChar { it.uppercase() }}. " +
-            if (pay) "Nothing was paid: send it normally if you like." else "Your coin did not move."
+            // Freed by hand (FREE MY COIN) and then spent: it did move, by the user's own choice.
+            if (st.freedAt > 0) (if (st.seat.coins.size > 1) "You had freed your coins; the round's transaction never went out."
+                else "You had freed your coin; the round's transaction never went out.")
+            else if (pay) "Nothing was paid: send it normally if you like." else "Your coin did not move."
         else -> if (pay) "Not paid yet: the payment goes out when the pool closes." else "Your coin is still in your wallet — it hasn't left."
     }
     Panel(accent = color) {
@@ -1809,9 +1879,9 @@ private fun RoundCard(
             // More than one seat of this phone in the pool: which one this card is.
             CoinjoinHub.seatLabel(st)?.let { Text("Your $it", style = MaterialTheme.typography.labelSmall, color = accent) }
             if (!over) RoundSteps(step, accent)
-            Text(status, style = MaterialTheme.typography.bodyMedium, color = color)
+            Text(status, style = MaterialTheme.typography.bodyMedium, color = if (held) Warn else color)
             Spacer(Modifier.height(2.dp))
-            Text(where, style = MaterialTheme.typography.bodySmall, color = TextSoft)
+            if (!held) Text(where, style = MaterialTheme.typography.bodySmall, color = TextSoft)
             // HISTORY (and a round sent): when it went out and ended, and which wallet and address it went to.
             timesOf(st)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TextFaint) }
             // Where the outputs go (or went), from joining on: IN PROGRESS and HISTORY alike.
@@ -1829,6 +1899,7 @@ private fun RoundCard(
                     style = MaterialTheme.typography.bodySmall, color = accent)
             }
         }
+        if (held) HeldRound(st, pay, accent, onMessage)
         // A perpetual coin's round: what it does after, and its switch.
         st.perpId?.let { id -> com.kilombino.pyblockwatch.coinjoin.Perpetual.list.value.firstOrNull { it.id == id } }
             ?.takeIf { it.seat == st.key }?.let { r -> PerpetualCard(vm, r, accent, activity, embedded = true, onMessage = onMessage) }
