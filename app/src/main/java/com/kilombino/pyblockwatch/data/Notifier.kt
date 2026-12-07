@@ -112,6 +112,11 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
              "${label(chain)} · +${sats(amount)} sats: the server says it confirmed, but its proof does not check " +
                  "out. Do not count on it; check it on your own node or another server.", tabFor(chain))
 
+    /** A send of ours that only moved coins between this wallet's own addresses: the fee is all it cost. */
+    fun movedOwn(chain: Chain, fee: Long, txid: String, confirmed: Boolean) =
+        post(idFor(chain, "pay", txid), if (confirmed) "Moved between your addresses ✅" else "Moved between your addresses",
+             "${label(chain)} · fee ${sats(fee)} sats · " + if (confirmed) "1 conf" else "0 conf", tabFor(chain))
+
     fun firstConfOut(chain: Chain, amount: Long, txid: String) =
         post(idFor(chain, "pay", txid), "Sent ✅", "${label(chain)} · −${sats(amount)} sats · 1 conf", tabFor(chain))
 
@@ -236,6 +241,124 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
  */
 object BalanceWatch {
 
+    /** What the notifications remember of one wallet's chain between two looks. */
+    data class State(
+        val confirmed: Long, val unconfirmed: Long,
+        /** Pending txids with the amount told for them. */
+        val pending: Map<String, Long>,
+        /** Every txid already accounted for; null before the first look that keeps them (an update from ≤ 1.7.5). */
+        val known: Set<String>?,
+        val coinjoinsSeen: Set<String>,
+    )
+
+    /** One notification to post (see [Notifier]). */
+    sealed interface Event {
+        data class Found(val confirmed: Long, val unconfirmed: Long) : Event
+        data class MempoolIn(val amount: Long, val txid: String) : Event
+        data class MempoolOut(val amount: Long, val txid: String) : Event
+        data class FirstConfIn(val amount: Long, val txid: String) : Event
+        data class FirstConfOut(val amount: Long, val txid: String) : Event
+        data class UnprovenIn(val amount: Long, val txid: String) : Event
+        data class MovedOwn(val fee: Long, val txid: String, val confirmed: Boolean) : Event
+        data class ReceivedConfirmed(val amount: Long) : Event
+        data class ReceivedPending(val amount: Long) : Event
+        data class SentPending(val amount: Long) : Event
+        data class SentConfirmed(val amount: Long) : Event
+    }
+
+    /** A transaction that spends coins of this wallet: its net is negative, or its fee is known (every input ours). Never a "received". */
+    private fun spendsOurs(t: TxConf?): Boolean = t != null && ((t.amount ?: 0) < 0 || t.fee != null)
+    /** A send of ours whose outputs all came back to this wallet (only the fee left). */
+    private fun ownMove(t: TxConf?): Boolean = t?.sent == 0L
+
+    /**
+     * The decision, without Android: from the last [prev] state (null the first time) and this look, the
+     * notifications to post and the state to keep. Keyed by txid (1.7.6): a transaction that spends our coins
+     * is told once, as a send (its net: what left the wallet, fee included), or as a move between our own
+     * addresses; its change never makes a "received", even when a later look finds the change address; a
+     * balance change with no new transaction behind it is not told. A payment from someone else's transaction
+     * is told as received, to whatever address of ours it came (a change address included).
+     */
+    fun decide(prev: State?, confirmed: Long, unconfirmed: Long, txs: List<TxConf>, coinjoins: Set<String> = emptySet()): Pair<List<Event>, State> {
+        val events = ArrayList<Event>()
+        val newTotal = confirmed + unconfirmed
+        val byId = txs.associateBy { it.txid }
+        val currentPending = txs.filter { it.pending }.map { it.txid }.toSet()
+        val currentConfirmed = txs.filter { !it.pending }.map { it.txid }.toSet()
+        val allIds = txs.map { it.txid }.toSet()
+
+        // First look at this chain: the baseline, one ping if there are funds, what is pending already is not new.
+        if (prev == null) {
+            if (newTotal > 0) events += Event.Found(confirmed, unconfirmed)
+            return events to State(confirmed, unconfirmed, currentPending.associateWith { 0L }, allIds, emptySet())
+        }
+
+        val prevMap = prev.pending
+        val totalDelta = newTotal - (prev.confirmed + prev.unconfirmed)
+        val known = prev.known
+        val newPending = (currentPending - prevMap.keys - (known ?: emptySet())).toList()
+        val nowConfirmed = prevMap.keys.filter { it in currentConfirmed }
+        val newAmounts = HashMap<String, Long>()
+        val freshCoinjoins = txs.map { it.txid }.filter { it in coinjoins && it !in prev.coinjoinsSeen }
+
+        // 1) New mempool transaction(s). One: its own net amount; several: the balance's change, shared.
+        if (newPending.isNotEmpty()) {
+            val share = if (newPending.size == 1) totalDelta else totalDelta / newPending.size
+            newPending.forEach { newAmounts[it] = byId[it]?.amount ?: share }
+            val ours = newPending.filter { it !in coinjoins }
+            if (ours.isNotEmpty()) {
+                val id = ours.first(); val t = byId[id]
+                val amount = if (ours.size == 1) t?.amount ?: totalDelta else totalDelta
+                when {
+                    ours.size == 1 && ownMove(t) -> events += Event.MovedOwn(t!!.fee ?: 0, id, false)
+                    amount < 0 -> events += Event.MempoolOut(-amount, id)
+                    ours.size == 1 && spendsOurs(t) -> Unit // our inputs, yet more came back: never a "received"
+                    amount > 0 -> events += Event.MempoolIn(amount, id)
+                }
+            }
+        }
+
+        // 2) Pending transactions that just got their first confirmation, with their net as it reads now.
+        val unproven = txs.filter { it.spv == false }.map { it.txid }.toSet()
+        nowConfirmed.forEach { txid ->
+            if (txid in coinjoins) return@forEach
+            val t = byId[txid]
+            val amount = t?.amount ?: prevMap[txid] ?: 0L
+            when {
+                ownMove(t) -> events += Event.MovedOwn(t!!.fee ?: 0, txid, true)
+                amount < 0 -> events += Event.FirstConfOut(-amount, txid)
+                spendsOurs(t) -> Unit
+                txid in unproven -> events += Event.UnprovenIn(amount, txid)
+                else -> events += Event.FirstConfIn(amount, txid)
+            }
+        }
+
+        // 3) A balance change never seen in the mempool (received or spent between two looks). Told only when
+        //    a transaction new to these notifications is behind it: the change of a send already told (its address
+        //    found by a later look) moves the balance with no new transaction, and is not a payment.
+        if (newPending.isEmpty() && totalDelta != 0L && freshCoinjoins.isEmpty()) {
+            val fresh = if (known == null) null else txs.filter { it.txid !in known && it.txid !in coinjoins && it.txid !in prevMap }
+            if (fresh == null || fresh.isNotEmpty()) {
+                val one = fresh?.singleOrNull()
+                val amount = one?.amount ?: totalDelta
+                val stillPending = unconfirmed != prev.unconfirmed
+                val freshUnproven = txs.firstOrNull { it.spv == false && it.confirmations in 1..6 }
+                when {
+                    one != null && ownMove(one) -> events += Event.MovedOwn(one.fee ?: 0, one.txid, !one.pending)
+                    amount < 0 -> events += if (stillPending) Event.SentPending(-amount) else Event.SentConfirmed(-amount)
+                    fresh != null && fresh.isNotEmpty() && fresh.all { spendsOurs(it) } -> Unit
+                    amount > 0 && !stillPending && freshUnproven != null -> events += Event.UnprovenIn(amount, freshUnproven.txid)
+                    amount > 0 -> events += if (stillPending) Event.ReceivedPending(amount) else Event.ReceivedConfirmed(amount)
+                }
+            }
+        }
+
+        // The baseline: the pending set now (with each one's current net), and every txid seen.
+        val nextMap = currentPending.associateWith { byId[it]?.amount ?: prevMap[it] ?: newAmounts[it] ?: 0L }
+        return events to State(confirmed, unconfirmed, nextMap, (known ?: emptySet()) + allIds,
+            if (freshCoinjoins.isNotEmpty()) prev.coinjoinsSeen + freshCoinjoins else prev.coinjoinsSeen)
+    }
+
     /**
      * One at a time: the watcher, the app's refresh and a look after a coinjoin round can check
      * the same wallet together, and each must see the baseline the one before it left, or the
@@ -256,72 +379,25 @@ object BalanceWatch {
         coinjoins: Set<String> = emptySet(),
     ) {
         val prevConf = store.lastNotifiedConf(chain)
-        val prevUnconf = store.lastNotifiedUnconf(chain)
-        val newTotal = confirmed + unconfirmed
-
-        val currentPending = txs.filter { it.pending }.map { it.txid }.toSet()
-        val currentConfirmed = txs.filter { !it.pending }.map { it.txid }.toSet()
-
-        // First time we ever look at this chain: set the baseline, ping once if there are
-        // funds, and record what is already pending so we don't later announce it as new.
-        if (prevConf < 0) {
-            if (newTotal > 0) notifier.found(chain, confirmed, unconfirmed)
-            store.setPendingMap(chain, currentPending.associateWith { 0L })
-            store.setLastNotified(chain, confirmed, unconfirmed)
-            return
+        val prev = if (prevConf < 0) null else State(prevConf, store.lastNotifiedUnconf(chain), store.pendingMap(chain),
+            store.knownTxids(chain), store.coinjoinsSeen(chain))
+        val (events, next) = decide(prev, confirmed, unconfirmed, txs, coinjoins)
+        for (e in events) when (e) {
+            is Event.Found -> notifier.found(chain, e.confirmed, e.unconfirmed)
+            is Event.MempoolIn -> notifier.mempoolIn(chain, e.amount, e.txid)
+            is Event.MempoolOut -> notifier.mempoolOut(chain, e.amount, e.txid)
+            is Event.FirstConfIn -> notifier.firstConfIn(chain, e.amount, e.txid)
+            is Event.FirstConfOut -> notifier.firstConfOut(chain, e.amount, e.txid)
+            is Event.UnprovenIn -> notifier.unprovenIn(chain, e.amount, e.txid)
+            is Event.MovedOwn -> notifier.movedOwn(chain, e.fee, e.txid, e.confirmed)
+            is Event.ReceivedConfirmed -> notifier.receivedConfirmed(chain, e.amount)
+            is Event.ReceivedPending -> notifier.receivedPending(chain, e.amount)
+            is Event.SentPending -> notifier.sentPending(chain, e.amount)
+            is Event.SentConfirmed -> notifier.sentConfirmed(chain, e.amount)
         }
-
-        val prevMap = store.pendingMap(chain)
-        val totalDelta = newTotal - (prevConf + prevUnconf)
-
-        val newPending = (currentPending - prevMap.keys).toList()
-        val nowConfirmed = prevMap.keys.filter { it in currentConfirmed }
-        // Pending txids that vanished without confirming were replaced/evicted: drop quietly.
-
-        val newAmounts = HashMap<String, Long>()
-        // Coinjoins of ours this wallet sees for the first time, pending or already confirmed.
-        val seen = store.coinjoinsSeen(chain)
-        val freshCoinjoins = txs.map { it.txid }.filter { it in coinjoins && it !in seen }
-
-        // 1) New mempool transaction(s). The whole balance delta this cycle is theirs,
-        //    since confirmations are balance-neutral. Only a coinjoin among them: not told here.
-        if (newPending.isNotEmpty()) {
-            val share = if (newPending.size == 1) totalDelta else totalDelta / newPending.size
-            newPending.forEach { newAmounts[it] = share }
-            if (newPending.all { it in coinjoins }) Unit
-            else if (totalDelta >= 0) notifier.mempoolIn(chain, totalDelta, newPending.first { it !in coinjoins })
-            else notifier.mempoolOut(chain, -totalDelta, newPending.first { it !in coinjoins })
-        }
-
-        // 2) Transactions that were pending and just got their first confirmation.
-        val unproven = txs.filter { it.spv == false }.map { it.txid }.toSet()
-        nowConfirmed.forEach { txid ->
-            if (txid in coinjoins) return@forEach
-            val amount = prevMap[txid] ?: 0L
-            if (amount >= 0 && txid in unproven) notifier.unprovenIn(chain, amount, txid)
-            else if (amount >= 0) notifier.firstConfIn(chain, amount, txid)
-            else notifier.firstConfOut(chain, -amount, txid)
-        }
-
-        // 3) A balance change we never saw in the mempool — received or spent already
-        //    confirmed (common with the 5-minute background gap).
-        //    It may still be unconfirmed (e.g. a payment to yourself, or an address the watcher
-        //    only just started following): then say so instead of calling it confirmed.
-        //    A coinjoin of ours first seen here (between two looks) is the change: nothing to tell.
-        if (newPending.isEmpty() && totalDelta != 0L && freshCoinjoins.isEmpty()) {
-            val stillPending = unconfirmed != prevUnconf
-            // A fresh confirmed payment that failed its proof is reported as such, not as received.
-            val freshUnproven = txs.firstOrNull { it.spv == false && it.confirmations in 1..6 }
-            if (totalDelta > 0 && !stillPending && freshUnproven != null) notifier.unprovenIn(chain, totalDelta, freshUnproven.txid)
-            else if (totalDelta > 0) { if (stillPending) notifier.receivedPending(chain, totalDelta) else notifier.receivedConfirmed(chain, totalDelta) }
-            else { if (stillPending) notifier.sentPending(chain, -totalDelta) else notifier.sentConfirmed(chain, -totalDelta) }
-        }
-
-        // Advance the baseline: pending set becomes the current one, carrying amounts
-        // forward for those still pending and dropping the confirmed/vanished ones.
-        val nextMap = currentPending.associateWith { prevMap[it] ?: newAmounts[it] ?: 0L }
-        store.setPendingMap(chain, nextMap)
-        store.setLastNotified(chain, confirmed, unconfirmed)
-        if (freshCoinjoins.isNotEmpty()) store.setCoinjoinsSeen(chain, seen + freshCoinjoins)
+        store.setPendingMap(chain, next.pending)
+        store.setLastNotified(chain, next.confirmed, next.unconfirmed)
+        store.setKnownTxids(chain, next.known ?: emptySet())
+        if (next.coinjoinsSeen != (prev?.coinjoinsSeen ?: emptySet<String>())) store.setCoinjoinsSeen(chain, next.coinjoinsSeen)
     }
 }
