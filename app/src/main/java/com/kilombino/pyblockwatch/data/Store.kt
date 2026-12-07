@@ -189,6 +189,16 @@ class Store(context: Context, private val profile: String = HOT) {
      * its own (the round's notifications tell about them). Kept so one confirmed between two looks
      * is told apart from another payment that arrived meanwhile.
      */
+    /**
+     * Every transaction the notifications have already accounted for (1.7.6): a balance change with no new
+     * transaction behind it (the change of a send found by a later look) is never told as a payment. Null
+     * until the first look after the update.
+     */
+    fun knownTxids(chain: Chain): Set<String>? = prefs.getStringSet(k(keyKnownTx(chain)), null)
+    fun setKnownTxids(chain: Chain, txids: Set<String>) {
+        prefs.edit().putStringSet(k(keyKnownTx(chain)), txids.toList().takeLast(2000).toSet()).apply()
+    }
+
     fun coinjoinsSeen(chain: Chain): Set<String> = prefs.getStringSet(k(keyCjSeen(chain)), emptySet())!!
     fun setCoinjoinsSeen(chain: Chain, txids: Set<String>) {
         prefs.edit().putStringSet(k(keyCjSeen(chain)), txids.toList().takeLast(100).toSet()).apply()
@@ -379,7 +389,7 @@ class Store(context: Context, private val profile: String = HOT) {
             Chain.entries.forEach {
                 remove(k(keyTotal(it))); remove(k(keyConf(it))); remove(k(keyUnconf(it)))
                 remove(k(keyNotConf(it))); remove(k(keyNotUnconf(it))); remove(k(keyPending(it)))
-                remove(k(keyCjSeen(it)))
+                remove(k(keyCjSeen(it))); remove(k(keyKnownTx(it)))
             }
         }.apply()
     }
@@ -431,6 +441,7 @@ class Store(context: Context, private val profile: String = HOT) {
         private fun keyNotUnconf(c: Chain) = "notunconf_${c.id}"
         private fun keyPending(c: Chain) = "pending_${c.id}"
         private fun keyCjSeen(c: Chain) = "cj_seen_${c.id}"
+        private fun keyKnownTx(c: Chain) = "known_tx_${c.id}"
         private fun keyPin(e: NodeEndpoint) = "pin_${e.host}_${e.port}"
     }
 }

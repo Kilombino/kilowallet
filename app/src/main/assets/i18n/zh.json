@@ -2733,5 +2733,7 @@
 "nearest first": "最近的在前",
 "farthest first": "最远的在前",
 "of which {0} are mined rewards still locked (until block {1}, ~{2})": "其中 {0} 是仍被锁定的挖矿奖励（直到区块 {1}，约 {2}）",
-"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "其中 {0} 是仍被锁定的挖矿奖励：下一笔在区块 {1} 解锁（约 {2}），最后一笔在区块 {3}（约 {4}）"
+"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "其中 {0} 是仍被锁定的挖矿奖励：下一笔在区块 {1} 解锁（约 {2}），最后一笔在区块 {3}（约 {4}）",
+"Moved between your addresses": "在你的地址之间转移",
+"Moved between your addresses ✅": "在你的地址之间转移 ✅"
 }

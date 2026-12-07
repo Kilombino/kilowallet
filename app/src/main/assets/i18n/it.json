@@ -2744,5 +2744,7 @@
 "nearest first": "prima le più vicine",
 "farthest first": "prima le più lontane",
 "of which {0} are mined rewards still locked (until block {1}, ~{2})": "di cui {0} sono ricompense di mining ancora bloccate (fino al blocco {1}, ~{2})",
-"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "di cui {0} sono ricompense di mining ancora bloccate: la prossima si sblocca al blocco {1} (~{2}), l'ultima al blocco {3} (~{4})"
+"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "di cui {0} sono ricompense di mining ancora bloccate: la prossima si sblocca al blocco {1} (~{2}), l'ultima al blocco {3} (~{4})",
+"Moved between your addresses": "Spostato tra i tuoi indirizzi",
+"Moved between your addresses ✅": "Spostato tra i tuoi indirizzi ✅"
 }

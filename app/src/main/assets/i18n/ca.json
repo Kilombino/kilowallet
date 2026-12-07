@@ -2760,5 +2760,7 @@
 "nearest first": "les més properes primer",
 "farthest first": "les més llunyanes primer",
 "of which {0} are mined rewards still locked (until block {1}, ~{2})": "dels quals {0} són recompenses de mineria encara bloquejades (fins al bloc {1}, ~{2})",
-"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "dels quals {0} són recompenses de mineria encara bloquejades: la propera es desbloqueja al bloc {1} (~{2}), l'última al bloc {3} (~{4})"
+"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "dels quals {0} són recompenses de mineria encara bloquejades: la propera es desbloqueja al bloc {1} (~{2}), l'última al bloc {3} (~{4})",
+"Moved between your addresses": "Mogut entre les teves adreces",
+"Moved between your addresses ✅": "Mogut entre les teves adreces ✅"
 }

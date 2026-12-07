@@ -578,4 +578,18 @@ class I18nTest {
         assertEquals("sin confirmar: 12\u202F000 sats", I18n.tr("unconfirmed: " + BalanceUnit.amount(12_000, btc)))
         I18n.lang.value = I18n.EN
     }
+
+    /** 1.7.6: the move between our own addresses and the coins of one address, in every language. */
+    @Test fun movedOwnAndCoinGroupTexts() {
+        val keys = listOf("Moved between your addresses", "Moved between your addresses ✅", "▸ {0} coins", "▾ {0} coins",
+            "{0} coins · {1} locked until ~{2}")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Bitcoin · comisión 400 sats · 0 conf", I18n.tr("Bitcoin · fee 400 sats · 0 conf"))
+        assertEquals("▾ 12 monedas", I18n.tr("▾ 12 coins"))
+        I18n.lang.value = I18n.EN
+    }
 }
