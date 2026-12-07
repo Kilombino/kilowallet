@@ -2739,5 +2739,11 @@
 "unused · to receive on": "não usados · para receber",
 "has balance": "com saldo",
 "empty now": "vazio agora",
-"(left: {0})": "(resta: {0})"
+"(left: {0})": "(resta: {0})",
+"unconfirmed: {0}": "não confirmado: {0}",
+"next unlocks at block {0} (~{1}) · last at block {2} (~{3})": "a próxima é desbloqueada no bloco {0} (~{1}) · a última no bloco {2} (~{3})",
+"nearest first": "as mais próximas primeiro",
+"farthest first": "as mais distantes primeiro",
+"of which {0} are mined rewards still locked (until block {1}, ~{2})": "dos quais {0} são recompensas de mineração ainda bloqueadas (até o bloco {1}, ~{2})",
+"of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "dos quais {0} são recompensas de mineração ainda bloqueadas: a próxima desbloqueia no bloco {1} (~{2}), a última no bloco {3} (~{4})"
 }

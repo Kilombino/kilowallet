@@ -3,7 +3,13 @@ package com.kilombino.pyblockwatch.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +100,8 @@ internal fun WalletTabs(state: UiState, vm: WalletViewModel, chain: Chain, accen
     val im = vm.immatureFor(chain, allImmature)
 
     Panel(accent = accent) {
-        WalletTabRow(tab, im?.coins?.size ?: 0, accent) { tabName = it.name }
+        WalletTabRow(tab, mapOf(Tab.ACTIVITY to cs.transactions.size, Tab.COINS to (coins?.flat?.size ?: 0),
+            Tab.MINED to (im?.coins?.size ?: 0)), accent) { tabName = it.name }
         Spacer(Modifier.height(10.dp))
         when (tab) {
             Tab.ACTIVITY -> ActivityTab(state, vm, chain, cs, accent)
@@ -103,30 +112,64 @@ internal fun WalletTabs(state: UiState, vm: WalletViewModel, chain: Chain, accen
     }
 }
 
-/** ACTIVITY · COINS · MINED · ADDRESSES: the chosen one in the accent, underlined; MINED with how many are maturing. */
+/**
+ * ACTIVITY · COINS · MINED · ADDRESSES: the chosen one in the accent, underlined; ACTIVITY, COINS and MINED with
+ * their count in a bold badge under the name ([WalletTabsLogic.compactCount]: "380", "1.2k"; none while unknown or 0). Each tab
+ * takes a quarter of the row at least; when a language's names and the badges need more (a 360 dp phone in
+ * German), the row scrolls sideways instead of wrapping or cutting a name.
+ */
 @Composable
-private fun WalletTabRow(tab: Tab, mined: Int, accent: Color, onTab: (Tab) -> Unit) {
-    // A language with longer names gets the smaller letters, so the four fit on a phone.
-    val small = Tab.entries.any { I18n.tr(it.label).length > 9 }
+internal fun WalletTabRow(tab: Tab, counts: Map<Tab, Int>, accent: Color, onTab: (Tab) -> Unit) {
+    val lang = I18n.lang.value
+    val base = MaterialTheme.typography.labelMedium
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth()) {
-            Tab.entries.forEach { t ->
-                val on = t == tab
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onTab(t) }.padding(top = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.label, style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                            color = if (on) accent else TextSoft, fontWeight = if (on) FontWeight.Bold else null,
-                            maxLines = 1, softWrap = false)
-                        if (t == Tab.MINED && mined > 0) {
-                            Spacer(Modifier.width(4.dp))
-                            Text("$mined", style = MaterialTheme.typography.labelSmall, color = Ink,
-                                modifier = Modifier.clip(CircleShape).background(Warn).padding(horizontal = 5.dp))
-                        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val quarter = maxWidth / 4
+            // The same letters in every language, made to fit: the app's tracking first, then narrower, then
+            // smaller (never under 9 sp) until the four names fit the row; past that the row scrolls sideways.
+            val names = Tab.entries.map { I18n.tr(it.label) }
+            val label = remember(names, maxWidth, base, density) {
+                val room = with(density) { (maxWidth - 6.dp * 4 - 12.dp).toPx() }   // a margin for rounding
+                fun need(st: androidx.compose.ui.text.TextStyle) = names.sumOf {
+                    maxOf(measurer.measure(it, st.copy(fontWeight = FontWeight.Bold)).size.width,
+                        with(density) { quarter.roundToPx() } - with(density) { 6.dp.roundToPx() }).toDouble()
+                }
+                val wide = base.copy(letterSpacing = 0.6.sp)
+                val narrow = base.copy(letterSpacing = 0.sp)
+                when {
+                    need(wide) <= room -> wide
+                    need(narrow) <= room -> narrow
+                    else -> {
+                        val f = (room / need(narrow)).toFloat()
+                        narrow.copy(fontSize = (base.fontSize.value * f).coerceAtLeast(9f).sp)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth(0.8f).height(2.dp).clip(RoundedCornerShape(1.dp))
-                        .background(if (on) accent else Color.Transparent))
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Tab.entries.forEach { t ->
+                    val on = t == tab
+                    Column(Modifier.widthIn(min = quarter).width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
+                        .clickable { onTab(t) }.padding(start = 3.dp, end = 3.dp, top = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(t.label, style = label, color = if (on) accent else TextSoft, fontWeight = if (on) FontWeight.Bold else null,
+                            maxLines = 1, softWrap = false)
+                        // The count under the name, not beside it: the tab is no wider than its name, so four fit
+                        // on a 360 dp phone in every language. The same room is kept where there is none.
+                        Spacer(Modifier.height(4.dp))
+                        val n = counts[t] ?: 0
+                        Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
+                            if (n > 0) Text(WalletTabsLogic.compactCount(n, lang),
+                                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontSize = 12.sp, lineHeight = 14.sp),
+                                fontWeight = FontWeight.ExtraBold, color = Ink, maxLines = 1, softWrap = false,
+                                modifier = Modifier.clip(CircleShape).background(if (t == Tab.MINED) Warn else if (on) accent else TextSoft)
+                                    .padding(horizontal = 7.dp, vertical = 1.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth(0.8f).height(2.dp).clip(RoundedCornerShape(1.dp))
+                            .background(if (on) accent else Color.Transparent))
+                    }
                 }
             }
         }
@@ -136,7 +179,7 @@ private fun WalletTabRow(tab: Tab, mined: Int, accent: Color, onTab: (Tab) -> Un
 
 /** "show 50 more of 120": the next page of a long list. */
 @Composable
-private fun MoreButton(left: Int, accent: Color, onMore: () -> Unit) {
+internal fun MoreButton(left: Int, accent: Color, onMore: () -> Unit) {
     if (left <= 0) return
     TextButton(onClick = onMore) {
         Text("show ${minOf(WalletTabsLogic.PAGE, left)} more of $left", style = MaterialTheme.typography.bodySmall, color = accent)
@@ -239,50 +282,79 @@ private fun MinedTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
         Explain("No mined rewards maturing. A reward of a block mined to this wallet shows here, with its confirmations, until it can be spent.")
         return
     }
-    val tip = maxOf(cs.height, im.tip)
-    var open by remember { mutableStateOf<Scanner.ImmatureCoin?>(null) }
-    open?.let { c ->
-        val m = WalletTabsLogic.maturity(c.coin.height, tip)
-        val addr = held?.flat?.firstOrNull { it.second.txid == c.coin.txid && it.second.vout == c.coin.vout }?.first
+    var open by remember { mutableStateOf<WalletTabsLogic.MinedRow?>(null) }
+    fun addressOf(c: Scanner.ImmatureCoin) = held?.flat?.firstOrNull { it.second.txid == c.coin.txid && it.second.vout == c.coin.vout }?.first
+    open?.let { r ->
+        val c = r.coin; val m = r.maturity
+        val addr = addressOf(c)
         TxDetailDialog(c.coin.txid, accent, vm.explorerFor(chain),
             status = "mined reward · output ${c.coin.vout} · ${m.confirmations} of ${m.needed} confirmations",
             onSpeedUp = null, onClose = { open = null }, vm = vm, chain = chain,
             extra = {
                 Text(street(BalanceUnit.amount(c.coin.value, chain)), style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 Text("spendable from block ${m.maturesAt} (~${approxDay(im, m.maturesAt)})", style = MaterialTheme.typography.bodySmall, color = Warn)
-                addr?.let { r ->
-                    Text("${r.path} · ${branchName(r.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-                    SelectionContainer { Text(r.address, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = TextSoft) }
+                addr?.let { a ->
+                    Text("${a.path} · ${branchName(a.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                    SelectionContainer { Text(a.address, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = TextSoft) }
                 }
             })
     }
+    MinedList(im, cs.height, chain, accent, { c -> addressOf(c)?.let { "${shortAddress(it.address)}  ·  ${it.path}" } }) { open = it }
+}
+
+/**
+ * MINED's list: how many and how much, when the next and the last unlock, then each reward with "n of M
+ * confirmations", the exact share and a bar whose part still to go always shows (see [WalletTabsLogic.barFill]),
+ * nearest first or farthest first. Takes no view model, so a debug build can draw it with made-up coins.
+ */
+@Composable
+internal fun MinedList(im: Scanner.Immature, screenTip: Int, chain: Chain, accent: Color,
+                       addressLine: (Scanner.ImmatureCoin) -> String?, onOpen: (WalletTabsLogic.MinedRow) -> Unit) {
+    var farthest by rememberSaveable { mutableStateOf(false) }
+    val rows = remember(im, screenTip, farthest) { WalletTabsLogic.minedRows(im.coins, im.tip, screenTip, farthest) }
+    val first = rows.minByOrNull { it.maturity.maturesAt }!!.maturity; val last = rows.maxByOrNull { it.maturity.maturesAt }!!.maturity
     Text(street("${im.coins.size} maturing · ${BalanceUnit.amount(im.total, chain)}"), style = MaterialTheme.typography.bodySmall, color = Warn)
+    Text("next unlocks at block ${first.maturesAt} (~${approxDay(im, first.maturesAt)}) · last at block ${last.maturesAt} (~${approxDay(im, last.maturesAt)})",
+        style = MaterialTheme.typography.bodySmall, color = TextSoft)
     Text("A mined reward can be spent only after enough confirmations, counted from its own block. Tap one for its transaction.",
         style = MaterialTheme.typography.bodySmall, color = TextFaint)
-    Spacer(Modifier.height(4.dp))
-    var shown by remember(im) { mutableStateOf(WalletTabsLogic.PAGE) }
-    im.coins.take(shown).forEach { c ->
-        val m = WalletTabsLogic.maturity(c.coin.height, tip)
-        Column(Modifier.fillMaxWidth().clickable { open = c }.padding(vertical = 6.dp)) {
+    // One button that turns the order round: nearest first (the default) or farthest first.
+    TextButton(onClick = { farthest = !farthest }) {
+        Text("⇅ ", style = MaterialTheme.typography.bodySmall, color = accent)
+        Text(if (farthest) "farthest first" else "nearest first", style = MaterialTheme.typography.bodySmall, color = accent,
+            fontWeight = FontWeight.Bold)
+    }
+    var shown by remember(rows) { mutableStateOf(WalletTabsLogic.PAGE) }
+    rows.take(shown).forEach { r ->
+        val c = r.coin; val m = r.maturity
+        val fill = WalletTabsLogic.barFill(m)
+        val done = if (m.mature) Good else Warn
+        val toGo = TextFaint.copy(alpha = 0.35f)
+        Column(Modifier.fillMaxWidth().clickable { onOpen(r) }.padding(vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(street(BalanceUnit.amount(c.coin.value, chain)), style = MaterialTheme.typography.bodyMedium,
                     color = accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 Text("${m.confirmations} of ${m.needed} confirmations", style = MaterialTheme.typography.bodySmall, color = TextSoft)
             }
             Spacer(Modifier.height(4.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(PanelSoft)) {
-                Box(Modifier.fillMaxWidth(m.fraction).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Warn))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Drawn by hand: the done part from the left, the part still to go in a visible track after it.
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+                    drawRect(toGo)
+                    drawRect(done, size = Size(size.width * fill, size.height))
+                })
+                Spacer(Modifier.width(8.dp))
+                Text(WalletTabsLogic.percent(m), style = MaterialTheme.typography.bodySmall, color = done)
             }
             Spacer(Modifier.height(4.dp))
             Text(if (m.mature) "spendable now" else
                 "spendable from block ${m.maturesAt} (~${approxDay(im, m.maturesAt)}) · ${m.blocksLeft} blocks to go",
                 style = MaterialTheme.typography.bodySmall, color = if (m.mature) Good else Warn)
-            held?.flat?.firstOrNull { it.second.txid == c.coin.txid && it.second.vout == c.coin.vout }?.first?.let { r ->
-                Text("${shortAddress(r.address)}  ·  ${r.path}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-            }
+            addressLine(c)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TextFaint) }
         }
     }
-    MoreButton(im.coins.size - shown, accent) { shown += WalletTabsLogic.PAGE }
+    MoreButton(rows.size - shown, accent) { shown += WalletTabsLogic.PAGE }
 }
 
 // ------------------------------------------------------------------------------------------ ADDRESSES

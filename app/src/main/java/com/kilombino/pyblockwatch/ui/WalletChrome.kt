@@ -300,8 +300,8 @@ internal fun ImmatureBalanceNote(vm: WalletViewModel, chain: Chain, cs: ChainSta
     val first = im.coins.first(); val last = im.coins.last()
     Spacer(Modifier.height(4.dp))
     Text(if (first.maturesAt == last.maturesAt)
-        street("of which ${groupSats(im.total)} sats are mined rewards still locked (until block ${last.maturesAt}, ~${approxDay(im, last.maturesAt)})")
-        else street("of which ${groupSats(im.total)} sats are mined rewards still locked: the next unlocks at block ${first.maturesAt} " +
+        street("of which ${BalanceUnit.amount(im.total, chain)} are mined rewards still locked (until block ${last.maturesAt}, ~${approxDay(im, last.maturesAt)})")
+        else street("of which ${BalanceUnit.amount(im.total, chain)} are mined rewards still locked: the next unlocks at block ${first.maturesAt} " +
             "(~${approxDay(im, first.maturesAt)}), the last at block ${last.maturesAt} (~${approxDay(im, last.maturesAt)})"),
         style = MaterialTheme.typography.bodySmall, color = Warn)
 }

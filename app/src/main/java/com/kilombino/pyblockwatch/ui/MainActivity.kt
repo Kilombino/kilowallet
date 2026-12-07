@@ -933,7 +933,7 @@ private fun BalanceCard(
         }
         if (cs.unconfirmed != 0L) {
             Spacer(Modifier.height(4.dp))
-            Text(street("unconfirmed: ${groupSats(cs.unconfirmed)} sats"),
+            Text(street("unconfirmed: " + BalanceUnit.amount(cs.unconfirmed, chain)),
                  style = MaterialTheme.typography.bodySmall, color = Warn)
         }
         ImmatureBalanceNote(vm, chain, cs)

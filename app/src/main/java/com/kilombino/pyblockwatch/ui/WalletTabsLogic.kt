@@ -17,6 +17,21 @@ object WalletTabsLogic {
     /** Rows drawn at first in a long list, and how many more each "show more" adds. */
     const val PAGE = 50
 
+    /**
+     * A tab's count badge that never widens the row much: up to 999 as it is, then "1.2k" (floored, never
+     * more than there is), "12k", "123k", "1.2M"… with the decimal separator of the app's language [lang]
+     * ("1,2k" in Spanish).
+     */
+    fun compactCount(n: Int, lang: String = "en"): String {
+        if (n < 1000) return n.coerceAtLeast(0).toString()
+        val sep = java.text.DecimalFormatSymbols.getInstance(java.util.Locale.forLanguageTag(lang)).decimalSeparator
+        fun short(v: Int, unit: Int, suffix: String): String {
+            val tenths = (v.toLong() * 10 / unit).toInt()           // floored
+            return if (tenths < 100 && tenths % 10 != 0) "${tenths / 10}$sep${tenths % 10}$suffix" else "${tenths / 10}$suffix"
+        }
+        return if (n < 1_000_000) short(n, 1000, "k") else short(n, 1_000_000, "M")
+    }
+
     // ------------------------------------------------------------------------------ coins
 
     /** Confirmations of a coin at [height] with the tip at [tip]: 0 in the mempool, at least 1 once in a block. */
@@ -45,6 +60,40 @@ object WalletTabsLogic {
         val at = Scanner.maturesAt(height)
         val conf = confirmations(height, tip).coerceAtMost(needed)
         return Maturity(conf, needed, at, if (tip <= 0) needed else (at - tip).coerceAtLeast(0))
+    }
+
+    /** One row of MINED: the reward and how far it is. */
+    data class MinedRow(val coin: Scanner.ImmatureCoin, val maturity: Maturity)
+
+    /**
+     * MINED's rows, nearest to spendable first (or [farthestFirst]). The depth is counted against the tip of the
+     * lookup that found the coins ([lookupTip], [Scanner.Immature.tip]): read from the user's own node by RPC (a
+     * watch-only wallet on its node), a coin's height is that tip less its confirmations, so mixing in another tip
+     * (the screen's, from another look) would make every coin look deeper than it is. [screenTip] only when the
+     * lookup has none.
+     */
+    fun minedRows(coins: List<Scanner.ImmatureCoin>, lookupTip: Int, screenTip: Int, farthestFirst: Boolean = false): List<MinedRow> {
+        val tip = if (lookupTip > 0) lookupTip else screenTip
+        val rows = coins.map { MinedRow(it, maturity(it.coin.height, tip)) }
+        return if (farthestFirst) rows.sortedWith(compareByDescending<MinedRow> { it.maturity.maturesAt }.thenBy { it.coin.coin.txid })
+        else rows.sortedWith(compareBy<MinedRow> { it.maturity.maturesAt }.thenBy { it.coin.coin.txid })
+    }
+
+    /**
+     * How much of MINED's bar is filled: the real share, except that a reward not spendable yet never draws
+     * full (at most 97 %, so the part still to go always shows) and one with any confirmation never draws
+     * empty (at least 2 %). The exact share is written next to it ([percent]).
+     */
+    fun barFill(m: Maturity): Float = when {
+        m.mature -> 1f
+        m.confirmations <= 0 -> 0f
+        else -> m.fraction.coerceIn(0.02f, 0.97f)
+    }
+
+    /** "99.9 %", "5.0 %": the share of the confirmations already there, one decimal, never 100 % before it is spendable. */
+    fun percent(m: Maturity): String {
+        val p = if (m.mature) 100.0 else minOf(99.9, Math.floor(m.confirmations * 1000.0 / m.needed) / 10.0)
+        return String.format(java.util.Locale.ROOT, "%.1f %%", p)
     }
 
     // ------------------------------------------------------------------------------ addresses

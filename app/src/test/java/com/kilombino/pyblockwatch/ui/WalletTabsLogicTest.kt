@@ -117,4 +117,67 @@ class WalletTabsLogicTest {
         assertEquals(1, WalletTabsLogic.confirmations(501, 500))   // a block newer than the tip known here
         assertEquals(6, WalletTabsLogic.confirmations(495, 500))
     }
+
+    private fun mined(h: Int, i: Int = 0) =
+        Scanner.ImmatureCoin(Scanner.SpendableUtxo("%064x".format(i), 0, 1_906_000, 0, 3, h), Scanner.maturesAt(h))
+
+    /**
+     * beta2: MINED's bars on a miner's watch-only wallet (380 rewards, one per block). The first page, nearest first,
+     * is the 50 rewards closest to spendable, all past 99 %, so every bar there looked full; farther ones were behind
+     * "show more". Their depths differ, the bar never draws a reward not yet spendable as full, and farthest-first
+     * shows the young ones at once.
+     */
+    @Test fun minedBarsAtVeryDifferentDepths() {
+        val tip = 985_200
+        // One reward per block: the oldest 7 short of its 6 480, the newest mined in the last block (25 920).
+        val coins = (0 until 380).map { mined(978_728 + it * 17, it) }.filter { it.coin.height <= tip }.shuffled(java.util.Random(7))
+        val near = WalletTabsLogic.minedRows(coins, lookupTip = tip, screenTip = 0)
+        assertEquals(coins.size, near.size)
+        assertEquals((near.map { it.maturity.maturesAt }).sorted(), near.map { it.maturity.maturesAt })
+        val top = near.first().maturity
+        assertEquals(6473, top.confirmations); assertEquals(6480, top.needed)
+        assertEquals("99.8 %", WalletTabsLogic.percent(top))
+        assertTrue(WalletTabsLogic.barFill(top) <= 0.97f)
+        val far = WalletTabsLogic.minedRows(coins, lookupTip = tip, screenTip = 0, farthestFirst = true).first().maturity
+        assertEquals(Scanner.LONG_MATURITY, far.needed)
+        assertTrue("${far.confirmations}", far.fraction < 0.25f)
+        // Bars follow each reward's own M: 6 480 for the historical ones, 25 920 from block 979 919.
+        val fills = near.map { WalletTabsLogic.barFill(it.maturity) }
+        assertTrue(fills.max() <= 0.97f)
+        assertTrue(fills.min() < 0.2f)
+        assertTrue(fills.distinct().size > 50)
+        // A reward mined in the tip block: 1 of 25 920, a sliver, not empty and not full.
+        val newest = WalletTabsLogic.maturity(tip, tip)
+        assertEquals(0.02f, WalletTabsLogic.barFill(newest), 1e-6f)
+        assertEquals("0.0 %", WalletTabsLogic.percent(newest))
+        assertEquals(1f, WalletTabsLogic.barFill(WalletTabsLogic.maturity(978_728, 978_728 + 6479)))
+        assertEquals("100.0 %", WalletTabsLogic.percent(WalletTabsLogic.maturity(978_728, 978_728 + 6479)))
+    }
+
+    /**
+     * The watch-only case: the wallet read from the user's own node by RPC gives each reward's height as the node's
+     * tip less its confirmations, so its depth is counted against the lookup's own tip; a screen tip from another
+     * look (newer, stale, or 0 before the first check) must not change it.
+     */
+    @Test fun watchOnlyDepthsUseTheLookupsTip() {
+        val lookupTip = 985_200
+        val coins = listOf(mined(lookupTip - 6472, 1), mined(lookupTip - 99, 2), mined(lookupTip, 3))
+        val ref = WalletTabsLogic.minedRows(coins, lookupTip, 0).map { it.maturity }
+        for (screen in listOf(0, 984_426, 985_200, 990_000, 1_100_000))
+            assertEquals("screen tip $screen", ref, WalletTabsLogic.minedRows(coins, lookupTip, screen).map { it.maturity })
+        assertEquals(listOf(6473, 100, 1), ref.map { it.confirmations })
+        // No lookup tip at all: the screen's, as before.
+        assertEquals(101, WalletTabsLogic.minedRows(listOf(mined(lookupTip - 99)), 0, lookupTip + 1).single().maturity.confirmations)
+    }
+
+    @Test fun compactCountsForTheBadges() {
+        assertEquals("0", WalletTabsLogic.compactCount(0)); assertEquals("380", WalletTabsLogic.compactCount(380))
+        assertEquals("999", WalletTabsLogic.compactCount(999)); assertEquals("1k", WalletTabsLogic.compactCount(1000))
+        assertEquals("1.2k", WalletTabsLogic.compactCount(1234)); assertEquals("1,2k", WalletTabsLogic.compactCount(1234, "es"))
+        assertEquals("1,2k", WalletTabsLogic.compactCount(1299, "de"))   // floored: never more than there is
+        assertEquals("9.9k", WalletTabsLogic.compactCount(9_999)); assertEquals("12k", WalletTabsLogic.compactCount(12_345))
+        assertEquals("999k", WalletTabsLogic.compactCount(999_999)); assertEquals("1.2M", WalletTabsLogic.compactCount(1_234_567))
+        assertEquals("1.2k", WalletTabsLogic.compactCount(1234, "zh"))
+        assertTrue((0..2_000_000 step 997).all { WalletTabsLogic.compactCount(it, "fr").length <= 4 })
+    }
 }

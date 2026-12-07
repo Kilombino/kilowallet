@@ -555,4 +555,26 @@ class I18nTest {
         assertEquals(listOf("动态", "币", "挖矿", "地址"), WalletTabsLogic.Tab.entries.map { I18n.tr(it.label) })
         I18n.lang.value = I18n.EN
     }
+
+    /** beta2: the locked mined rewards and unconfirmed amounts in the balance's unit, MINED's order and dates, in every language. */
+    @Test fun walletTabsBeta2Texts() {
+        val keys = listOf("unconfirmed: {0}", "next unlocks at block {0} (~{1}) · last at block {2} (~{3})", "nearest first", "farthest first",
+            "of which {0} are mined rewards still locked (until block {1}, ~{2})",
+            "of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        val btc = com.kilombino.pyblockwatch.chain.Chain.BLAKE2B
+        BalanceUnit.set(true)
+        val amount = BalanceUnit.amount(7_242_926_925, btc)
+        assertEquals("72.42926925 BTC", amount)
+        I18n.lang.value = I18n.ES
+        assertEquals("de los cuales 72.42926925 BTC son recompensas de minería aún bloqueadas: la próxima se desbloquea en el bloque 985210 (~2026-12-08), la última en el bloque 1010464 (~2027-07-05)",
+            I18n.tr("of which $amount are mined rewards still locked: the next unlocks at block 985210 (~2026-12-08), the last at block 1010464 (~2027-07-05)"))
+        assertEquals("sin confirmar: 0.00012000 BTC", I18n.tr("unconfirmed: " + BalanceUnit.amount(12_000, btc)))
+        BalanceUnit.set(false)
+        assertEquals("sin confirmar: 12\u202F000 sats", I18n.tr("unconfirmed: " + BalanceUnit.amount(12_000, btc)))
+        I18n.lang.value = I18n.EN
+    }
 }

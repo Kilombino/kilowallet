@@ -366,7 +366,7 @@ private fun SimpleBalance(
         }
         if (cs.unconfirmed != 0L) {
             Spacer(Modifier.height(4.dp))
-            Text(street("unconfirmed: ${groupSats(cs.unconfirmed)} " + if (btc) "sats" else "poolsats"),
+            Text(street("unconfirmed: " + BalanceUnit.amount(cs.unconfirmed, chain)),
                  style = MaterialTheme.typography.bodySmall, color = Warn)
         }
         Spacer(Modifier.height(8.dp))
