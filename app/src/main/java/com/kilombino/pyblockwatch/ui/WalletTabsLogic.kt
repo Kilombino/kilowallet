@@ -42,6 +42,24 @@ object WalletTabsLogic {
         coins.sortedWith(compareBy<Scanner.SpendableUtxo>({ if (it.height <= 0) 0 else 1 }, { -it.height },
             { it.type?.ordinal ?: -1 }, { it.chainIndex }, { it.index }, { it.txid }, { it.vout }))
 
+    /**
+     * COINS (1.7.6): coins on the same address go together, as the addresses with balance showed them (a pool's payout
+     * address gets one per block). [coins]: each coin with its address's key. Groups ordered by their newest coin (the
+     * [coinOrder] of their first coin), each group's coins in that order too; an address with one coin is a group of one.
+     */
+    fun <K> coinGroups(coins: List<Pair<K, Scanner.SpendableUtxo>>): List<Pair<K, List<Scanner.SpendableUtxo>>> {
+        val keyOf = HashMap<String, K>(); coins.forEach { (k, u) -> keyOf["${u.txid}:${u.vout}"] = k }
+        val groups = LinkedHashMap<K, MutableList<Scanner.SpendableUtxo>>()
+        for (u in coinOrder(coins.map { it.second })) groups.getOrPut(keyOf.getValue("${u.txid}:${u.vout}")) { mutableListOf() } += u
+        return groups.map { (k, l) -> k to l }
+    }
+
+    /** "1–6 conf" for a group's coins (just "6 conf" when they all have the same), the least first: it decides what can be spent. */
+    fun confRange(coins: List<Scanner.SpendableUtxo>, tip: Int): Pair<Int, Int> {
+        val c = coins.map { confirmations(it.height, tip) }
+        return (c.minOrNull() ?: 0) to (c.maxOrNull() ?: 0)
+    }
+
     // ------------------------------------------------------------------------------ mined
 
     /**

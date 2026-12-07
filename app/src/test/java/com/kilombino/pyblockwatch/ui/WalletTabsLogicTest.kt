@@ -180,4 +180,23 @@ class WalletTabsLogicTest {
         assertEquals("1.2k", WalletTabsLogic.compactCount(1234, "zh"))
         assertTrue((0..2_000_000 step 997).all { WalletTabsLogic.compactCount(it, "fr").length <= 4 })
     }
+
+    /** 1.7.6: COINS groups the coins of one address (a pool's payout address gets one per block), groups by their newest coin. */
+    @Test fun coinsOnOneAddressGoTogether() {
+        fun u(id: String, h: Int, vout: Int = 0) = Scanner.SpendableUtxo(id, vout, 1_000L * (h % 7 + 1), 0, 3, h)
+        val pool = listOf(u("p1", 100), u("p2", 300), u("p3", 0), u("p4", 200))          // one mempool coin among them
+        val single = listOf(u("s1", 250))
+        val old = listOf(u("o1", 50), u("o2", 60))
+        val coins = (pool.map { "pool" to it } + single.map { "single" to it } + old.map { "old" to it }).shuffled(java.util.Random(3))
+        val g = WalletTabsLogic.coinGroups(coins)
+        assertEquals(listOf("pool", "single", "old"), g.map { it.first })                // newest coin first: mempool, 250, 60
+        assertEquals(listOf("p3", "p2", "p4", "p1"), g[0].second.map { it.txid })
+        assertEquals(listOf("s1"), g[1].second.map { it.txid })                        // one coin: a group of one (a plain row)
+        assertEquals(listOf("o2", "o1"), g[2].second.map { it.txid })
+        assertEquals(7, g.sumOf { it.second.size })                                     // the badge still counts every coin
+        assertEquals(0 to 201, WalletTabsLogic.confRange(g[0].second, 300))
+        assertEquals(241 to 251, WalletTabsLogic.confRange(g[2].second, 300))
+        // The same coin twice (two looks) never splits a group.
+        assertEquals(1, WalletTabsLogic.coinGroups(listOf("a" to u("x", 5, 0), "a" to u("x", 5, 1))).size)
+    }
 }

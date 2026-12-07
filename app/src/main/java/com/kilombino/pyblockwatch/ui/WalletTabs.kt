@@ -247,14 +247,23 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
     Text("${held.flat.size} coins · tap one to copy its address or open it on the explorer",
         style = MaterialTheme.typography.bodySmall, color = TextFaint)
     Spacer(Modifier.height(4.dp))
+    // Coins on one address together (1.7.6): one row with its total and how many; ▸ opens it coin by coin.
+    val rowOf = remember(held) { held.flat.associate { (r, u) -> "${u.txid}:${u.vout}" to r } }
+    val groups = remember(held) { WalletTabsLogic.coinGroups(held.flat.map { (r, u) -> r.scriptHash to u }) }
+    val wallet = vm.state.value.xpub + "/" + vm.state.value.isHot + "/" + chain.name
+    var unfolded by rememberSaveable(wallet) { mutableStateOf("") }
     var shown by remember(held) { mutableStateOf(WalletTabsLogic.PAGE) }
-    held.flat.take(shown).forEach { (row, u) ->
+    @Composable fun coinRow(row: AddressRow, u: Scanner.SpendableUtxo, inner: Boolean) {
         val lk = im?.of(u)
         val c = WalletTabsLogic.confirmations(u.height, cs.height)
-        Row(Modifier.fillMaxWidth().clickable { open = row to u }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable { open = row to u }.padding(start = if (inner) 16.dp else 0.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextFaint else TextMain)
-                Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                if (inner) Text("${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = if (lk != null) TextFaint else TextSoft)
+                else {
+                    Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = if (lk != null) TextFaint else TextMain)
+                    Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                }
                 CoinMarks(u, held, im)
             }
             Spacer(Modifier.width(8.dp))
@@ -266,7 +275,41 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
             }
         }
     }
-    MoreButton(held.flat.size - shown, accent) { shown += WalletTabsLogic.PAGE }
+    groups.take(shown).forEach { (sh, coins) ->
+        val row = rowOf.getValue("${coins[0].txid}:${coins[0].vout}")
+        if (coins.size == 1) { coinRow(row, coins[0], inner = false); return@forEach }
+        val isOpen = sh in unfolded.split(',')
+        val toggle = {
+            val l = unfolded.split(',').filter { it.isNotEmpty() }
+            unfolded = (if (isOpen) l - sh else l + sh).joinToString(",")
+        }
+        val (lo, hi) = WalletTabsLogic.confRange(coins, cs.height)
+        val locked = coins.mapNotNull { im?.of(it) }
+        Row(Modifier.fillMaxWidth().clickable { toggle() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = TextMain)
+                Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                if (coins.any { "${it.txid}:${it.vout}" in held.mixed }) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
+                if (coins.any { "${it.txid}:${it.vout}" in held.seated })
+                    Text("in a pool waiting for people: sending it leaves that pool", style = MaterialTheme.typography.bodySmall, color = Warn)
+                locked.minByOrNull { it.maturesAt }?.let { next ->
+                    Text("${coins.size} coins · ${locked.size} locked until ~${approxDay(im!!, next.maturesAt)}",
+                        style = MaterialTheme.typography.bodySmall, color = Warn)
+                }
+                Text((if (isOpen) "▾ " else "▸ ") + "${coins.size} coins", style = MaterialTheme.typography.bodySmall, color = accent,
+                    modifier = Modifier.padding(vertical = 2.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(street(BalanceUnit.amount(coins.sumOf { it.value }, chain)), style = MaterialTheme.typography.bodyMedium,
+                    color = accent, fontWeight = FontWeight.Bold)
+                Text(if (lo == hi) confText(lo) else "$lo–$hi conf", style = MaterialTheme.typography.bodySmall,
+                    color = if (lo == 0) Warn else if (lo >= 6) Good else TextSoft)
+            }
+        }
+        if (isOpen) coins.forEach { u -> coinRow(row, u, inner = true) }
+    }
+    MoreButton(groups.size - shown, accent) { shown += WalletTabsLogic.PAGE }
 }
 
 // ------------------------------------------------------------------------------------------ MINED
@@ -392,6 +435,7 @@ private fun AddressesTab(state: UiState, vm: WalletViewModel, chain: Chain, cs: 
     Text("In derivation order. Tap an address to copy it or open it on the explorer.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
     Spacer(Modifier.height(4.dp))
     var shown by remember(list) { mutableStateOf(WalletTabsLogic.PAGE) }
+    var unfolded by rememberSaveable(wallet) { mutableStateOf("") }
     var lastHeader: String? = null
     list.take(shown).forEachIndexed { i, e ->
         // A small heading where a branch (or the unused tail) starts.
@@ -405,16 +449,35 @@ private fun AddressesTab(state: UiState, vm: WalletViewModel, chain: Chain, cs: 
             lastHeader = header
         }
         val k = e.slot.kind
+        // An address with several coins opens to them (1.7.6), as in COINS; each coin opens the address with it.
+        val coins = e.slot.row?.let { r -> held?.byAddress?.get(r.scriptHash) }?.let { l -> WalletTabsLogic.coinOrder(l) }.orEmpty()
+        val many = k == Kind.FUNDED && coins.size > 1
+        val isOpen = many && e.address in unfolded.split(',')
         Row(Modifier.fillMaxWidth().clickable { open = e }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(shortAddress(e.address), style = MaterialTheme.typography.bodyMedium,
                     color = when (k) { Kind.FUNDED -> TextMain; Kind.FRESH -> TextMain; else -> TextSoft })
                 Text("#${e.slot.index} · ${entryState(e, chain, short = true)}", style = MaterialTheme.typography.bodySmall,
                     color = when { e.reserved -> Warn; k == Kind.FRESH -> Good; k == Kind.FUNDED -> accent; else -> TextFaint })
+                if (many) Text((if (isOpen) "▾ " else "▸ ") + "${coins.size} coins", style = MaterialTheme.typography.bodySmall, color = accent,
+                    modifier = Modifier.clickable {
+                        val l = unfolded.split(',').filter { it.isNotEmpty() }
+                        unfolded = (if (isOpen) l - e.address else l + e.address).joinToString(",")
+                    }.padding(vertical = 2.dp))
             }
             Text(if (k == Kind.FUNDED) street(BalanceUnit.amount(e.slot.balance, chain)) else "—",
                 style = MaterialTheme.typography.bodyMedium, color = if (k == Kind.FUNDED) accent else TextFaint,
                 fontWeight = if (k == Kind.FUNDED) FontWeight.Bold else null)
+        }
+        if (isOpen) coins.forEach { u ->
+            val c = WalletTabsLogic.confirmations(u.height, cs.height)
+            Row(Modifier.fillMaxWidth().clickable { open = e }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = TextSoft, modifier = Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(street(BalanceUnit.amount(u.value, chain)), style = MaterialTheme.typography.bodySmall, color = accent, fontWeight = FontWeight.Bold)
+                    Text(confText(c), style = MaterialTheme.typography.bodySmall, color = if (c == 0) Warn else if (c >= 6) Good else TextSoft)
+                }
+            }
         }
     }
     MoreButton(list.size - shown, accent) { shown += WalletTabsLogic.PAGE }
