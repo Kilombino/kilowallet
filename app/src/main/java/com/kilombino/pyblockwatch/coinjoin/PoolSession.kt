@@ -166,6 +166,11 @@ class PoolSession(private val env: Env, private val s: State) {
         var signedAt: Long = 0,
         /** Confirmations of the round's transaction at the last look (it counts as confirmed at [DEPTH]). */
         var confs: Int = 0,
+        /**
+         * v6: when the user freed this round's held coins by hand ([release]); 0 while they are held. The round
+         * goes on being watched: its transaction, if it still turns up, is shown as usual.
+         */
+        var freedAt: Long = 0,
     ) {
         val poolId: String get() = terms.id
         /** What this seat is kept under on the phone: the pool's id, or with [seatId] for another seat in it. */
@@ -174,6 +179,13 @@ class PoolSession(private val env: Env, private val s: State) {
         val coinPath: String get() = coinPaths.first()
         /** Our first (before v4, only) mixed output. */
         val mixScript: ByteArray get() = mixScripts.first()
+        /** Every one of our inputs is signed. */
+        val signedAllInputs: Boolean get() = seat.coins.isNotEmpty() && seat.coins.all { it.outpoint in sigs }
+        /** See [PoolSession.holdOver]: at [now] (epoch seconds). */
+        fun holdOver(now: Long): Boolean = terms.v6 && phase == Phase.SIGNING && signedAllInputs &&
+            (now > phaseDeadline || reason.isNotEmpty())
+        /** The round was called off by a message (its creator's, mostly) after we signed, not just left by the clock. */
+        val calledOff: Boolean get() = reason.isNotEmpty() && reason != SIGNED_WAITING
         fun toJson(): JSONObject = JSONObject()
             .put("terms", terms.toJson().put("created_at", terms.createdAt))
             .put("creator", creator).put("pool_secret", poolSecret ?: "").put("join_secret", joinSecret)
@@ -207,6 +219,7 @@ class PoolSession(private val env: Env, private val s: State) {
                 .put("vote_acked", voteAcked ?: "").put("votes_sent", votesSent).put("used_votes", org.json.JSONArray(usedVotes.toList()))
                 .put("revotes", revotes).put("last_msgs", JSONObject(lastMsgs as Map<*, *>)).put("state_n", stateN).put("signed_at", signedAt) }
             .put("confs", confs)
+            .also { if (freedAt > 0) it.put("freed_at", freedAt) }
 
         companion object {
             private fun JSONObject.str(k: String): String? = optString(k).ifEmpty { null }
@@ -270,6 +283,7 @@ class PoolSession(private val env: Env, private val s: State) {
                     o.optInt("votes_sent"),
                     o.optJSONArray("used_votes")?.let { a -> (0 until a.length()).map { a.getString(it) } }?.toMutableSet() ?: linkedSetOf(),
                     o.optInt("revotes"), o.map("last_msgs"), o.optInt("state_n"), o.optLong("signed_at"), o.optInt("confs"),
+                    o.optLong("freed_at"),
                 )
             }
         }
@@ -1489,6 +1503,31 @@ class PoolSession(private val env: Env, private val s: State) {
     /** Our coins held by a v6 round we signed whose time is over: the transaction may still go out. */
     val reserved: Boolean get() = terms.v6 && s.phase == Phase.SIGNING && signedAll() && env.now() > s.phaseDeadline
 
+    /**
+     * v6: a round we signed that can no longer finish on time: its creator called it off, or the time to sign is
+     * over without every signature. Our coins stay held (the transaction may still go out) until the user frees
+     * them ([release]).
+     */
+    val holdOver: Boolean get() = s.holdOver(env.now())
+
+    /** The user freed this round's coins by hand ([release]): a normal send may use them again. */
+    val freed: Boolean get() = s.freedAt > 0
+
+    /**
+     * v6: frees our held coins by hand, once the round is over in time ([holdOver]). Nothing is sent and nothing
+     * leaves the wallet: the round's transaction pays our outputs to our own addresses, so if the last signature
+     * still turns up and it goes out, nothing is lost; a later spend of one of these coins would then fail. The
+     * round goes on being watched, and its transaction is shown as usual if it appears.
+     */
+    @Synchronized fun release(): Boolean {
+        if (!holdOver) return false
+        if (s.freedAt == 0L) {
+            s.freedAt = env.now(); save()
+            env.log("held coins freed by the user (${s.sigs.size}/${plan()?.coins?.size ?: "?"} signatures, reason: ${s.reason.ifEmpty { "sign window over" }})")
+        }
+        return true
+    }
+
     /** Every one of our inputs is signed (v6: kept before it is sent, so this can be true while the relay has not taken it yet). */
     val signed: Boolean get() = signedAll()
 
@@ -1864,7 +1903,7 @@ class PoolSession(private val env: Env, private val s: State) {
                         // We never signed: nothing of ours can go out, the round is over for us.
                         if (s.creator) abort("not everyone signed in time") else localEnd("not everyone signed in time")
                     } else {
-                        if (s.reason.isEmpty()) { s.reason = "signed, waiting: the others' signatures, or a coin moving"; save() }
+                        if (s.reason.isEmpty()) { s.reason = SIGNED_WAITING; save() }
                         resolveSigned(now)
                     }
                 } else if (now - lastSync >= SYNC_EVERY && !s.creator && signedAll()) sendSync()
@@ -1966,6 +2005,8 @@ class PoolSession(private val env: Env, private val s: State) {
         const val DEPTH = 6
         /** The reason a fully signed round shows while its first broadcast failed and it goes again. */
         const val NOT_SENT = "not sent yet, it goes again"
+        /** v6: the reason a signed round past its time to sign keeps, when nothing called it off. */
+        const val SIGNED_WAITING = "signed, waiting: the others' signatures, or a coin moving"
         /** v6: seconds between the reposts of a reserved round's signatures (and its creator's snapshot). */
         @JvmField var REPOST_EVERY = 86_400L
         /** Seconds of the random wait before each output is handed in (3 to 43 s). */

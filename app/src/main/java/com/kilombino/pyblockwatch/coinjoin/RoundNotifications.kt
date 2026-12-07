@@ -34,7 +34,8 @@ object RoundNotifications {
         val masked = ctx.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean("street_mode_default", true) &&
             com.kilombino.pyblockwatch.ui.StreetMode.hidden
         return listOf(st.key, st.phase, st.seats.size, st.round.size, st.terms.maxPeers, st.postedSig, st.phaseDeadline,
-            st.voteDeadline, st.terms.expiresAt, st.txid, masked, com.kilombino.pyblockwatch.ui.i18n.I18n.lang.value).joinToString("|")
+            st.voteDeadline, st.terms.expiresAt, st.txid, masked, com.kilombino.pyblockwatch.ui.i18n.I18n.lang.value,
+            st.confs, st.reason, st.freedAt, st.holdOver(System.currentTimeMillis() / 1000)).joinToString("|")
     }
 
     private fun ensureChannel(ctx: Context) {
@@ -66,6 +67,8 @@ object RoundNotifications {
         val masked = ctx.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean("street_mode_default", true) &&
             com.kilombino.pyblockwatch.ui.StreetMode.hidden
         val step = stepOf(st)
+        // v6: signed, and the round can no longer finish on time; until the user frees them, the coins stay held.
+        val held = st.holdOver(System.currentTimeMillis() / 1000)
         val people = if (st.round.isNotEmpty()) st.round.size else st.seats.size
         // The people first: "Step 1 of 5" read as one person of five when the line was cut short.
         // The bar of dots already says the step.
@@ -75,7 +78,8 @@ object RoundNotifications {
             PoolSession.Phase.OPEN -> "$people/${st.terms.maxPeers} people · min. ${st.terms.minPeers}"
             PoolSession.Phase.VOTING -> "$people people · closing vote"
             PoolSession.Phase.CLOSING -> "$people people · collecting outputs"
-            PoolSession.Phase.SIGNING -> if (st.postedSig) "$people people · signed, waiting for the others" else "$people people · signing"
+            PoolSession.Phase.SIGNING -> if (held) "$people people · the round stopped · coins held"
+                else if (st.postedSig) "$people people · signed, waiting for the others" else "$people people · signing"
             PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
                 else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}" else "Sent · waiting for a block"
             PoolSession.Phase.CONFIRMED -> "Done · Confirmed"
@@ -85,14 +89,22 @@ object RoundNotifications {
         // A payment through the pool: its outputs went to the recipients, not to this wallet.
         val pay = Destination.of(ctx, st.key) == Destination.Kind.PAY
         val where = when (st.phase) {
-            PoolSession.Phase.BROADCAST -> if (pay) "The payment left in the group transaction. Waiting for a block."
+            PoolSession.Phase.BROADCAST -> if (st.confs > 0) {
+                    if (pay) "The payment left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
+                    else "Your coin left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
+                } else if (pay) "The payment left in the group transaction. Waiting for a block."
                 else "Your coin left in the group transaction. Waiting for a block."
+            PoolSession.Phase.SIGNING -> if (held && st.freedAt > 0) "You freed your coins: they are yours to spend."
+                else if (held) "Your coins are safe but held: open the app to see why, or to free them."
+                else if (pay) "Not paid yet: the payment goes out when the pool closes." else "Your coin is still in your wallet — it hasn't left."
             PoolSession.Phase.CONFIRMED -> if (pay) "Done: paid ${sats(st.terms.mixTotal, masked)} sats to the recipients" +
                 (if (st.seat.changeValue > 0) ", plus ${sats(st.seat.changeValue, masked)} sats change in your wallet." else ".")
                 else "Done: ${sats(st.terms.amount, masked)} sats mixed in your wallet" +
                 (if (st.seat.changeValue > 0) ", plus ${sats(st.seat.changeValue, masked)} sats change." else ".")
             PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED -> "${st.reason.replaceFirstChar { it.uppercase() }}. " +
-                if (pay) "Nothing was paid: send it normally if you like." else "Your coin did not move."
+                if (st.freedAt > 0) (if (st.seat.coins.size > 1) "You had freed your coins; the round's transaction never went out."
+                    else "You had freed your coin; the round's transaction never went out.")
+                else if (pay) "Nothing was paid: send it normally if you like." else "Your coin did not move."
             // Two lines on the card: the payment's note kept short, so whether it can close still fits.
             PoolSession.Phase.OPEN -> (if (pay) "Not paid yet. " else "Your coin is still in your wallet. ") +
                 when (val missing = st.terms.minPeers - people) {
@@ -118,7 +130,8 @@ object RoundNotifications {
                 PoolSession.Phase.JOINING -> "joining"
                 PoolSession.Phase.OPEN -> "$people/${st.terms.maxPeers} · min. ${st.terms.minPeers}"
                 PoolSession.Phase.VOTING -> "$people people · vote"
-                PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING -> "$people people · signing"
+                PoolSession.Phase.CLOSING -> "$people people · signing"
+                PoolSession.Phase.SIGNING -> if (held) "$people people · coins held" else "$people people · signing"
                 PoolSession.Phase.BROADCAST -> "$people people · sent"
                 PoolSession.Phase.CONFIRMED -> "confirmed"
                 else -> "cancelled"

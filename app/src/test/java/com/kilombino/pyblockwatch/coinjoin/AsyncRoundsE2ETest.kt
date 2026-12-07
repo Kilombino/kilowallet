@@ -510,6 +510,73 @@ class AsyncRoundsE2ETest {
     }
 
     /**
+     * FREE MY COIN (1.7.3): a held round frees its coins only when the user asks, and only once the round is over
+     * in time. During the signing window nothing can be freed; past it, A and B stay held until A asks. A's
+     * choice is A's alone (B stays held), it is kept across a restart and logged, and nothing is sent. A then
+     * spends its coin; six blocks deep, the round resolves for everyone as before.
+     */
+    @Test fun freeMyCoinReleasesAHeldRoundOnlyWhenAsked() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        a.sign(); b.sign()
+        waitFor("signed") { a.session.signed && b.session.signed }
+        assertFalse("not while the round can still finish in time", a.session.holdOver || a.session.release())
+        assertEquals(0L, a.st.freedAt)
+        advance(a.st.terms.signSeconds + 120)
+        Thread.sleep(3000)
+        assertEquals(Phase.ABORTED, c.st.phase)
+        // The default stays as it was: held, not freed, until asked.
+        assertTrue(a.session.reserved && b.session.reserved && a.session.holdOver && b.session.holdOver)
+        assertFalse(a.session.freed || b.session.freed)
+        val sentBefore = chain.sent.size
+        assertTrue(a.session.release())
+        assertTrue(a.session.freed && a.st.freedAt > 0)
+        assertFalse("per round, per wallet", b.session.freed)
+        assertEquals("nothing is sent", sentBefore, chain.sent.size)
+        assertEquals("still watched", Phase.SIGNING, a.st.phase)
+        assertTrue(a.log.any { it.startsWith("held coins freed by the user") })
+        // Kept: a new process from what was saved still has it freed.
+        a.restart()
+        assertTrue(a.session.freed)
+        Thread.sleep(3000)
+        assertEquals(Phase.SIGNING, a.st.phase)
+        // A spends its freed coin; once that is buried the round resolves for everyone, as before.
+        chain.spendElsewhere(a.st.seat.coin, a.key)
+        repeat(PoolSession.DEPTH - 1) { chain.mine() }
+        waitFor("resolved") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
+        assertTrue(b.st.reason, b.st.reason.contains("spent elsewhere"))
+    }
+
+    /**
+     * A round freed by hand whose transaction still turns up: C's signature was lost and C went offline; A frees
+     * its coin; C comes back and the round goes out after all. A shows it as usual: sent, then confirmed six deep.
+     */
+    @Test fun aFreedRoundStillShowsItsLateTransaction() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        val cOut = c.st.seat.coin.outpoint
+        relay.lose = { ev -> read(a, ev)?.let { it.optString("type") == "sig" && it.optString("outpoint") == cOut } ?: false }
+        c.sign()
+        c.stop()
+        a.sign(); b.sign()
+        advance(a.st.terms.signSeconds + 3600)
+        Thread.sleep(3000)
+        assertTrue(a.session.holdOver)
+        assertTrue(a.session.release())
+        relay.lose = { false }
+        c.restart()
+        waitFor("broadcast", 90) { chain.sent.isNotEmpty() }
+        waitFor("A shows it sent") { a.st.txid != null && a.st.phase == Phase.BROADCAST }
+        assertTrue(a.session.freed)
+        repeat(PoolSession.DEPTH) { chain.mine() }
+        waitFor("A shows it confirmed") { a.st.phase == Phase.CONFIRMED }
+    }
+
+    /**
      * The round's transaction one block deep, then reorged out and gone from every mempool: nobody takes it as
      * confirmed, the wallets holding every signature send it again, and it counts as confirmed only six blocks deep.
      */

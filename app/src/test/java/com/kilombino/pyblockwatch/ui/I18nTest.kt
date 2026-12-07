@@ -412,6 +412,56 @@ class I18nTest {
         I18n.lang.value = I18n.ES
     }
 
+    /** 1.7.3: a round card's minimum, the depth a sent round waits for, and a held round with FREE MY COIN: every language. */
+    @Test fun heldRoundAndMinimumTexts() {
+        val keys = listOf(
+            "Waiting for people · {0}/{1} people · min. {2}",
+            "{0} · waiting for more people · min. {1}",
+            "{0} · {1}/{2} people · min. {3}",
+            "Signed · the round stopped · your coins are held",
+            "Signed · the round stopped · you freed your coins",
+            "{0} people · the round stopped · coins held", "{0} people · coins held",
+            "Signed · the round stopped · your coin is held", "Signed · the round stopped · you freed your coin",
+            "{0}. You had freed your coin; the round's transaction never went out.",
+            "{0}. You had freed your coins; the round's transaction never went out.",
+            "Your coin left in the group transaction. Waiting for {0} confirmations.",
+            "The payment left in the group transaction. Waiting for {0} confirmations.",
+            "The round was called off after you signed: {0}.",
+            "The time to sign ended before every signature arrived.",
+            "Signatures arrived for {0} of {1} coins in the round.",
+            "Your coins are safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. They are free once it confirms, or once a coin of the round is spent elsewhere. To use them now, free them.",
+            "Your coin is safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. It is free once it confirms, or once a coin of the round is spent elsewhere. To use it now, free it.",
+            "You freed your coins: they are in your wallet and you can spend them. If the round's transaction still goes out, it shows here.",
+            "You freed your coin: it is in your wallet and you can spend it. If the round's transaction still goes out, it shows here.",
+            "Free your coins?",
+            "Free your coin?",
+            "Nothing is sent: the coin just stops being held, and you can spend it. The round's transaction only pays to your own addresses, so if it still goes out later you lose nothing; a payment you make with this coin meanwhile would then fail.",
+            "Nothing is sent: the coin just stops being held, and you can spend it. But if the missing signature turns up later and the round's transaction goes out, the payment is made then: don't pay it again another way meanwhile.",
+            "FREE MY COINS",
+            "FREE MY COIN",
+            "KEEP IT HELD",
+            "Your coins are free to spend.",
+            "Your coin is free to spend.",
+            "You freed your coins: they are yours to spend.",
+            "Your coins are safe but held: open the app to see why, or to free them.")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Esperando gente · 3/20 personas · mín. 3", I18n.tr("Waiting for people · 3/20 people · min. 3"))
+        assertEquals("Tu moneda ha salido en la transacción de grupo. Esperando 6 confirmaciones.",
+            I18n.tr("Your coin left in the group transaction. Waiting for 6 confirmations."))
+        assertEquals("La ronda se canceló después de que firmaras: no todos firmaron a tiempo.",
+            I18n.tr("The round was called off after you signed: not everyone signed in time."))
+        assertEquals("Han llegado firmas de 2 de las 3 monedas de la ronda.", I18n.tr("Signatures arrived for 2 of 3 coins in the round."))
+        assertEquals("Pool de 10 000 sats · 3/20 personas · mín. 3", I18n.tr("10 000 sats pool · 3/20 people · min. 3"))
+        assertEquals("3 personas · la ronda se ha parado · monedas apartadas", I18n.tr("3 people · the round stopped · coins held"))
+        assertEquals("No todos firmaron a tiempo. Habías liberado tu moneda; la transacción de la ronda nunca salió.",
+            I18n.tr("Not everyone signed in time. You had freed your coin; the round's transaction never went out."))
+        I18n.lang.value = I18n.ES
+    }
+
     /** The JoinMarket tab's node (CHANGE THE NODE from the error and the settings, Electrum or RPC): every text in every language. */
     @Test fun jamNodeTexts() {
         val keys = listOf("JoinMarket node",

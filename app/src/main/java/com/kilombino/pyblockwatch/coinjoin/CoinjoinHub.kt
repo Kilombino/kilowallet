@@ -193,7 +193,10 @@ object CoinjoinHub {
         // lets its coins be spent ([waitingOutpoints]); the spend leaves that pool. A round sent but not seen (its
         // broadcast failed, or it was reorged out) holds them too until it confirms 6 deep or is given up.
         return synchronized(this) {
-            sessions.values.filter { !it.done && it.state.phase in setOf(PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING, PoolSession.Phase.BROADCAST) }
+            // A round the user freed by hand (over in time, its transaction only ever paying back to this wallet)
+            // no longer holds them: see [PoolSession.release].
+            sessions.values.filter { !it.done && it.state.phase in setOf(PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING, PoolSession.Phase.BROADCAST) &&
+                    !(it.state.phase == PoolSession.Phase.SIGNING && it.freed) }
                 .flatMap { st -> st.state.seat.coins.map { it.outpoint } }.toSet()
         }
     }
@@ -491,7 +494,8 @@ object CoinjoinHub {
 
     /** Each seat's phase changes (joined, voting, signing, sent, confirmed, aborted and why), in the diagnostic log. */
     private fun diagPhase(st: PoolSession.State) {
-        val now = st.phase.name + (if (st.reason.isNotBlank()) ": ${st.reason}" else "")
+        val now = st.phase.name + (if (st.reason.isNotBlank()) ": ${st.reason}" else "") +
+            (if (st.freedAt > 0) " · held coins freed by the user" else "")
         if (diagPhases.put(st.key, now) == now) return
         // Seats come and go: only the newest few hundred are remembered.
         if (diagPhases.size > 300) diagPhases.keys.take(diagPhases.size - 200).forEach { diagPhases.remove(it) }
@@ -541,9 +545,9 @@ object CoinjoinHub {
         val pool = "${amountOf(st.terms)} sats pool"
         when (e) {
             is PoolSession.Event.Changed -> return
-            is PoolSession.Event.Welcomed -> notify(ctx, id, "Coinjoin: you are in", "$pool · waiting for more people")
+            is PoolSession.Event.Welcomed -> notify(ctx, id, "Coinjoin: you are in", "$pool · waiting for more people · min. ${st.terms.minPeers}")
             is PoolSession.Event.Rejected -> notify(ctx, own, "Coinjoin: join refused", e.reason, com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY)
-            is PoolSession.Event.Joined -> if (leads(st)) notify(ctx, id, "Coinjoin: someone joined", "$pool · ${e.peers}/${st.terms.maxPeers} people", quiet = true)
+            is PoolSession.Event.Joined -> if (leads(st)) notify(ctx, id, "Coinjoin: someone joined", "$pool · ${e.peers}/${st.terms.maxPeers} people · min. ${st.terms.minPeers}", quiet = true)
             // Each seat answers for itself: one waiting on the user is told so.
             is PoolSession.Event.CloseRequested -> if (!e.byMe && !isAuto(st.key))
                 notify(ctx, id, "Coinjoin: close now?", "$pool · ${e.peers} people. Open the app to accept or refuse.")
@@ -564,7 +568,10 @@ object CoinjoinHub {
             // with what it cost; then received, in the wallet it went to.
             is PoolSession.Event.Broadcast -> roundNote(ctx, st, e.txid, id, confirmed = false)
             is PoolSession.Event.Confirmed -> roundNote(ctx, st, e.txid, id, confirmed = true)
-            is PoolSession.Event.Aborted -> notify(ctx, own, "Coinjoin cancelled", "$pool · ${e.reason}. Your coin did not move.", com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY)
+            is PoolSession.Event.Aborted -> notify(ctx, own, "Coinjoin cancelled", "$pool · ${e.reason}. " + if (st.freedAt > 0) {
+                if (st.seat.coins.size > 1) "You had freed your coins; the round's transaction never went out."
+                else "You had freed your coin; the round's transaction never went out."
+            } else "Your coin did not move.", com.kilombino.pyblockwatch.data.OpenTab.COINJOIN_HISTORY)
             is PoolSession.Event.ExpiringSoon -> if (leads(st)) notify(ctx, id, "Coinjoin: under an hour left",
                 "$pool · ${e.peers}/${st.terms.maxPeers} people, enough to mix. It expires in ${e.minutes} min: open the app and tap ASK TO CLOSE NOW.")
         }
