@@ -4,7 +4,7 @@
 # JVM loads like Android does: libgojni.so (Linux), gojni.dll (Windows), libgojni.dylib (macOS).
 # Output: $LND/mobile/build/desktop/.
 #
-# LND: a checkout of Kilombino/lnd at the pinned commit (branch mobile-24.5: the Lightning Fork
+# LND: a checkout of Kilombino/lnd at the pinned commit (branch mobile-24.6: the Lightning Fork
 # tag plus the gomobile go.mod and go.sum and the generated mobile API, as the Android engine is
 # built). Runs on Linux, macOS and Windows (Git Bash, with MinGW-w64's gcc).
 set -e

@@ -1,6 +1,6 @@
 # The desktop's native engines, pinned like Android's (lnd-engine/ENGINE, ark-engine/ENGINE):
 # same source commits, built for x86_64 Linux by the scripts here, placed in resources/linux-x64/.
-lnd-sha256-x86_64=899b8b98aaaaef39690a391fc4165bca2f6e5dda5bea17c7f02892db4b625356
-lnd=Kilombino/lnd mobile-24.5 9154aa7fb (paulscode/lightning-fork v0.21.8-beta-blake2b.24.5 a3d04958c + the gomobile go.mod with neutrino replaced by paulscode/neutrino-blake2b v0.17.1-blake2b.2 and the generated mobile API, the Android engine's tree; tags include offersrpc: pays BOLT 12 offers) · engines/build-lnd.sh · go 1.27.3
+lnd-sha256-x86_64=297734f64b24eb2b8b667459a4a6261d800ef92d7fc2272df0d84855627856e5
+lnd=Kilombino/lnd mobile-24.6 88a26f73c (paulscode/lightning-fork v0.21.8-beta-blake2b.24.6 d45c5fc1f + the gomobile go.mod with neutrino replaced by paulscode/neutrino-blake2b v0.17.1-blake2b.2 and the generated mobile API, the Android engine's tree; tags include offersrpc: pays BOLT 12 offers) · engines/build-lnd.sh · go 1.27.3
 ark-sha256-x86_64=cf0d7a4a0ae98bd1cadbd3110fbfc90a69418f77a6b3a2287a13607a04053fe5
 ark=Kilombino/paperclip-wallet-app kilombino-esplora 349d199 · engines/build-ark.sh · rustc 1.98.0

@@ -48,7 +48,7 @@ for a separate data folder).
 ## Windows and macOS
 
 Built by `.github/workflows/desktop.yml` on GitHub's runners from this branch: the engines from
-the same pinned commits as the Android engines (LND from Kilombino/lnd, branch mobile-24.5),
+the same pinned commits as the Android engines (LND from Kilombino/lnd, branch mobile-24.6),
 tor from the Tor Project's expert bundle pinned by hash, the tests run, then an .msi
 (`Kilowallet-<v>-windows-x64.msi`) and two .dmg (`-macos-arm64`, `-macos-x64`). The release key
 is not in CI: the packages are signed into SHA256SUMS afterwards, with the Linux ones.
