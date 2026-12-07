@@ -67,7 +67,7 @@ class CoinjoinService : Service() {
 
         /** The round the service's own notification shows: the first one going. */
         private fun first(): PoolSession.State? = CoinjoinHub.states.value
-            .filter { it.phase !in setOf(PoolSession.Phase.CONFIRMED, PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED) }
+            .filter { !it.inHistory } // a freed round is watched quietly, not shown as one going
             .minByOrNull { it.created }
 
         /** Redraw the round cards and the ongoing notification, or stop when no round needs us any more. */
@@ -92,7 +92,7 @@ class CoinjoinService : Service() {
         private fun ongoing(ctx: Context): Notification {
             // The first round going is this notification, drawn as its lock-screen card.
             first()?.let { st -> runCatching { return RoundNotifications.card(ctx, st) } }
-            val live = CoinjoinHub.states.value.filter { it.phase !in setOf(PoolSession.Phase.CONFIRMED, PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED) }
+            val live = CoinjoinHub.states.value.filter { !it.inHistory }
             val text = live.firstOrNull()?.let { s ->
                 when (s.phase) {
                     PoolSession.Phase.JOINING -> "Joining a pool…"

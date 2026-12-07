@@ -179,6 +179,16 @@ class PoolSession(private val env: Env, private val s: State) {
         val coinPath: String get() = coinPaths.first()
         /** Our first (before v4, only) mixed output. */
         val mixScript: ByteArray get() = mixScripts.first()
+        /**
+         * Over as far as the user is concerned, and listed in HISTORY: ended, or freed by hand ([PoolSession.release]),
+         * which is still watched in the background (its transaction, if it turns up, is shown and notified).
+         */
+        val inHistory: Boolean get() = phase in setOf(Phase.CONFIRMED, Phase.ABORTED, Phase.REJECTED) || freedAt > 0
+        /**
+         * A round that wants the user's attention or the app's undivided time now (voting, closing, signing in its
+         * window): the update prompt waits for it. Not one only holding signed coins after its time, nor a freed one.
+         */
+        fun busy(now: Long): Boolean = phase in setOf(Phase.VOTING, Phase.CLOSING, Phase.SIGNING) && !inHistory && !holdOver(now)
         /** Every one of our inputs is signed. */
         val signedAllInputs: Boolean get() = seat.coins.isNotEmpty() && seat.coins.all { it.outpoint in sigs }
         /** See [PoolSession.holdOver]: at [now] (epoch seconds). */
@@ -361,6 +371,17 @@ class PoolSession(private val env: Env, private val s: State) {
     /** The plan once every output is in; null before. */
     @Synchronized fun plan(): CoinjoinTx.Plan? = runCatching { buildPlan() }.getOrNull()
 
+    /**
+     * The plan as of the last change, for the screen: read without the session's lock, which [start] and the
+     * relay may hold for many seconds (a composition waiting on it froze the app). Only while signing.
+     */
+    @Volatile private var planShown: CoinjoinTx.Plan? = null
+    val planSnapshot: CoinjoinTx.Plan? get() = planShown
+    private fun refreshPlanSnapshot() {
+        planShown = if (s.phase == Phase.SIGNING) runCatching { buildPlan() }.getOrNull() else null
+    }
+    init { runCatching { refreshPlanSnapshot() } }
+
     /** The round's txid: the one sent, or while signing the one it will have (signatures don't change it). */
     @Synchronized fun plannedTxid(): String? = s.txid ?: if (s.phase == Phase.SIGNING) plan()?.let { CoinjoinTx.txid(it) } else null
 
@@ -368,6 +389,8 @@ class PoolSession(private val env: Env, private val s: State) {
 
     @Synchronized
     fun start() {
+        // Before anything waits on the relay: the screen reads it without the lock.
+        refreshPlanSnapshot()
         if (done) return
         if (timer != null) return // already running
         if (worker.isShutdown) worker = Executors.newSingleThreadExecutor()
@@ -419,6 +442,7 @@ class PoolSession(private val env: Env, private val s: State) {
     }
 
     private fun save() {
+        refreshPlanSnapshot()
         // The times HISTORY shows: when it went out, and when it was over.
         if (s.phase in setOf(Phase.BROADCAST, Phase.CONFIRMED) && s.sentAt == 0L) s.sentAt = env.now()
         if (s.phase in setOf(Phase.CONFIRMED, Phase.ABORTED, Phase.REJECTED) && s.endedAt == 0L) s.endedAt = env.now()
@@ -2005,6 +2029,15 @@ class PoolSession(private val env: Env, private val s: State) {
         const val DEPTH = 6
         /** The reason a fully signed round shows while its first broadcast failed and it goes again. */
         const val NOT_SENT = "not sent yet, it goes again"
+        /**
+         * The note for a round freed by hand whose transaction turned up after all ([amount] as the pool's title shows it):
+         * title and text. Nothing is lost (it pays this wallet's own addresses); a spend of a freed coin made meanwhile fails.
+         */
+        fun freedWentOutNote(st: State, amount: String): Pair<String, String> =
+            "Coinjoin: a round you freed went out after all" to
+                ("$amount sats pool · its transaction appeared: your mixed coin comes to your wallet as usual, " +
+                    "and a payment made meanwhile with the freed coin will not go through.")
+
         /** v6: the reason a signed round past its time to sign keeps, when nothing called it off. */
         const val SIGNED_WAITING = "signed, waiting: the others' signatures, or a coin moving"
         /** v6: seconds between the reposts of a reserved round's signatures (and its creator's snapshot). */

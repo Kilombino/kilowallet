@@ -524,16 +524,22 @@ class AsyncRoundsE2ETest {
         waitFor("signed") { a.session.signed && b.session.signed }
         assertFalse("not while the round can still finish in time", a.session.holdOver || a.session.release())
         assertEquals(0L, a.st.freedAt)
+        // Signing in its window: the update prompt waits for it, and it is IN PROGRESS.
+        assertTrue(a.st.busy(now()) && !a.st.inHistory)
         advance(a.st.terms.signSeconds + 120)
         Thread.sleep(3000)
         assertEquals(Phase.ABORTED, c.st.phase)
         // The default stays as it was: held, not freed, until asked.
         assertTrue(a.session.reserved && b.session.reserved && a.session.holdOver && b.session.holdOver)
         assertFalse(a.session.freed || b.session.freed)
+        // Held after its time: nobody is waited on, so it no longer holds back the update prompt; still IN PROGRESS.
+        assertFalse(a.st.busy(now())); assertFalse(a.st.inHistory)
         val sentBefore = chain.sent.size
         assertTrue(a.session.release())
         assertTrue(a.session.freed && a.st.freedAt > 0)
         assertFalse("per round, per wallet", b.session.freed)
+        // Freed: out of IN PROGRESS and into HISTORY, though the session keeps watching it.
+        assertTrue(a.st.inHistory); assertFalse(b.st.inHistory); assertFalse(a.session.done)
         assertEquals("nothing is sent", sentBefore, chain.sent.size)
         assertEquals("still watched", Phase.SIGNING, a.st.phase)
         assertTrue(a.log.any { it.startsWith("held coins freed by the user") })
@@ -547,6 +553,32 @@ class AsyncRoundsE2ETest {
         repeat(PoolSession.DEPTH - 1) { chain.mine() }
         waitFor("resolved") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
         assertTrue(b.st.reason, b.st.reason.contains("spent elsewhere"))
+    }
+
+    /**
+     * 1.7.4 (an ANR on a phone with a held round): what the screen reads of a session never waits for the session's
+     * lock, which start() holds while it waits on the relay. Here a thread holds that lock for seconds, as a relay
+     * that does not answer would, and the screen's getters still answer at once.
+     */
+    @Test fun theScreensGettersNeverWaitForTheSessionLock() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        a.sign()
+        waitFor("signed") { a.session.signed }
+        assertNotNull("the plan is there for the screen while signing", a.session.planSnapshot)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val blocker = Thread { synchronized(a.session) { held.countDown(); Thread.sleep(4000) } }.apply { start() }
+        held.await()
+        val t0 = System.nanoTime()
+        val plan = a.session.planSnapshot
+        val flags = listOf(a.session.holdOver, a.session.freed, a.session.signed, a.session.reserved, a.session.done)
+        val st = a.session.state; st.inHistory; st.busy(now()); st.holdOver(now())
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("the screen's getters took $ms ms with the lock held", ms < 500)
+        assertNotNull(plan); assertEquals(5, flags.size)
+        blocker.join()
     }
 
     /**
@@ -572,6 +604,12 @@ class AsyncRoundsE2ETest {
         waitFor("broadcast", 90) { chain.sent.isNotEmpty() }
         waitFor("A shows it sent") { a.st.txid != null && a.st.phase == Phase.BROADCAST }
         assertTrue(a.session.freed)
+        // Still in HISTORY, and the event the app turns into "a round you freed went out after all" was given.
+        assertTrue(a.st.inHistory)
+        assertTrue(a.log.toString(), a.log.contains("Broadcast"))
+        val (title, text) = PoolSession.freedWentOutNote(a.st, "10 000")
+        assertEquals("Coinjoin: a round you freed went out after all", title)
+        assertTrue(text, text.startsWith("10 000 sats pool · its transaction appeared"))
         repeat(PoolSession.DEPTH) { chain.mine() }
         waitFor("A shows it confirmed") { a.st.phase == Phase.CONFIRMED }
     }

@@ -422,6 +422,8 @@ class I18nTest {
             "Signed · the round stopped · you freed your coins",
             "{0} people · the round stopped · coins held", "{0} people · coins held",
             "Signed · the round stopped · your coin is held", "Signed · the round stopped · you freed your coin",
+            "Coinjoin: a round you freed went out after all",
+            "its transaction appeared: your mixed coin comes to your wallet as usual, and a payment made meanwhile with the freed coin will not go through.",
             "{0}. You had freed your coin; the round's transaction never went out.",
             "{0}. You had freed your coins; the round's transaction never went out.",
             "Your coin left in the group transaction. Waiting for {0} confirmations.",

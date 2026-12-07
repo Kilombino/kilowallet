@@ -198,6 +198,10 @@ object RoundNotifications {
             val k = st.key
             val id = idFor(k)
             when {
+                // Freed by hand: watched quietly, no card (a transaction that still turns up is notified on its own).
+                st.freedAt > 0 && st.phase !in final -> {
+                    if (id in showing) nm.cancel(id); drawn.remove(id); prefs.edit().remove("live:" + k).apply()
+                }
                 st.phase in final -> if (k !in shownFinal) {
                     // Only a round seen going here gets its last card (not old ones loaded at start).
                     if (prefs.getBoolean("live:" + k, false)) post(id, st)
