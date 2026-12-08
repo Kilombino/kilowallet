@@ -45,6 +45,12 @@ Until 1.1.6 the APK carried Guardian Project's prebuilt `tor-android` (C Tor) in
 | R8 / minify | **on** since 0.18.0 (deterministic: two clean builds still match byte for byte); only the Ark JNI class is kept by name |
 | Packaged ABIs | all for the Kotlin app; the Ark engine is arm64-v8a only |
 | Ark engine | rustc **1.98.0**, cargo-ndk **4.1.2**, NDK **27.1.12297006**, API **26** |
+| Lightning engine | Go **1.27.3**, gomobile/gobind **v0.0.0-20261011034528-197770444867**, the same NDK (§11) |
+
+Also needed on the build machine, and easy to miss:
+
+- `protoc` on the `PATH` (Debian/Ubuntu: `protobuf-compiler`): the Ark engine's build compiles `.proto` files and fails without it.
+- an Android SDK **platform** installed (for example `platforms;android-36`), besides the NDK and build-tools: `gomobile bind` refuses to run without one.
 
 ## 3. Dependency pinning
 
@@ -58,9 +64,14 @@ producing a quietly different APK. Inspect or regenerate with:
 
 ## 4. Build
 
-First rebuild the Ark engine (§8) and place it at
-`app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`, and (since 1.7.0) the Roblosats client
-zip into `roblo-client/` (§10). Then:
+First rebuild the engines and put each where the build looks for it:
+
+- the Ark engine (§8) at `app/src/main/jniLibs/arm64-v8a/libkilombino_ark.so`;
+- the Tor engine (§9) at `app/src/main/jniLibs/arm64-v8a/libarti.so`;
+- the Lightning engine (§11) at `app/libs/Lndmobile.aar`;
+- (since 1.7.0) the Roblosats client zip in `roblo-client/` (§10).
+
+Then:
 
 ```
 ./gradlew clean assembleRelease
@@ -196,3 +207,21 @@ The script builds from a copy of the commit in a fixed folder (`/tmp/roblo-clien
 names the WebAssembly files after the modules' paths) and writes the zip with sorted entries, a fixed
 date and fixed permissions, so the same commit and lock file give the same SHA-256. The zip carries
 the client's `LICENSE` and a `SOURCE` file with its commit.
+
+## 11. The Lightning engine (LND)
+
+`lnd-engine/ENGINE` pins the fork, tag, commit, toolchain and the SHA-256 of the arm64
+`libgojni.so` inside `Lndmobile.aar`. To rebuild:
+
+```
+git clone https://github.com/Kilombino/lnd /mnt/datos2/lnd-mobile-246   # the path in ENGINE (dir=)
+cd /mnt/datos2/lnd-mobile-246 && git checkout <commit from lnd-branch= in ENGINE>
+/path/to/kilowallet/lnd-engine/build.sh
+cp mobile/build/android/Lndmobile.aar /path/to/kilowallet/app/libs/
+unzip -p mobile/build/android/Lndmobile.aar jni/arm64-v8a/libgojni.so | sha256sum   # = sha256-arm64 in ENGINE
+```
+
+`build.sh` expects the SDK at `$HOME/Android/Sdk` and Go 1.27.3 on the `PATH`. Build in the
+directory `ENGINE` names: the checkout path stays in the engine's build info.
+`./gradlew assembleRelease` runs `verifyLndEngine` first and fails if the library in the AAR
+differs from the pin.
