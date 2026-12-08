@@ -18,6 +18,9 @@ mkdir -p mobile/build/android
 # -trimpath: without it the engine carries gomobile's random work dir (/tmp/gomobile-work-N) and no
 # two builds are the same. The checkout path stays in its build info (gomobile's replace of lnd), so
 # build in the same directory (LND_DIR, see ENGINE) to get the pinned hash.
+# -buildid=: without it the Go build ID (and the GNU build ID derived from it) depends on where the
+# toolchain and NDK live ($HOME), so the same code gives a different hash on another machine. LND's own
+# release Makefile passes it too.
 TAGS="mobile signrpc walletrpc chainrpc invoicesrpc routerrpc peersrpc neutrinorpc watchtowerrpc wtclientrpc offersrpc"
-echo "== bind"; GOFLAGS=-mod=mod nice gomobile bind -trimpath -target=android/arm64,android/amd64 -androidapi 26 -tags="$TAGS" -ldflags "-s -w -extldflags '-Wl,-z,max-page-size=16384'" -v -o mobile/build/android/Lndmobile.aar ./mobile
+echo "== bind"; GOFLAGS=-mod=mod nice gomobile bind -trimpath -target=android/arm64,android/amd64 -androidapi 26 -tags="$TAGS" -ldflags "-buildid= -s -w -extldflags '-Wl,-z,max-page-size=16384'" -v -o mobile/build/android/Lndmobile.aar ./mobile
 ls -la mobile/build/android/
