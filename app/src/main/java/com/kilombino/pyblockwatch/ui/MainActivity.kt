@@ -154,7 +154,11 @@ class MainActivity : FragmentActivity() {
         com.kilombino.pyblockwatch.chain.Tor.install(this)
         // Debug builds only: `am start … --es celebrate LIGHTNING` shows a payment's celebration (to look at it).
         if (com.kilombino.pyblockwatch.BuildConfig.DEBUG) intent?.getStringExtra("celebrate")?.let { k ->
-            android.os.Handler(mainLooper).postDelayed({ runCatching { Celebrate.fire(this, Celebrate.Kind.valueOf(k), "5 147 385 sats") } }, 6_000)
+            val ctx = this
+            kotlinx.coroutines.MainScope().launch {
+                kotlinx.coroutines.delay(6_000)
+                runCatching { Celebrate.fire(ctx, Celebrate.Kind.valueOf(k), "5 147 385 sats") }
+            }
         }
         setContent {
             PyBlockWatchTheme {
@@ -399,7 +403,7 @@ class MainActivity : FragmentActivity() {
                     // A payment that just went out: its celebration over everything (Celebrate).
                     if (Celebrate.event.collectAsState().value != null) androidx.compose.ui.window.Dialog(
                         onDismissRequest = { Celebrate.dismiss() },
-                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
                     ) { CelebrationOverlay() }
                     if (com.kilombino.pyblockwatch.BuildConfig.ROBLO && state.robloView && !state.setupMode) {
                         // 🤖 ROBLO: the Roblosats client, its page kept alive between tabs.
