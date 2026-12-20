@@ -169,7 +169,7 @@ fun LndRescuePanel(vm: WalletViewModel, accent: Color) {
                 Button(onClick = { vm.rescueConfirm(dest, feeRate.toDoubleOrNull() ?: 2.0, replay) },
                     enabled = (coins.isNotEmpty() && fee != null && total - fee > 294) || (replay && r.replays.isNotEmpty()),
                     colors = ButtonDefaults.buttonColors(containerColor = Warn, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("RESCUE TO THIS ADDRESS", style = MaterialTheme.typography.titleMedium) }
                 TextButton(onClick = { vm.resetRescue() }) {
                     Text("back", color = TextFaint, style = MaterialTheme.typography.bodySmall)
@@ -222,7 +222,7 @@ fun LndRescuePanel(vm: WalletViewModel, accent: Color) {
                     },
                     enabled = words.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Warn, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("FIND BTC", style = MaterialTheme.typography.titleMedium) }
             }
         }

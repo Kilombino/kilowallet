@@ -264,7 +264,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("ACTIVATE ARK", style = MaterialTheme.typography.titleMedium) }
             Row {
                 TextButton(enabled = understood && busy == null, onClick = { mode = "words" }) {
@@ -298,7 +298,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("RESTORE ARK", style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = { mode = "activate" }) {
                 Text("back", color = TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -322,7 +322,7 @@ fun ArkNewWords(words: List<String>, accent: Color, onDone: () -> Unit) {
     WordsGrid(words)
     Button(onClick = onDone,
         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text("I'VE WRITTEN THEM DOWN", style = MaterialTheme.typography.titleMedium) }
 }
 
@@ -470,7 +470,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
 private fun ArkSmallButton(label: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     Button(onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-        shape = RoundedCornerShape(12.dp), modifier = modifier,
+        shape = PillShape, modifier = modifier,
     ) { Text(label, style = MaterialTheme.typography.labelLarge) }
 }
 

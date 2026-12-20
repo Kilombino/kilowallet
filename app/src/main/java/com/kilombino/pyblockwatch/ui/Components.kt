@@ -76,6 +76,26 @@ fun SectionLabel(text: String, color: Color = Purple) {
     }
 }
 
+/** [ItemCard]'s look on a row that already lays itself out: a small card of its own, tappable. */
+fun Modifier.itemCard(onClick: (() -> Unit)? = null): Modifier = this
+    .padding(vertical = 4.dp)
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(14.dp))
+    .background(PanelSoft)
+    .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    .padding(horizontal = 12.dp, vertical = 10.dp)
+
+/** A movement's sign as a small round badge: ↙ in green for money in, ↗ for money out. */
+@Composable
+fun DirectionBadge(incoming: Boolean, accent: Color) {
+    val c = if (incoming) Good else accent
+    Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text(if (incoming) "↙" else "↗", color = c, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
 /**
  * One item of a list (a movement, a coin, an address) as its own small card, so the items stand
  * apart from each other instead of running together as lines.
@@ -386,4 +406,30 @@ fun rememberCopier(): Copier {
     var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(copied) { if (copied > 0) { kotlinx.coroutines.delay(2_000); copied = 0 } }
     return Copier(copied > 0) { t -> clip.setText(androidx.compose.ui.text.AnnotatedString(t)); copied = System.currentTimeMillis() }
+}
+
+/**
+ * The moment a payment is done: a big round check in [accent] with a soft halo that grows in,
+ * the [title] and a line under it.
+ */
+@Composable
+fun PaymentDone(title: String, line: String, accent: Color) {
+    val grow = remember { androidx.compose.animation.core.Animatable(0.6f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 300f))
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).graphicsLayer { scaleX = grow.value; scaleY = grow.value }
+                .clip(androidx.compose.foundation.shape.CircleShape).background(accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(62.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent),
+                contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Text("✓", color = Color.White, style = MaterialTheme.typography.displayLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(34f, androidx.compose.ui.unit.TextUnitType.Sp)))
+            }
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, color = TextMain)
+        androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
+        Text(line, style = MaterialTheme.typography.bodySmall, color = TextSoft, textAlign = TextAlign.Center)
+    }
 }

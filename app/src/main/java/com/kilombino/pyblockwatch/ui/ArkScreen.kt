@@ -314,7 +314,7 @@ private fun ArkButton(label: String, selected: Boolean, accent: Color, modifier:
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = if (selected) accent else PanelSoft,
                                              contentColor = if (selected) Ink else accent),
-        shape = RoundedCornerShape(12.dp), modifier = modifier.height(52.dp),
+        shape = PillShape, modifier = modifier.height(52.dp),
     ) { Text(label, style = MaterialTheme.typography.titleSmall) }
 }
 
@@ -631,7 +631,7 @@ private fun ArkSendSheet(accent: Color, deposit: Long, onSend: (String, Long?, L
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text(if (reviewing) "CALCULATING…" else "REVIEW COST", style = MaterialTheme.typography.titleMedium) }
             reviewError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Bad) }
         } else {
@@ -648,7 +648,7 @@ private fun ArkSendSheet(accent: Color, deposit: Long, onSend: (String, Long?, L
                 enabled = concern == null || feeOk,
                 onClick = { onSend(dest, amount.toLongOrNull(), r.total, fromDeposit, if (choose) picked.toList() else emptyList(), if (fromDeposit) rate else null) },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("CONFIRM AND SEND", style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = { review = null }) { Text("change", color = TextSoft) }
         }
@@ -811,7 +811,7 @@ private fun ArkBoardSheet(b: Ark.Balance?, accent: Color, onBoard: (Long?, Doubl
                 (chosen == null || (chosen.isNotEmpty() && netFee != null)),
             onClick = { onBoard(sats, rate, chosen) },
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            shape = PillShape, modifier = Modifier.fillMaxWidth(),
         ) { Text("MOVE INTO ARK", style = MaterialTheme.typography.titleMedium) }
     }
 }

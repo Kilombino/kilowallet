@@ -48,9 +48,9 @@ fun CoinjoinIntro(accent: Color, onAccept: () -> Unit, onDecline: () -> Unit, de
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onDecline, colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextSoft),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(declineLabel) }
+                shape = PillShape, modifier = Modifier.weight(1f)) { Text(declineLabel) }
             Button(onClick = onAccept, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("YES, NOTIFY ME") }
+                shape = PillShape, modifier = Modifier.weight(1f)) { Text("YES, NOTIFY ME") }
         }
         if (onLookOnly != null) TextButton(onClick = onLookOnly, modifier = Modifier.fillMaxWidth()) {
             Text("OPEN WITHOUT NOTIFICATIONS", color = accent)

@@ -114,7 +114,7 @@ fun ArkEmergencyPanel(accent: androidx.compose.ui.graphics.Color, activity: andr
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Bad, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("START EMERGENCY EXIT…", style = MaterialTheme.typography.titleMedium) }
         } else {
             exits.forEach { e ->
@@ -147,7 +147,7 @@ fun ArkEmergencyPanel(accent: androidx.compose.ui.graphics.Color, activity: andr
                         }, onError = { onMessage("Error: $it") })
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("CLAIM TO THIS ADDRESS", style = MaterialTheme.typography.titleMedium) }
             }
             TextButton(onClick = { scope.launch { reload() } }) { Text("refresh", color = TextSoft) }

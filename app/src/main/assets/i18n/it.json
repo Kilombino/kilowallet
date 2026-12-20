@@ -2767,5 +2767,7 @@
 "For a stock COLDCARD: none of these coins exists on the spamchain, so its ordinary signature can't be replayed there.": "Per una COLDCARD normale: nessuna di queste monete esiste sulla spamchain, quindi la sua firma normale non si può ripetere lì.",
 "The spamchain's server can't be reached, so Kilowallet can't check these coins aren't there too. Try again later.": "Il server della spamchain non è raggiungibile, quindi Kilowallet non può controllare che queste monete non siano anche lì. Riprova più tardi.",
 "{0} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) could be replayed there. Sign with SeedSigner BTC, or split those coins first.": "{0} di queste monete esistono anche sulla spamchain: una firma COLDCARD (del vecchio tipo) potrebbe essere ripetuta lì. Firma con SeedSigner BTC, o separa prima quelle monete.",
-"Could not make the COLDCARD PSBT.": "Impossibile creare il PSBT per la COLDCARD."
+"Could not make the COLDCARD PSBT.": "Impossibile creare il PSBT per la COLDCARD.",
+"Payment sent": "Pagamento inviato",
+"It's on its way: it shows in the mempool now and confirms with the next blocks.": "È in viaggio: ora è nella mempool e si confermerà con i prossimi blocchi."
 }

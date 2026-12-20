@@ -202,7 +202,7 @@ class MainActivity : FragmentActivity() {
                 // a camera cutout and the keyboard. Without this the last button of a scrolled
                 // screen (RESTORE on "Restore wallet") sat under the 3-button bar. The inner
                 // imePadding() calls only add what is not already consumed here.
-                Box(Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Box(Modifier.fillMaxSize().background(ScreenBrush).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     // A newer release on GitHub: looked for every 5 minutes while the app is open
                     // (the watcher also looks in the background and notifies), offered once per
                     // version, and installed from inside the app (AppUpdater).
@@ -503,12 +503,12 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
                 Button(
                     onClick = { mode = "dice" },
                     colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                    shape = PillShape, modifier = Modifier.weight(1f),
                 ) { Text("NEW (DICE)", style = MaterialTheme.typography.titleMedium) }
                 Button(
                     onClick = { mode = "restore" },
                     colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextMain),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                    shape = PillShape, modifier = Modifier.weight(1f),
                 ) { Text("RESTORE", style = MaterialTheme.typography.titleMedium) }
             }
             // The whole wallet from a backup file: words, settings, contacts, Ark, coinjoins.
@@ -556,7 +556,7 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
                 onClick = { vm.setXpub(xpub, label, picked.takeIf { xpubNeedsType(xpub) }) },
                 enabled = xpub.isNotBlank() && (picked != null || !xpubNeedsType(xpub)),
                 colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp),
+                shape = PillShape,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("WATCH BOTH CHAINS", style = MaterialTheme.typography.titleMedium) }
         }
@@ -574,7 +574,7 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
             Button(
                 onClick = { importJam = true },
                 colors = ButtonDefaults.buttonColors(containerColor = JamTeal, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("WATCH A JAM WALLET", style = MaterialTheme.typography.titleMedium) }
         }
 
@@ -597,7 +597,7 @@ private fun OnboardingScreen(state: UiState, vm: WalletViewModel) {
                     android.content.ComponentName(ctx, com.kilombino.pyblockwatch.widget.XbtWidget::class.java), null, null) } },
                 enabled = mgr?.isRequestPinAppWidgetSupported == true,
                 colors = ButtonDefaults.buttonColors(containerColor = Good, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("＋ ADD THE WIDGET TO MY HOME SCREEN", style = MaterialTheme.typography.titleSmall) }
             if (mgr?.isRequestPinAppWidgetSupported != true)
                 Explain("Your launcher does not let apps add widgets: long-press the home screen → Widgets → Kilowallet.")
@@ -788,13 +788,13 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
                     Button(
                         onClick = { showReceive = true },
                         colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-                        shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                        shape = PillShape, modifier = Modifier.weight(1f),
                     ) { Text("RECEIVE", style = MaterialTheme.typography.titleMedium) }
                     if (state.isHot || vm.psbtSupported()) {
                         Button(
                             onClick = { vm.resetSend(); showSend = true },
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                            shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                            shape = PillShape, modifier = Modifier.weight(1f),
                         ) { Text("SEND", style = MaterialTheme.typography.titleMedium) }
                     }
                 }
@@ -1428,7 +1428,7 @@ internal fun SettingsPanel(
         Button(
             onClick = { if (state.hasSeed) { switchWords = false; switchBlock = vm.walletBoundBlock(); askSwitch = true } else vm.startSetup() },
             colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            shape = PillShape, modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state.isHot) "SWITCH / NEW WALLET" else "CREATE A DIFFERENT HOT WALLET",
                  style = MaterialTheme.typography.titleMedium) }
         if (askSwitch) AlertDialog(
@@ -1581,9 +1581,10 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
         }
         txs.take(shown).forEach { t ->
             Row(
-                Modifier.fillMaxWidth().clickable { asking = t }.padding(vertical = 3.dp),
+                Modifier.itemCard { asking = t },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                t.amount?.let { a -> DirectionBadge(a >= 0, accent); Spacer(Modifier.width(10.dp)) }
                 Column(Modifier.weight(1f)) {
                     // + received; a send shows what went to the recipient with the fee next to it
                     // (the total alone looked as if all of it had been sent), or, with the fee unknown

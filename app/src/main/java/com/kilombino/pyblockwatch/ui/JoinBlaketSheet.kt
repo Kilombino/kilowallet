@@ -73,7 +73,7 @@ fun JoinBlaketSheet(accent: Color, explorer: String) {
                 plan != null -> {
                     Button(onClick = { JoinBlaketPay.answer(true) },
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                        shape = PillShape, modifier = Modifier.fillMaxWidth(),
                     ) { Text("CONFIRM & SIGN", style = MaterialTheme.typography.titleMedium) }
                     TextButton(onClick = { JoinBlaketPay.cancel() }, modifier = Modifier.fillMaxWidth()) {
                         Text("CANCEL", color = TextFaint, style = small)
@@ -81,7 +81,7 @@ fun JoinBlaketSheet(accent: Color, explorer: String) {
                 }
                 view.finished -> Button(onClick = { JoinBlaketPay.dismiss(); JoinBlaketService.refresh(ctx) },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("CLOSE", style = MaterialTheme.typography.titleMedium) }
                 else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (!view.pastReturn) TextButton(onClick = { JoinBlaketPay.cancel() }) { Text("CANCEL", color = Bad, style = small) }
