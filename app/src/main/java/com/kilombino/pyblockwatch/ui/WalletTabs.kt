@@ -256,7 +256,7 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
     @Composable fun coinRow(row: AddressRow, u: Scanner.SpendableUtxo, inner: Boolean) {
         val lk = im?.of(u)
         val c = WalletTabsLogic.confirmations(u.height, cs.height)
-        Row(Modifier.fillMaxWidth().clickable { open = row to u }.padding(start = if (inner) 16.dp else 0.dp, top = 6.dp, bottom = 6.dp),
+        Row(Modifier.padding(start = if (inner) 16.dp else 0.dp).itemCard { open = row to u },
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (inner) Text("${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = if (lk != null) TextFaint else TextSoft)
@@ -285,7 +285,7 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
         }
         val (lo, hi) = WalletTabsLogic.confRange(coins, cs.height)
         val locked = coins.mapNotNull { im?.of(it) }
-        Row(Modifier.fillMaxWidth().clickable { toggle() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.itemCard { toggle() }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)

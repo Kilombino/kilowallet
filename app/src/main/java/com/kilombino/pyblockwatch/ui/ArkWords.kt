@@ -182,7 +182,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     whichArk?.let { go ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { whichArk = null },
             title = { Text("Which Ark wallet?") },
             text = { Text("These are your BTC wallet's words. An Ark wallet made with them in Kilowallet 1.1.4 or later has " +
@@ -195,7 +195,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     mismatch?.let { proceed ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { mismatch = null },
             title = { Text("Different words") },
             text = { Text("These Ark words (or their passphrase) are not those of your BTC spending " +
@@ -207,7 +207,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     fileBytes?.let { bytes ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { fileBytes = null },
             title = { Text("Backup password") },
             text = {
@@ -264,7 +264,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("ACTIVATE ARK", style = MaterialTheme.typography.titleMedium) }
             Row {
                 TextButton(enabled = understood && busy == null, onClick = { mode = "words" }) {
@@ -298,7 +298,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                shape = PillShape, modifier = Modifier.fillMaxWidth(),
             ) { Text("RESTORE ARK", style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = { mode = "activate" }) {
                 Text("back", color = TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -322,7 +322,7 @@ fun ArkNewWords(words: List<String>, accent: Color, onDone: () -> Unit) {
     WordsGrid(words)
     Button(onClick = onDone,
         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text("I'VE WRITTEN THEM DOWN", style = MaterialTheme.typography.titleMedium) }
 }
 
@@ -354,7 +354,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
     }
 
     if (warnWords) {
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { warnWords = false },
             title = { Text("Show recovery words?") },
             text = { Text("Anyone who sees these words can take your money" +
@@ -376,7 +376,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
 
     if (askPassword) {
         val mismatch = pw1 != pw2
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { askPassword = false },
             title = { Text("A password for the file") },
             text = {
@@ -470,7 +470,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
 private fun ArkSmallButton(label: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     Button(onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-        shape = RoundedCornerShape(12.dp), modifier = modifier,
+        shape = PillShape, modifier = modifier,
     ) { Text(label, style = MaterialTheme.typography.labelLarge) }
 }
 
@@ -486,7 +486,7 @@ fun HotWordsPanel(vm: WalletViewModel, accent: Color) {
     var error by remember { mutableStateOf<String?>(null) }
     val shared = Ark.wordsShared(activity.applicationContext)
     if (warn) {
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { warn = false },
             title = { Text("Show recovery words?") },
             text = { Text("Anyone who sees these words can take your money" +

@@ -127,7 +127,7 @@ fun RpcNodePanel(vm: WalletViewModel, accent: androidx.compose.ui.graphics.Color
         Spacer(Modifier.height(4.dp))
     }
     toTrust?.let { (c, fp) ->
-        androidx.compose.material3.AlertDialog(onDismissRequest = { toTrust = null },
+        KwAlertDialog(onDismissRequest = { toTrust = null },
             title = { Text("Is this your node's certificate?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

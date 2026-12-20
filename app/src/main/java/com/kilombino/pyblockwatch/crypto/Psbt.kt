@@ -18,6 +18,8 @@ import java.math.BigInteger
 object Psbt {
     private val MAGIC = byteArrayOf(0x70, 0x73, 0x62, 0x74, 0xff.toByte())
     const val SIGHASH = TxBuilder.SIGHASH_UNIFIED or TxBuilder.SIGHASH_ALL // 0x21
+    /** Plain SIGHASH_ALL, only for coins checked to be absent from the SHA-256 chain. */
+    const val LEGACY_SIGHASH = TxBuilder.SIGHASH_ALL
 
     /** Where a key sits under its master: fingerprint and full path (hardened = +2^31). */
     class Origin(val fingerprint: ByteArray, val path: List<Long>) {
@@ -111,7 +113,12 @@ object Psbt {
     }
 
     /** The PSBT to hand to the signer. [change] holds an entry for each output that is ours. */
-    fun create(coins: List<Coin>, outputs: List<TxBuilder.Output>, change: Map<Int, Change> = emptyMap()): ByteArray {
+    /**
+     * [sighash]: [SIGHASH] (0x21, the default: SeedSigner BTC, Knots) or [LEGACY_SIGHASH] (0x01, for a
+     * stock signer such as a COLDCARD), which the app only offers once it checked that none of the
+     * coins exists on the SHA-256 chain, so the signature can't be replayed there.
+     */
+    fun create(coins: List<Coin>, outputs: List<TxBuilder.Output>, change: Map<Int, Change> = emptyMap(), sighash: Int = SIGHASH): ByteArray {
         require(coins.isNotEmpty() && outputs.isNotEmpty())
         val o = ByteArrayOutputStream()
         o.write(MAGIC)
@@ -119,7 +126,8 @@ object Psbt {
         o.write(0)
         for (c in coins) {
             o.kv(byteArrayOf(0x01), le(c.value, 8) + vb(c.spentScript))             // WITNESS_UTXO
-            o.kv(byteArrayOf(0x03), le(SIGHASH.toLong(), 4))                         // SIGHASH_TYPE
+            // SIGHASH_TYPE. A stock signer signs Taproot with SIGHASH_DEFAULT: no field for it then.
+            if (sighash == SIGHASH || c.type != ScriptType.P2TR) o.kv(byteArrayOf(0x03), le(sighash.toLong(), 4))
             when (c.type) {
                 ScriptType.P2TR -> {
                     val x = c.pubkey.copyOfRange(1, 33)
@@ -229,7 +237,9 @@ object Psbt {
      * Every signature must be a unified (0x21) one that verifies for that coin: an old-style
      * signature would also be valid on the SHA-256 chain, so it is refused, never broadcast.
      */
-    fun finish(exported: ByteArray, returned: ByteArray, coins: List<Coin>, outputs: List<TxBuilder.Output>): TxBuilder.Signed {
+    fun finish(exported: ByteArray, returned: ByteArray, coins: List<Coin>, outputs: List<TxBuilder.Output>,
+               /** Old-style signatures accepted too: the coins were checked absent from the SHA-256 chain. */
+               allowLegacy: Boolean = false): TxBuilder.Signed {
         val mine = parse(exported)
         val theirs = parse(returned)
         require(theirs.unsignedTx.contentEquals(mine.unsignedTx)) {
@@ -246,11 +256,14 @@ object Psbt {
                 val sig = field(0x13).firstOrNull()?.second
                     ?: field(0x08).firstOrNull()?.second?.let { readWitness(it).singleOrNull() }
                     ?: error("Input $n is not signed.")
-                require(sig.size == 65 && (sig[64].toInt() and 0xff) == SIGHASH) {
+                val unified = sig.size == 65 && (sig[64].toInt() and 0xff) == SIGHASH
+                val legacyType = when { sig.size == 64 -> 0; sig.size == 65 && (sig[64].toInt() and 0xff) == LEGACY_SIGHASH -> LEGACY_SIGHASH; else -> -1 }
+                require(unified || (allowLegacy && legacyType >= 0)) {
                     "Input $n was signed the old way, which is also valid on the SHA-256 chain (replayable). " +
                         "Use a signer that supports the BLAKE2b unified sighash (0x21). Nothing was sent."
                 }
-                require(Schnorr.verify(Address.taprootOutputKey(c.pubkey), h, sig.copyOfRange(0, 64))) {
+                val hh = if (unified) h else TxBuilder.taprootSighash(2, inputs, outputs, i, 0, legacyType)
+                require(Schnorr.verify(Address.taprootOutputKey(c.pubkey), hh, sig.copyOfRange(0, 64))) {
                     "Input $n: the signature does not verify. Nothing was sent."
                 }
                 sig
@@ -260,13 +273,15 @@ object Psbt {
                         readWitness(w).takeIf { it.size == 2 && it[1].contentEquals(c.pubkey) }?.get(0)
                     }
                     ?: error("Input $n is not signed (or signed by another key).")
-                require((sig.last().toInt() and 0xff) == SIGHASH) {
+                val type = sig.last().toInt() and 0xff
+                require(type == SIGHASH || (allowLegacy && type == LEGACY_SIGHASH)) {
                     "Input $n was signed the old way, which is also valid on the SHA-256 chain (replayable). " +
                         "Use a signer that supports the BLAKE2b unified sighash (0x21). Nothing was sent."
                 }
                 val s = der(sig.copyOfRange(0, sig.size - 1))
                 require(s.s <= Secp256k1.N.shiftRight(1)) { "Input $n: high-S signature (non-standard). Nothing was sent." }
-                require(Ecdsa.verify(Secp256k1.decompress(c.pubkey), h, s)) {
+                val hh = if (type == SIGHASH) h else TxBuilder.sighash(2, inputs, outputs, i, 0)
+                require(Ecdsa.verify(Secp256k1.decompress(c.pubkey), hh, s)) {
                     "Input $n: the signature does not verify. Nothing was sent."
                 }
                 sig

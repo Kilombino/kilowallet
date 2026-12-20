@@ -137,6 +137,8 @@ object Lightning {
             synchronized(_paying) { _paying.value = _paying.value.filterNot { it.key == key } }
             val n = com.kilombino.pyblockwatch.data.Notifier(app)
             r.onSuccess { _payResult.value = Triple("", sats, true); n.lightningPaid(sats, key)
+                    if (com.kilombino.pyblockwatch.ui.AppVisible.value) com.kilombino.pyblockwatch.ui.Celebrate.fire(app,
+                        com.kilombino.pyblockwatch.ui.Celebrate.Kind.LIGHTNING, com.kilombino.pyblockwatch.ui.groupSats(sats) + " sats")
                     com.kilombino.pyblockwatch.data.DiagLog.i("ln-pay", "paid $sats sats") }
                 .onFailure { e ->
                     val why = Lnd.payError(e)

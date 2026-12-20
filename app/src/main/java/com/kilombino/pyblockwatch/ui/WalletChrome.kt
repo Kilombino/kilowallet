@@ -113,7 +113,7 @@ fun WatchWalletSetup(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
     if (scan) QrScannerDialog(onResult = { raw ->
         xpub = Regex("(?:[xyz]pub)[1-9A-HJ-NP-Za-km-z]+").find(raw)?.value ?: raw.trim(); scan = false
     }, onDismiss = { scan = false })
-    androidx.compose.material3.AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text("Watch another wallet") },
         text = {

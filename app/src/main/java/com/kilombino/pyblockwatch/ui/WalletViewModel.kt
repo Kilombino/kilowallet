@@ -124,6 +124,11 @@ sealed interface SendPhase {
         val draft: SendDraft, val psbt: ByteArray,
         /** The checked, signed transaction once the PSBT is back: copied raw or broadcast, as the user picks. */
         val signed: com.kilombino.pyblockwatch.crypto.TxBuilder.Signed? = null,
+        /**
+         * The same transaction asking for plain SIGHASH_ALL, for a stock signer (a COLDCARD): made
+         * only once none of its coins was found on the SHA-256 chain ([prepareLegacyPsbt]).
+         */
+        val legacy: ByteArray? = null,
     ) : SendPhase {
         val base64: String get() = com.kilombino.pyblockwatch.crypto.Psbt.base64(psbt)
     }
@@ -248,6 +253,17 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        // Coin control shows the coins a JoinBlaket round holds as gone. When the round ends
+        // without sending (cancelled, timed out, failed), they are spendable again: reload the
+        // list if it is open, so it does not keep saying there are none until the app restarts.
+        viewModelScope.launch {
+            var wasRunning = false
+            com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.state.collect { v ->
+                val runningNow = v != null && !v.finished
+                if (wasRunning && !runningNow && _state.value.utxos != null && _state.value.selected == Chain.BLAKE2B) loadUtxos()
+                wasRunning = runningNow
+            }
+        }
         val xpub = store.xpub
         // A hot wallet set to another address type in an older version: back to its own BIP84.
         if (seedVault.hasSeed() && store.activeWallet != Store.WATCH && store.scriptType != ScriptType.P2WPKH)
@@ -2260,6 +2276,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
+                Celebrate.fire(getApplication(), Celebrate.Kind.ONCHAIN,
+                    groupSats(draft.amount) + if (draft.chain == Chain.BLAKE2B) " sats" else " poolsats")
                 // A coin of a waiting pool went: give up that seat, so the pool doesn't wait on it.
                 com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.leavePools(getApplication(), draft.leavesPools)
                 // A cancelled payment that made a perfect coin: the coin is gone, and its pool with it.
@@ -2333,6 +2351,55 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
          .onFailure { e -> _state.update { it.copy(sendPhase = SendPhase.Failed(e.message ?: "Could not make the PSBT.")) } }
     }
 
+    /**
+     * The PSBT for a stock signer (COLDCARD), which signs with plain SIGHASH_ALL: such a signature
+     * is valid on the SHA-256 chain too, so it is only made when none of the coins it spends is
+     * there (born after the fork, or already moved there): each input is looked up in the
+     * spamchain's unspent coins. If the spamchain can't be asked, or a coin is there, it says so
+     * and nothing changes.
+     */
+    fun prepareLegacyPsbt(origin: String) {
+        val phase = _state.value.sendPhase as? SendPhase.AwaitingSignature ?: return
+        if (phase.legacy != null) return
+        val draft = phase.draft
+        viewModelScope.launch {
+            runCatching {
+                val rows = _state.value.chains[Chain.BLAKE2B]?.rows.orEmpty()
+                val wanted = draft.inputs.map { u ->
+                    rows.firstOrNull { it.chainIndex == u.chainIndex && it.index == u.index } ?: error("An input's address is not in the wallet.")
+                }.distinctBy { it.scriptHash }
+                val endpoint = store.endpoint(Chain.SHA256)
+                val there = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { scanner.gatherUtxos(wanted, endpoint, store.pinnedFingerprint(endpoint)) }
+                        .getOrElse { error("The spamchain's server can't be reached, so Kilowallet can't check these coins aren't there too. Try again later.") }
+                }.map { "${it.txid}:${it.vout}" }.toSet()
+                val replayable = draft.inputs.filter { "${it.txid}:${it.vout}" in there }
+                require(replayable.isEmpty()) {
+                    "${replayable.size} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) " +
+                        "could be replayed there. Sign with SeedSigner BTC, or split those coins first."
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val o = psbtOrigin(origin)
+                    val account = com.kilombino.pyblockwatch.crypto.Bip32.parseExtendedPubKey(_state.value.xpub!!)
+                    val change = if (draft.change > 0) {
+                        val i = draft.outputs.lastIndex
+                        val idx = nextChangeIndex(emptyList())
+                        val pub = com.kilombino.pyblockwatch.crypto.Bip32.derivePath(account, 1, idx).pubkey()
+                        check(com.kilombino.pyblockwatch.crypto.Address.scriptPubKey(pub, store.scriptType).contentEquals(draft.outputs[i].scriptPubKey)) {
+                            "The change address moved since the review: prepare the send again."
+                        }
+                        mapOf(i to com.kilombino.pyblockwatch.crypto.Psbt.Change(pub, store.scriptType, o?.child(1, idx)))
+                    } else emptyMap()
+                    com.kilombino.pyblockwatch.crypto.Psbt.create(psbtCoins(draft, o), draft.outputs, change,
+                        com.kilombino.pyblockwatch.crypto.Psbt.LEGACY_SIGHASH)
+                }
+            }.onSuccess { b ->
+                _state.update { st -> (st.sendPhase as? SendPhase.AwaitingSignature)?.takeIf { it.draft == draft }
+                    ?.let { st.copy(sendPhase = it.copy(legacy = b), psbtError = null) } ?: st }
+            }.onFailure { e -> _state.update { it.copy(psbtError = e.message ?: "Could not make the COLDCARD PSBT.") } }
+        }
+    }
+
     /** Take the signed PSBT back ([text]: base64 or hex) and check every signature; nothing is sent yet. */
     fun importSignedPsbt(text: String) = importSignedPsbt { com.kilombino.pyblockwatch.crypto.Psbt.decodeText(text) }
     fun importSignedPsbtFile(bytes: ByteArray) = importSignedPsbt { com.kilombino.pyblockwatch.crypto.Psbt.decodeFile(bytes) }
@@ -2346,7 +2413,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     .getOrElse { error("That is not a PSBT (base64 or hex).") }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val o = psbtOrigin(store.keyOrigin)
-                    com.kilombino.pyblockwatch.crypto.Psbt.finish(phase.psbt, returned, psbtCoins(draft, o), draft.outputs)
+                    // The signer got either PSBT: the one with the same transaction is checked, and old-style
+                    // signatures only count when the legacy one was made (its coins checked absent there).
+                    com.kilombino.pyblockwatch.crypto.Psbt.finish(phase.psbt, returned, psbtCoins(draft, o), draft.outputs,
+                        allowLegacy = phase.legacy != null)
                 }
             }.onSuccess { signed ->
                 // Held until the user picks: copy it raw (to broadcast from their own node) or broadcast it here.
@@ -2372,6 +2442,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { txid ->
                 noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
+                Celebrate.fire(getApplication(), Celebrate.Kind.ONCHAIN,
+                    groupSats(draft.amount) + if (draft.chain == Chain.BLAKE2B) " sats" else " poolsats")
                 refresh(draft.chain)
             }.onFailure { e ->
                 // Back to the signed transaction: it can be broadcast again, or copied raw.
@@ -2452,10 +2524,14 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun joinBlaketRequest(decryptCipher: javax.crypto.Cipher, coins: List<Scanner.SpendableUtxo>, recipient: String, amount: Long,
                           feeRate: Double,
-                          makers: Int = com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
+                          makers: Int = com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS,
+                          sweep: Boolean = false): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
         require(coins.isNotEmpty()) { "No confirmed bc1q coins to pay from." }
-        val to = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim())
-        val pick = coinjoinPick(decryptCipher, coins, 1, listOf(to))
+        // The recipient must be an address we can pay; it is not a pool output of ours, so it is not
+        // handed to the pick (whose mixed outputs must be of the coins' own type: a bc1p or bc1q-script
+        // recipient failed there with "the mixed outputs are not of the pool's address type").
+        com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim())
+        val pick = coinjoinPick(decryptCipher, coins, 1, null)
         val takerCoins = pick.coins.map { c ->
             val u = coins.first { it.txid == c.txid && it.vout == c.vout }
             com.kilombino.pyblockwatch.joinblaket.TakerCoin(c.txid, c.vout.toLong(), c.value, c.coinKey.key, u.height).also {
@@ -2465,7 +2541,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
         val change = pick.changeScript
         return com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request(recipient.trim(), amount, feeRate, takerCoins,
-            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change, makers)
+            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change, makers, sweep)
     }
 
     /**

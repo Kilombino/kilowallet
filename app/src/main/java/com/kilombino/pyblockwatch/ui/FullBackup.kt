@@ -66,7 +66,7 @@ fun FullBackupPanel(vm: WalletViewModel, accent: Color) {
 
     if (askPassword) {
         val mismatch = pw1 != pw2
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { askPassword = false },
             title = { Text("A password for the file") },
             text = {
@@ -126,7 +126,7 @@ fun FullBackupPanel(vm: WalletViewModel, accent: Color) {
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Error")) Bad else Good) }
     Button(onClick = { message = null; askPassword = true },
         colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) { Text("SAVE A BACKUP FILE") }
+        shape = PillShape, modifier = Modifier.fillMaxWidth()) { Text("SAVE A BACKUP FILE") }
 }
 
 /** Onboarding: restore the whole wallet from a .kab file (words, settings, Ark, coinjoins…). */
@@ -168,7 +168,7 @@ fun RestoreFromFileButton(vm: WalletViewModel) {
     }
 
     fileBytes?.let { bytes ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { fileBytes = null },
             title = { Text("Backup password") },
             text = {
@@ -196,7 +196,7 @@ fun RestoreFromFileButton(vm: WalletViewModel) {
     Spacer(Modifier.height(8.dp))
     Button(onClick = { openFile.launch(arrayOf("*/*")) }, enabled = busy == null,
         colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextMain),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text("RESTORE FROM A BACKUP FILE (.kab)", style = MaterialTheme.typography.titleSmall) }
     busy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Purple) }
     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Bad) }

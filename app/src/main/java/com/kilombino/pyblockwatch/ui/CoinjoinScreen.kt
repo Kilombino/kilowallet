@@ -354,7 +354,7 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
     Button(
         onClick = { creating = true },
         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text("＋  OPEN A POOL", style = MaterialTheme.typography.titleMedium) }
 
     // ---- open pools
@@ -393,7 +393,7 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
                     enabled = t.script != ScriptType.P2TR || vm.taprootPools(),
                     onClick = { joining = t },
                     colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = PillShape,
                 ) { Text("JOIN") }
             }
         }
@@ -571,7 +571,7 @@ private fun CoinPicker(
     val fee = if (change == null) 0L else total - mixTotal - change
     val mixedLine = if (outputs > 1) "$outputs × ${groupSats(amount)}" else groupSats(amount)
 
-    if (offerPerfect) AlertDialog(
+    if (offerPerfect) KwAlertDialog(
         onDismissRequest = { offerPerfect = false },
         title = { Text("Make the perfect coin?") },
         text = { Text("With ${if (chosen.size == 1) "this coin" else "these ${chosen.size} coins"} you get ${groupSats(change ?: 0)} sats " +
@@ -701,11 +701,11 @@ private fun CoinPicker(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onCancel, colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextSoft),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(if (payment) "BACK" else "CANCEL") }
+                shape = PillShape, modifier = Modifier.weight(1f)) { Text(if (payment) "BACK" else "CANCEL") }
             Button(onClick = { if ((change ?: 0) > 0 && !payment && !noExactCoin) offerPerfect = true else onPicked(chosen.toList(), dest, cap) },
                 enabled = change != null && !capBad,
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                shape = PillShape, modifier = Modifier.weight(1f)) {
                 Text(if (chosen.size > 1) "USE THESE ${chosen.size} COINS" else "USE THIS COIN")
             }
         }
@@ -824,10 +824,10 @@ private fun CreatePool(
                 color = Warn, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { choosingDest = false }, colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextSoft),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("BACK") }
+                    shape = PillShape, modifier = Modifier.weight(1f)) { Text("BACK") }
                 Button(onClick = { open(dest) },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("OPEN THE POOL") }
+                    shape = PillShape, modifier = Modifier.weight(1f)) { Text("OPEN THE POOL") }
             }
         }
         return
@@ -1017,13 +1017,13 @@ private fun CreatePool(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onCancel, colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextSoft),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(if (pay != null) "BACK" else "CANCEL") }
+                shape = PillShape, modifier = Modifier.weight(1f)) { Text(if (pay != null) "BACK" else "CANCEL") }
             if (fromCoins) Button(onClick = { if (dests.size > 1) choosingDest = true else open(Destination.Kind.HOT) }, enabled = error == null && !capBad,
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(if (dests.size > 1) "CONTINUE" else "OPEN THE POOL") }
+                shape = PillShape, modifier = Modifier.weight(1f)) { Text(if (dests.size > 1) "CONTINUE" else "OPEN THE POOL") }
             else Button(onClick = { pickCoin = true }, enabled = error == null,
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                shape = PillShape, modifier = Modifier.weight(1f)) {
                 // Coins ticked in SEND already: the picker opens with them ticked, only to confirm.
                 Text(if (pay?.coins.isNullOrEmpty()) "CHOOSE COINS" else "CONTINUE WITH YOUR COINS")
             }
@@ -1123,7 +1123,7 @@ private fun MyPoolCard(
         @Composable fun btn(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) = Button(
             onClick = onClick, modifier = modifier,
             colors = ButtonDefaults.buttonColors(containerColor = if (primary) color else PanelSoft, contentColor = if (primary) Ink else color),
-            shape = RoundedCornerShape(12.dp)) { Text(label) }
+            shape = PillShape) { Text(label) }
 
         when (st.phase) {
             PoolSession.Phase.JOINING -> {
@@ -1140,7 +1140,7 @@ private fun MyPoolCard(
             PoolSession.Phase.OPEN, PoolSession.Phase.VOTING -> {
                 val manySeats = CoinjoinHub.seatsIn(st.poolId).size > 1
                 var confirmLeave by remember { mutableStateOf(false) }
-                if (confirmLeave) androidx.compose.material3.AlertDialog(
+                if (confirmLeave) KwAlertDialog(
                     onDismissRequest = { confirmLeave = false },
                     title = { Text(if (st.creator) "Cancel this pool?" else if (manySeats) "Leave with this seat?" else "Leave this pool?") },
                     text = { Text(if (st.creator && manySeats)
@@ -1162,7 +1162,7 @@ private fun MyPoolCard(
                     containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
                 )
                 var confirmClose by remember { mutableStateOf(false) }
-                if (confirmClose) androidx.compose.material3.AlertDialog(
+                if (confirmClose) KwAlertDialog(
                     onDismissRequest = { confirmClose = false },
                     title = { Text("Close the pool now with $people people?") },
                     text = { Text("Everyone in the pool is asked to accept within ${Protocol.VOTE_SECONDS / 60} minutes; whoever " +
@@ -1420,7 +1420,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onDone(false) }, colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = TextSoft),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("CANCEL") }
+                    shape = PillShape, modifier = Modifier.weight(1f)) { Text("CANCEL") }
                 Button(onClick = { rate?.let { r ->
                     // The progress shows at once; everything that waits on the server happens behind it.
                     destError = null; started = true
@@ -1437,7 +1437,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
                 } },
                     enabled = rate != null && sources != null && (picked.isEmpty() || picked.sumOf { it.value } >= exact),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    shape = PillShape, modifier = Modifier.weight(1f)) {
                     Text(if (picked.isEmpty()) "PREPARE" else "PREPARE WITH ${picked.size}")
                 }
             }
@@ -1460,7 +1460,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
                             onSuccess = { authed -> vm.confirmSend(authed) }, onError = { vm.toast(it) })
                     }
                 }, enabled = concern == null || feeOk, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) { Text("CONFIRM & SIGN") }
+                    shape = PillShape, modifier = Modifier.fillMaxWidth()) { Text("CONFIRM & SIGN") }
                 // Back to the coin control and the fee, keeping what was ticked.
                 TextButton(onClick = { vm.resetSend(); started = false }, modifier = Modifier.fillMaxWidth()) {
                     Text("edit coins or fee", color = TextSoft)
@@ -1471,7 +1471,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
                 val uri = LocalUriHandler.current
                 val copier = rememberCopier()
                 Text("Sent ✓", color = Good, style = MaterialTheme.typography.bodySmall)
-                AlertDialog(
+                KwAlertDialog(
                     onDismissRequest = {},
                     title = { Text("Perfect coin sent") },
                     text = {
@@ -1564,7 +1564,7 @@ private fun TelegramAlertsPanel(accent: Color, mine: List<com.kilombino.pyblockw
             kotlinx.coroutines.delay(15_000)
         }
     }
-    if (asking) AlertDialog(
+    if (asking) KwAlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Telegram alerts") },
         text = {
@@ -1752,7 +1752,7 @@ private fun HeldRound(st: PoolSession.State, pay: Boolean, accent: Color, onMess
     if (freed || session == null) return
     var ask by remember(st.key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    if (ask) AlertDialog(
+    if (ask) KwAlertDialog(
         onDismissRequest = { ask = false },
         title = { Text(if (many) "Free your coins?" else "Free your coin?") },
         text = { Text(if (pay) "Nothing is sent: the coin just stops being held, and you can spend it. But if the missing signature " +
@@ -1772,7 +1772,7 @@ private fun HeldRound(st: PoolSession.State, pay: Boolean, accent: Color, onMess
     )
     Spacer(Modifier.height(6.dp))
     Button(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = Warn), shape = RoundedCornerShape(12.dp)) {
+        colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = Warn), shape = PillShape) {
         Text(if (many) "FREE MY COINS" else "FREE MY COIN")
     }
 }

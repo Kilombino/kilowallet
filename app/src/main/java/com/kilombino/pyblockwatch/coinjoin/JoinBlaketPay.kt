@@ -53,6 +53,8 @@ object JoinBlaketPay {
         val coins: List<TakerCoin>, val changeAddress: String, val changeScript: ByteArray,
         /** At most this many makers: SEND's JoinBlaket MAX was computed for them ([com.kilombino.pyblockwatch.joinblaket.TakerBudget]). */
         val makers: Int = DEFAULT_MAKERS,
+        /** Everything in [coins], no change: the round sets the amount from the makers' real fees. */
+        val sweep: Boolean = false,
     )
 
     /** The round as the sheet shows it. */
@@ -164,7 +166,7 @@ object JoinBlaketPay {
             if (v.finished) return
             _state.value = v.copy(plan = null, result = result)
             // The keys go now; the change address stays held until the wallet has seen it.
-            request = request?.let { r -> if (result is TakerResult.Sent) Request(r.recipient, r.amount, r.feeRate, emptyList(), r.changeAddress, r.changeScript) else null }
+            request = request?.let { r -> if (result is TakerResult.Sent) Request(r.recipient, r.amount, r.feeRate, emptyList(), r.changeAddress, r.changeScript, r.makers, r.sweep) else null }
             answer = null; job = null
         }
         sheetVisible.value = true
@@ -179,7 +181,7 @@ object JoinBlaketPay {
             val chain = AppChain(app)
             val result = try {
                 val env = Env(app, chain)
-                TakerSession(env).run(TakerRequest(r.recipient, r.amount, r.feeRate, r.coins, r.changeAddress, makers = r.makers))
+                TakerSession(env).run(TakerRequest(r.recipient, r.amount, r.feeRate, r.coins, r.changeAddress, makers = r.makers, sweep = r.sweep))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -188,6 +190,8 @@ object JoinBlaketPay {
                 chain.close()
             }
             finish(result)
+            if (result is TakerResult.Sent) com.kilombino.pyblockwatch.ui.Celebrate.fire(app, com.kilombino.pyblockwatch.ui.Celebrate.Kind.JOINBLAKET,
+                com.kilombino.pyblockwatch.ui.groupSats(_state.value?.amount ?: r.amount) + " sats")
         }
         j.invokeOnCompletion { onEnd() }
         job = j
@@ -220,7 +224,8 @@ object JoinBlaketPay {
         override suspend fun confirm(plan: TakerPlan): Boolean {
             val d = CompletableDeferred<Boolean>()
             answer = d
-            _state.value = _state.value?.copy(plan = plan)
+            // A sweep's amount is only known now: the sheet shows what is really paid.
+            _state.value = _state.value?.copy(plan = plan, amount = plan.amount)
             sheetVisible.value = true
             JoinBlaketService.refresh(ctx)
             return try { d.await() } finally { _state.value = _state.value?.copy(plan = null) }

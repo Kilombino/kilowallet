@@ -122,7 +122,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                                 onError = { error = it })
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Good, contentColor = Ink),
-                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                        shape = PillShape, modifier = Modifier.fillMaxWidth(),
                     ) { Text("USE MY ARK WORDS", style = MaterialTheme.typography.titleMedium) }
                 }
             }
@@ -159,7 +159,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                         Text("clear all", color = TextFaint, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (askClear) AlertDialog(
+                if (askClear) KwAlertDialog(
                     onDismissRequest = { askClear = false },
                     title = { Text("Clear all ${rolls.length} rolls?") },
                     text = { Text("You would start again from the first roll.") },
@@ -180,7 +180,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                     .onFailure { error = it.message }
             }
             suspicious?.let { why ->
-                AlertDialog(
+                KwAlertDialog(
                     onDismissRequest = { suspicious = null },
                     title = { Text("These don't look like real dice") },
                     text = {
@@ -204,7 +204,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                 },
                 enabled = rolls.length == needed,
                 colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Ink),
-                shape = RoundedCornerShape(12.dp),
+                shape = PillShape,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("GENERATE SEED", style = MaterialTheme.typography.titleMedium) }
 
@@ -384,7 +384,7 @@ private fun SeedBackup(
         onClick = { onConfirm(passphrase) },
         enabled = passphrase.isEmpty() || repeat == passphrase,
         colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Ink),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text(if (passphrase.isEmpty()) "I'VE WRITTEN IT DOWN — CREATE"
              else "I'VE WRITTEN BOTH DOWN — CREATE", style = MaterialTheme.typography.titleMedium) }
     TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) {
@@ -430,7 +430,7 @@ private fun WordsCheck(words: List<String>, onBack: () -> Unit, onOk: () -> Unit
         onClick = { if (picks.indices.all { typed[it] == words[picks[it]] }) onOk() else wrong = true },
         enabled = typed.all { it.isNotBlank() },
         colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Ink),
-        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+        shape = PillShape, modifier = Modifier.fillMaxWidth(),
     ) { Text("CHECK — CREATE", style = MaterialTheme.typography.titleMedium) }
     TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
         Text("show the words again", color = TextFaint, style = MaterialTheme.typography.bodySmall)
@@ -483,7 +483,7 @@ fun RestoreScreen(vm: WalletViewModel, onBack: () -> Unit) {
             },
             enabled = words.all { it.isNotBlank() },
             colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Ink),
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            shape = PillShape, modifier = Modifier.fillMaxWidth(),
         ) { Text("RESTORE", style = MaterialTheme.typography.titleMedium) }
     }
 }
@@ -572,7 +572,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     value = withContext(Dispatchers.Default) { vm.isOwnAddress(to) }
                 }
                 if (!askedSave && own == false) SaveContactPrompt(to.trim(), accent) { askedSave = true }
-                Text("Broadcast ✓", color = Good, style = MaterialTheme.typography.titleMedium)
+                PaymentDone("Payment sent", "It's on its way: it shows in the mempool now and confirms with the next blocks.", accent)
                 Spacer(Modifier.height(6.dp))
                 // Tap the txid (or DETAILS) for the transaction window: copy it, or open it on the explorer.
                 var details by remember(phase.txid) { mutableStateOf(false) }
@@ -591,7 +591,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { vm.resetSend(); onClose() },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    shape = PillShape, modifier = Modifier.fillMaxWidth()) {
                     Text("DONE", style = MaterialTheme.typography.titleMedium)
                 }
             }
@@ -669,7 +669,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Button(onClick = { vm.exportPsbt(origin) }, enabled = canSign,
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                        shape = PillShape, modifier = Modifier.fillMaxWidth(),
                     ) { Text("EXPORT PSBT", style = MaterialTheme.typography.titleMedium) }
                     TextButton(onClick = { vm.resetSend() }, modifier = Modifier.fillMaxWidth()) {
                         Text("edit", color = TextFaint, style = MaterialTheme.typography.bodySmall)
@@ -688,7 +688,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     },
                     enabled = canSign,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("CONFIRM & SIGN", style = MaterialTheme.typography.titleMedium) }
                 TextButton(onClick = { vm.resetSend() }, modifier = Modifier.fillMaxWidth()) {
                     Text("edit", color = TextFaint, style = MaterialTheme.typography.bodySmall)
@@ -976,7 +976,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                             // MAX for a CoinJoin: what's left after the makers' fees and the bigger mining fee
                             // the round reserves (SEND's MAX only takes off a plain transaction's fee).
                             if (extraTo.isEmpty() && state.isHot) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("MAX here leaves room for the makers' fees and the CoinJoin's mining fee.",
+                                Text("MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).",
                                     color = TextFaint, style = small, modifier = Modifier.weight(1f))
                                 // It reads the coins from the server first, which can take a moment: say so meanwhile.
                                 TextButton(enabled = !jbMaxBusy, onClick = {
@@ -1048,9 +1048,11 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 onSuccess = { authed ->
                                     jbScope.launch {
                                         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                            // The amount MAX filled in, untouched: a sweep of these coins, no change.
+                                            val sweep = jbMax?.first == jbAmount.toString()
                                             vm.joinBlaketRequest(authed, coins, jbTo, jbAmount, rate,
                                                 jbMax?.takeIf { it.first == jbAmount.toString() }?.second
-                                                    ?: com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS)
+                                                    ?: com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS, sweep)
                                         } }.onSuccess { req ->
                                             if (com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.start(context, req)) { vm.resetSend(); onClose() }
                                             else jbError = "Another JoinBlaket payment is going: wait for it to end."
@@ -1060,7 +1062,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 onError = { jbError = it })
                         }
                     }
-                    if (jbAskStandsOut) AlertDialog(
+                    if (jbAskStandsOut) KwAlertDialog(
                         onDismissRequest = { jbAskStandsOut = false },
                         title = { Text("Less privacy with this address") },
                         text = { Text(JB_STANDS_OUT) },
@@ -1103,7 +1105,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                         (!multi || extraTo.indices.all { extraTo[it].isNotBlank() && (extraAmount[it].toLongOrNull() ?: 0L) > 0 }) &&
                         (!coinControl || selectedOutpoints.isNotEmpty()),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("REVIEW", style = MaterialTheme.typography.titleMedium) }
             }
         }
@@ -1172,7 +1174,7 @@ private fun PsbtExchange(vm: WalletViewModel, phase: SendPhase.AwaitingSignature
         Spacer(Modifier.height(8.dp))
         Button(onClick = { vm.clearPsbtError(); vm.broadcastSignedPsbt() },
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            shape = PillShape, modifier = Modifier.fillMaxWidth(),
         ) { Text("BROADCAST", style = MaterialTheme.typography.titleMedium) }
         TextButton(onClick = {
             clipboard.setText(androidx.compose.ui.text.AnnotatedString(signed.rawHex))
@@ -1189,7 +1191,8 @@ private fun PsbtExchange(vm: WalletViewModel, phase: SendPhase.AwaitingSignature
         color = TextSoft, style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(8.dp))
     // As SeedSigner reads it (ur:crypto-psbt, animated): one huge still QR was too dense for its camera.
-    AnimatedPsbtQr(phase.psbt, 300, paused = scanning, accent = accent)
+    AnimatedPsbtQr(phase.psbt, 300, paused = scanning, accent = accent,
+        coldcard = phase.legacy, onColdcard = { vm.prepareLegacyPsbt(vm.keyOrigin) })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(b64)) }) { Text("COPY", color = accent) }
         TextButton(onClick = { save.launch("kilowallet-${phase.draft.amount}.psbt") }) { Text("SAVE FILE", color = accent) }
@@ -1316,7 +1319,7 @@ fun ReceiveSheet(vm: WalletViewModel, accent: Color, onPick: ((address: String, 
                 Button(
                     onClick = { onPick(address, path) },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("USE THIS ADDRESS FOR ROBLOSATS", style = MaterialTheme.typography.titleMedium) }
             }
             Spacer(Modifier.height(10.dp))
@@ -1324,7 +1327,7 @@ fun ReceiveSheet(vm: WalletViewModel, accent: Color, onPick: ((address: String, 
                 Button(
                     onClick = { copier.copy(request) },
                     colors = ButtonDefaults.buttonColors(containerColor = if (copier.copied) Good else accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                    shape = PillShape, modifier = Modifier.weight(1f),
                 ) { Text(if (copier.copied) "COPIED ✓" else "COPY", style = MaterialTheme.typography.titleMedium) }
             }
             Spacer(Modifier.height(8.dp))
@@ -1334,12 +1337,12 @@ fun ReceiveSheet(vm: WalletViewModel, accent: Color, onPick: ((address: String, 
                 Button(
                     onClick = { prev?.let { index = it } }, enabled = prev != null,
                     colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                    shape = PillShape, modifier = Modifier.weight(1f),
                 ) { Text("◀ PREVIOUS", style = MaterialTheme.typography.titleMedium) }
                 Button(
                     onClick = { index = next },
                     colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = accent),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                    shape = PillShape, modifier = Modifier.weight(1f),
                 ) { Text("NEXT ▶", style = MaterialTheme.typography.titleMedium) }
             }
             if (index != vm.nextReceiveIndex()) {
@@ -1405,7 +1408,7 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = onClose,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("DONE", style = MaterialTheme.typography.titleMedium) }
             }
             is SweepPhase.Review -> {
@@ -1426,7 +1429,7 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { vm.confirmSweep() },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("SWEEP INTO THIS WALLET", style = MaterialTheme.typography.titleMedium) }
                 TextButton(onClick = { vm.resetSweep() }, modifier = Modifier.fillMaxWidth()) {
                     Text("edit", color = TextFaint, style = MaterialTheme.typography.bodySmall)
@@ -1481,7 +1484,7 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 Button(onClick = { vm.prepareSweep(wif, feeRate.toDoubleOrNull() ?: 2.0) },
                     enabled = wif.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
-                    shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("FIND COINS", style = MaterialTheme.typography.titleMedium) }
             }
         }

@@ -58,7 +58,7 @@ private fun OwnNodeFields(vm: WalletViewModel, chain: Chain, onSaved: () -> Unit
  */
 @Composable
 fun OwnNodeReminder(vm: WalletViewModel, onClose: () -> Unit) {
-    AlertDialog(
+    KwAlertDialog(
         // Nothing connects until a choice is made: tapping outside does not count as one.
         onDismissRequest = {},
         title = { Text("One person, one node") },
@@ -90,7 +90,7 @@ fun OwnNodeReminder(vm: WalletViewModel, onClose: () -> Unit) {
  */
 @Composable
 fun SpamchainWarning(vm: WalletViewModel, onContinue: () -> Unit, onBack: () -> Unit) {
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onBack,
         title = { Text("☣️  Third-party servers") },
         text = {

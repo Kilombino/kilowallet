@@ -32,6 +32,12 @@ class TakerRequest(
     /** How many makers to ask for; fewer are fine down to [minimumMakers] (Jam asks for 8-10). */
     val makers: Int = 9,
     val minimumMakers: Int = 1,
+    /**
+     * Send everything in [coins], with no change (`taker.py`'s sweep): [amount] is only a hint.
+     * The real amount is worked out once the makers are chosen, from their actual fees and the
+     * mining fee ([TakerSession] `negotiateSweep`), and whatever is left over is mining fee.
+     */
+    val sweep: Boolean = false,
 )
 
 /** How the signed CoinJoin is broadcast (`tx_broadcast`, `taker/coinjoin_session.py:2409-2575`). */
@@ -67,6 +73,12 @@ data class TakerConfig(
      * most inputs (down to the minimum) or is abandoned before `!tx`.
      */
     val ceilingInputsPerMaker: Int = 5,
+    /**
+     * A sweep fixes its amount before the makers show their coins, so its mining fee counts each
+     * maker with this many inputs. Makers who bring more lower the rate a little; below
+     * [minFeeRate] the heaviest are left out, as for [ceilingInputsPerMaker].
+     */
+    val sweepInputsPerMaker: Int = 2,
     /** The default of the CLI/Jam path (`jmcore/settings.py:1265-1268`), also what the regtest lab logged. */
     val broadcast: BroadcastPolicy = BroadcastPolicy.RANDOM_PEER,
     /** At most this many makers are asked to `!push` before we broadcast ourselves. */
@@ -92,6 +104,8 @@ data class TakerPlan(
     /** The mining fee if every maker brings two inputs (Python's estimate), and the most we accept. */
     val miningFeeEstimate: Long,
     val miningFeeMax: Long,
+    /** Everything in our coins goes: no change, [amount] set from the makers' real fees. */
+    val sweep: Boolean = false,
 ) {
     data class PlanMaker(val fee: Long, val bondValue: Long)
     val makerFees: Long get() = makers.sumOf { it.fee }
@@ -322,6 +336,7 @@ class TakerSession(
         }
         val n = chosen.offers.size
         val rate = Fees.randomizedRate(r.feeRate.coerceIn(config.minFeeRate, config.maxFeeRate), config.txFeeFactor, config.maxFeeRate)
+        if (r.sweep) return negotiateSweep(client, r, valued, chosen, rate, tip)
 
         // Our coins: one that can carry a fresh PoDLE, then the largest others until even the
         // most expensive CoinJoin we accept is covered (so the change can never go negative).
@@ -351,6 +366,63 @@ class TakerSession(
         // Only now does anything about our coins leave the phone.
         val makers = runMakers(client, r, valued, chosen, ours)
         return buildSignBroadcast(client, r, ours, makers, rate, plan, tip)
+    }
+
+    /**
+     * A sweep (`taker.py`, `calculate_sweep_amount`): all of [TakerRequest.coins] go, no change.
+     * The amount is what is left after the chosen makers' real fees and the mining fee with
+     * [TakerConfig.sweepInputsPerMaker] inputs per maker; makers who don't take that amount are
+     * chosen again for it. Everything not paid to the recipient or the makers is mining fee.
+     */
+    private suspend fun negotiateSweep(
+        client: Directory, r: TakerRequest, valued: List<ValuedOffer>, first: MakerSelection.Result.Chosen, rate: Double, tip: Int,
+    ): TakerResult {
+        val ours = r.coins.filter { it.confirmations(tip) >= 1 }.sortedByDescending { it.value }
+        val total = ours.sumOf { it.value }
+        var chosen = first
+        var amount = 0L
+        fun miningFee(makers: Int) =
+            Fees.txFee(ours.size + makers * config.sweepInputsPerMaker, Fees.sweepOutputCount(makers), rate, destExtra(r))
+        for (round in 0 until 4) {
+            val offers = chosen.offers.map { it.offer }
+            val absolute = offers.filter { it.type.absolute }.sumOf { Fees.offerFee(it, 0) }
+            val relative = offers.filterNot { it.type.absolute }.map { it.cjfee }
+            val available = total - absolute - miningFee(offers.size)
+            amount = if (available > 0) Fees.sweepAmount(available, relative) else 0L
+            if (amount <= 0) fail(TakerText.fill(TakerText.NOT_ENOUGH_COINS, total + 1, total))
+            if (offers.all { Fees.acceptable(it, amount, config.maxCjFee) }) break
+            chosen = when (val pick = MakerSelection.choose(valued, amount, r.makers, r.minimumMakers, config.maxCjFee)) {
+                is MakerSelection.Result.Chosen -> pick
+                is MakerSelection.Result.Failed -> fail(TakerText.fill(TakerText.NO_MAKERS, amount), pick.reason)
+            }
+            if (round == 3) fail(TakerText.fill(TakerText.NO_MAKERS, amount), "no stable maker set for the sweep amount")
+        }
+        val fees = Fees.feePlan(chosen.offers.map { it.offer }, amount)
+        chosen = MakerSelection.Result.Chosen(chosen.offers, fees)
+        val makerFees = fees.values.sum()
+        val leftover = total - amount - makerFees
+        env.log("sweep: $total sats in ${ours.size} coin(s), amount $amount, maker fees $makerFees, mining fee $leftover")
+        if (leftover < miningFee(chosen.offers.size)) fail(TakerText.BAD_TX, "sweep amount leaves too little mining fee")
+
+        val rs = TakerRequest(r.recipient, amount, r.feeRate, ours, r.changeAddress, r.makers, r.minimumMakers, sweep = true)
+        val podle = podleCandidates(rs, tip)
+        if (podle.isEmpty()) fail(TakerText.fill(TakerText.NO_PODLE_COIN, config.utxoAge, minPodleValue(amount)))
+        if (podle.none { freshIndex(it) != null }) fail(TakerText.NO_FRESH_COMMITMENT)
+        preflightFeeHeadroom(ours.size, chosen.offers.map { it.offer }, rate, destExtra(r))
+
+        val plan = TakerPlan(
+            amount = amount, recipient = r.recipient,
+            makers = chosen.offers.map { TakerPlan.PlanMaker(fees.getValue(it.offer.counterparty), it.value) },
+            inputs = ours.size, inputTotal = total, feeRate = rate,
+            miningFeeEstimate = leftover, miningFeeMax = leftover, sweep = true,
+        )
+        env.progress(TakerStep.Confirm(plan))
+        val yes = withTimeoutOrNull(config.confirmTimeoutMs) { env.confirm(plan) }
+            ?: return TakerResult.Cancelled(TakerText.NOT_CONFIRMED)
+        if (!yes) return TakerResult.Cancelled(TakerText.CANCELLED)
+
+        val makers = runMakers(client, rs, valued, chosen, ours)
+        return buildSignBroadcast(client, rs, ours, makers, rate, plan, tip)
     }
 
     private fun minPodleValue(amount: Long): Long = amount * config.utxoAmountPercent / 100
@@ -534,18 +606,34 @@ class TakerSession(
         plan: TakerPlan, tip: Int,
     ): TakerResult {
         val makers = ready.toMutableList()
-        fun txFeeFor(ms: List<Maker>) = Fees.txFee(ours.size + ms.sumOf { it.part!!.utxos.size }, Fees.outputCount(ms.size), rate, destExtra(r))
-        // Above the confirmed ceiling: leave out the makers with the most inputs (they never get !tx), down to the minimum.
-        while (txFeeFor(makers) > plan.miningFeeMax && makers.size > r.minimumMakers) {
-            val heavy = makers.maxByOrNull { it.part!!.utxos.size }!!
-            makers.remove(heavy)
-            env.log("left out ${heavy.nick}: ${heavy.part!!.utxos.size} inputs")
+        val ourUtxos = ours.map { it.utxo }
+        val txFee: Long
+        if (r.sweep) {
+            // A sweep's mining fee is what is left: below the minimum rate (makers brought many inputs),
+            // leave out the makers with the most inputs, down to the minimum.
+            fun leftover(ms: List<Maker>) = ourUtxos.sumOf { it.value } - r.amount - ms.sumOf { it.fee }
+            fun floor(ms: List<Maker>) = config.minFeeRate * Fees.vsizeEstimate(ours.size + ms.sumOf { it.part!!.utxos.size },
+                Fees.sweepOutputCount(ms.size), destExtra(r))
+            while (leftover(makers) < floor(makers) && makers.size > maxOf(1, r.minimumMakers)) {
+                val heavy = makers.maxByOrNull { it.part!!.utxos.size }!!
+                makers.remove(heavy)
+                env.log("left out ${heavy.nick}: ${heavy.part!!.utxos.size} inputs")
+            }
+            if (leftover(makers) < floor(makers)) fail(TakerText.ABOVE_CEILING)
+            txFee = leftover(makers)
+        } else {
+            fun txFeeFor(ms: List<Maker>) = Fees.txFee(ours.size + ms.sumOf { it.part!!.utxos.size }, Fees.outputCount(ms.size), rate, destExtra(r))
+            // Above the confirmed ceiling: leave out the makers with the most inputs (they never get !tx), down to the minimum.
+            while (txFeeFor(makers) > plan.miningFeeMax && makers.size > r.minimumMakers) {
+                val heavy = makers.maxByOrNull { it.part!!.utxos.size }!!
+                makers.remove(heavy)
+                env.log("left out ${heavy.nick}: ${heavy.part!!.utxos.size} inputs")
+            }
+            txFee = txFeeFor(makers)
+            if (txFee > plan.miningFeeMax) fail(TakerText.ABOVE_CEILING)
         }
-        val txFee = txFeeFor(makers)
-        if (txFee > plan.miningFeeMax) fail(TakerText.ABOVE_CEILING)
         val makerFees = makers.sumOf { it.fee }
         if (makerFees > plan.makerFees) fail(TakerText.BAD_TX, "maker fees above the plan")
-        val ourUtxos = ours.map { it.utxo }
         val change = Fees.takerChange(ourUtxos.sumOf { it.value }, r.amount, makers.map { it.fee }, txFee)
         if (change < 0) notEnough(r.amount + makerFees + txFee, ours, makers.size, r)
 

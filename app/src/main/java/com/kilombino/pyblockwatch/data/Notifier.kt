@@ -27,6 +27,11 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
         m.createNotificationChannel(
             NotificationChannel(CHANNEL_ALERTS, "Balance changes", NotificationManager.IMPORTANCE_HIGH)
         )
+        // Payments that play the app's own chime ([com.kilombino.pyblockwatch.ui.PaymentSound]):
+        // the channel itself is silent so the phone's default sound doesn't ring on top of it.
+        m.createNotificationChannel(
+            NotificationChannel(CHANNEL_PAYMENTS, "Payments", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) }
+        )
     }
 
     /** Tapped, a payment's notification opens the wallet it is about (the other one after the fingerprint). */
@@ -42,17 +47,51 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
      * state updates the existing notification instead of stacking duplicates; a payment's
      * first confirmation takes the place of its mempool alert.
      */
-    private fun post(id: Int, title: String, text: String, tab: String) {
+    private fun post(id: Int, title: String, text: String, tab: String,
+                     chime: com.kilombino.pyblockwatch.ui.PaymentSound.Kind? = null) {
         ensureChannels()
-        val n = Notification.Builder(context, CHANNEL_ALERTS)
+        val sound = chime != null && com.kilombino.pyblockwatch.ui.PaymentSound.enabled(context)
+        val coin = if (tab == OpenTab.SPAMCOIN) "Spamcoin" else "BTC"
+        val shownTitle = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(titlePrefix + title), coin)
+        val shownText = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text), coin)
+        val n = Notification.Builder(context, if (sound) CHANNEL_PAYMENTS else CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(titlePrefix + title))
-            .setContentText(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text))
-            .setStyle(Notification.BigTextStyle().bigText(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text)))
+            .setContentTitle(shownTitle)
+            .setContentText(shownText)
+            .setStyle(Notification.BigTextStyle().bigText(shownText))
             .setAutoCancel(true)
             .setContentIntent(OpenTab.pending(context, tab))
             .build()
         manager().notify(id, n)
+        // A send seen with the app open already chimed with its celebration (Celebrate).
+        val celebrated = chime == com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT && com.kilombino.pyblockwatch.ui.AppVisible.value
+        if (sound && firstChime(id) && !celebrated) com.kilombino.pyblockwatch.ui.PaymentSound.play(context, chime!!)
+    }
+
+    /**
+     * Whether notification [id] has not chimed yet. A payment's notification can be posted again
+     * (the background watcher and the open app both evaluate it): it rings once.
+     */
+    private fun firstChime(id: Int): Boolean = synchronized(Notifier::class.java) {
+        val prefs = context.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE)
+        val seen = prefs.getString("chimed_ids", "").orEmpty().split(',').filter { it.isNotEmpty() }
+        if (id.toString() in seen) return false
+        prefs.edit().putString("chimed_ids", (seen + id.toString()).takeLast(300).joinToString(",")).apply()
+        true
+    }
+
+    /**
+     * The amounts of a notification in the unit the balance shows (the sats/BTC switch, kept in
+     * the same preferences as [com.kilombino.pyblockwatch.ui.BalanceUnit]): with BTC on, every
+     * "12 345 sats" of the (already translated) text becomes "0.00012345 BTC" ([coin] on the other chain).
+     */
+    private fun inUnit(text: String, coin: String): String {
+        val btc = context.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean("balance_in_btc", false)
+        if (!btc) return text
+        return SATS_AMOUNT.replace(text) { m ->
+            val v = m.groupValues[1].filter { it.isDigit() }.toLongOrNull() ?: return@replace m.value
+            String.format(java.util.Locale.US, "%.8f", v / 100_000_000.0) + " " + coin
+        }
     }
 
     /** Group sats with thin spaces (12 345 678) so an amount reads as an exact count. */
@@ -86,19 +125,19 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
     // A Lightning payment is one notification, keyed by its payment hash (or the offer it pays):
     // paid or not paid replaces "on its way" if that was shown.
     fun lightningPaid(amount: Long, key: String) =
-        post(("lnpay:$key").hashCode(), "⚡ Lightning: paid", "−${sats(amount)} sats", OpenTab.LIGHTNING)
+        post(("lnpay:$key").hashCode(), "⚡ Lightning: paid", "−${sats(amount)} sats", OpenTab.LIGHTNING, chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT)
 
     fun lightningNotPaid(amount: Long, why: String, key: String) =
         post(("lnpay:$key").hashCode(), "❌ Lightning: ${sats(amount)} sats not paid", why, OpenTab.LIGHTNING)
 
     fun lightningReceived(amount: Long, memo: String, key: String) =
         post(("lnrecv:$key").hashCode(), "⚡ Lightning: received",
-             "+${sats(amount)} sats" + (if (memo.isNotBlank()) "\n“$memo”" else ""), OpenTab.LIGHTNING)
+             "+${sats(amount)} sats" + (if (memo.isNotBlank()) "\n“$memo”" else ""), OpenTab.LIGHTNING, chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
     // A payment is one notification: in the mempool (0 conf), then the same one again at its first
     // block (1 conf), so the two don't pile up. Its wallet is in the title prefix.
     fun mempoolIn(chain: Chain, amount: Long, txid: String) =
-        post(idFor(chain, "pay", txid), "Received", "${label(chain)} · +${sats(amount)} sats · 0 conf", tabFor(chain))
+        post(idFor(chain, "pay", txid), "Received", "${label(chain)} · +${sats(amount)} sats · 0 conf", tabFor(chain), chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
     fun mempoolOut(chain: Chain, amount: Long, txid: String) =
         post(idFor(chain, "pay", txid), "Sent", "${label(chain)} · −${sats(amount)} sats · 0 conf", tabFor(chain))
@@ -124,11 +163,11 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
     // never observed in the mempool). No txid to key on, so it collapses per chain.
     fun receivedConfirmed(chain: Chain, amount: Long) =
         post(idFor(chain, "recv", ""), "Received",
-             "${label(chain)} · +${sats(amount)} sats · confirmed", tabFor(chain))
+             "${label(chain)} · +${sats(amount)} sats · confirmed", tabFor(chain), chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
     fun receivedPending(chain: Chain, amount: Long) =
         post(idFor(chain, "recv", ""), "Received",
-             "${label(chain)} · +${sats(amount)} sats · in the mempool (0 conf)", tabFor(chain))
+             "${label(chain)} · +${sats(amount)} sats · in the mempool (0 conf)", tabFor(chain), chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
     fun sentPending(chain: Chain, amount: Long) =
         post(idFor(chain, "sent", ""), "Sent",
@@ -160,7 +199,7 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
     private fun arkId(event: String, key: String): Int = ("ark:$event:$key").hashCode()
 
     fun arkReceived(kind: String, amount: Long, key: String) =
-        post(arkId("in", key), "Ark: ${kind.lowercase()}", "+${sats(amount)} sats, spendable in Ark", OpenTab.ARK)
+        post(arkId("in", key), "Ark: ${kind.lowercase()}", "+${sats(amount)} sats, spendable in Ark", OpenTab.ARK, chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
     fun arkBoarded(amount: Long, key: String) =
         post(arkId("board", key), "Ark: funds moved in", "+${sats(amount)} sats are now spendable in Ark", OpenTab.ARK)
@@ -179,7 +218,7 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
              "${sats(kotlin.math.abs(amount))} sats on their way into Ark; spendable after 3 confirmations", OpenTab.ARK)
 
     fun arkSent(kind: String, amount: Long, key: String) =
-        post(arkId("sent", key), "Ark: ${what(kind)} sent", "${sats(-kotlin.math.abs(amount))} sats", OpenTab.ARK)
+        post(arkId("sent", key), "Ark: ${what(kind)} sent", "${sats(-kotlin.math.abs(amount))} sats", OpenTab.ARK, chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT)
 
     fun arkFailed(kind: String, amount: Long, key: String) =
         post(arkId("failed", key), "Ark: ${what(kind)} failed",
@@ -222,8 +261,11 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
         (titlePrefix + chain.id + phase + txid).hashCode()
 
     companion object {
+        /** "12 345 sats": a grouped integer followed by the word sats (not "poolsats"). */
+        private val SATS_AMOUNT = Regex("(?<![\\d.])(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*) sats\\b")
         const val CHANNEL_ONGOING = "watch_ongoing"
         const val CHANNEL_ALERTS = "watch_alerts_v2"
+        const val CHANNEL_PAYMENTS = "payments_chime_v1"
     }
 }
 
