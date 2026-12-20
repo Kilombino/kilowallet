@@ -2773,5 +2773,11 @@
 "Wallet": "Wallet",
 "Settings": "Einstellungen",
 "Lightning": "Lightning",
-"Ark": "Ark"
+"Ark": "Ark",
+"HOT": "HOT",
+"WATCH": "WATCH",
+"Pools": "Pools",
+"Lightning payment sent": "Lightning-Zahlung gesendet",
+"CoinJoin sent": "CoinJoin gesendet",
+"Ark payment sent": "Ark-Zahlung gesendet"
 }

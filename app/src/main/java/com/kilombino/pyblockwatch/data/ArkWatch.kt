@@ -59,7 +59,11 @@ object ArkWatch {
                     }
                     "withdrawal" -> if (done) notifier.arkWithdrawn(m.amount, m.id)
                     "Ark payment", "Lightning payment" -> when {
-                        done -> notifier.arkSent(m.kind, m.amount, m.id)
+                        done -> {
+                            notifier.arkSent(m.kind, m.amount, m.id)
+                            if (com.kilombino.pyblockwatch.ui.AppVisible.value) com.kilombino.pyblockwatch.ui.Celebrate.fire(ctx,
+                                com.kilombino.pyblockwatch.ui.Celebrate.Kind.ARK, com.kilombino.pyblockwatch.ui.groupSats(kotlin.math.abs(m.amount)) + " sats")
+                        }
                         failed -> notifier.arkFailed(m.kind, m.amount, m.id)
                     }
                     "renewal" -> if (done) notifier.arkRenewed(maxOf(m.fee, -m.amount), m.id)

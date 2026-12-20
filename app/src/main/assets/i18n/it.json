@@ -2773,5 +2773,11 @@
 "Wallet": "Portafoglio",
 "Settings": "Impostazioni",
 "Lightning": "Lightning",
-"Ark": "Ark"
+"Ark": "Ark",
+"HOT": "HOT",
+"WATCH": "WATCH",
+"Pools": "Pool",
+"Lightning payment sent": "Pagamento Lightning inviato",
+"CoinJoin sent": "CoinJoin inviato",
+"Ark payment sent": "Pagamento Ark inviato"
 }

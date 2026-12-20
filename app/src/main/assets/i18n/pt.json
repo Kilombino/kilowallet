@@ -2774,5 +2774,11 @@
 "Wallet": "Carteira",
 "Settings": "Definições",
 "Lightning": "Lightning",
-"Ark": "Ark"
+"Ark": "Ark",
+"HOT": "HOT",
+"WATCH": "WATCH",
+"Pools": "Pools",
+"Lightning payment sent": "Pagamento Lightning enviado",
+"CoinJoin sent": "CoinJoin enviado",
+"Ark payment sent": "Pagamento Ark enviado"
 }

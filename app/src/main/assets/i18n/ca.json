@@ -2789,5 +2789,11 @@
 "Wallet": "Cartera",
 "Settings": "Ajustos",
 "Lightning": "Lightning",
-"Ark": "Ark"
+"Ark": "Ark",
+"HOT": "HOT",
+"WATCH": "WATCH",
+"Pools": "Pools",
+"Lightning payment sent": "Pagament Lightning enviat",
+"CoinJoin sent": "CoinJoin enviat",
+"Ark payment sent": "Pagament Ark enviat"
 }

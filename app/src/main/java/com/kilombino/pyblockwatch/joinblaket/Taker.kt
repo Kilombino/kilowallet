@@ -78,7 +78,7 @@ data class TakerConfig(
      * maker with this many inputs. Makers who bring more lower the rate a little; below
      * [minFeeRate] the heaviest are left out, as for [ceilingInputsPerMaker].
      */
-    val sweepInputsPerMaker: Int = 3,
+    val sweepInputsPerMaker: Int = 2,
     /** The default of the CLI/Jam path (`jmcore/settings.py:1265-1268`), also what the regtest lab logged. */
     val broadcast: BroadcastPolicy = BroadcastPolicy.RANDOM_PEER,
     /** At most this many makers are asked to `!push` before we broadcast ourselves. */

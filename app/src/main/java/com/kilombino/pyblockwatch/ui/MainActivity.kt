@@ -152,6 +152,10 @@ class MainActivity : FragmentActivity() {
         StreetMode.init(this)
         BalanceUnit.init(this)
         com.kilombino.pyblockwatch.chain.Tor.install(this)
+        // Debug builds only: `am start … --es celebrate LIGHTNING` shows a payment's celebration (to look at it).
+        if (com.kilombino.pyblockwatch.BuildConfig.DEBUG) intent?.getStringExtra("celebrate")?.let { k ->
+            android.os.Handler(mainLooper).postDelayed({ runCatching { Celebrate.fire(this, Celebrate.Kind.valueOf(k), "5 147 385 sats") } }, 6_000)
+        }
         setContent {
             PyBlockWatchTheme {
                 val vm: WalletViewModel = viewModel()
@@ -392,6 +396,11 @@ class MainActivity : FragmentActivity() {
                     }
                     // A JoinBlaket payment going (or just ended): its sheet over whatever is on screen.
                     JoinBlaketSheet(Good, vm.explorerFor(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B))
+                    // A payment that just went out: its celebration over everything (Celebrate).
+                    if (Celebrate.event.collectAsState().value != null) androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { Celebrate.dismiss() },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                    ) { CelebrationOverlay() }
                     if (com.kilombino.pyblockwatch.BuildConfig.ROBLO && state.robloView && !state.setupMode) {
                         // 🤖 ROBLO: the Roblosats client, its page kept alive between tabs.
                         com.kilombino.pyblockwatch.roblo.RobloScreen(state, vm)
@@ -850,7 +859,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
 }
 
 /**
- * The bottom bar: WALLET (BTC), LIGHTNING, JARS (coinjoin), ARK and SETTINGS, each its symbol over
+ * The bottom bar: HOT (or WATCH), LIGHTNING, POOLS (coinjoin), ARK and SETTINGS, each its symbol over
  * its name; the one shown sits in a pill of its colour. A watch-only wallet has WALLET and
  * SETTINGS only (it can't sign); the spamchain, opened from settings, shows as WALLET in its colour.
  */
@@ -860,10 +869,11 @@ private fun BottomNav(chain: Chain, arkTab: Boolean, cjTab: Boolean, lnTab: Bool
                       modifier: Modifier = Modifier) {
     val wallet = !arkTab && !cjTab && !lnTab && !settings
     val items = buildList {
-        add(Triple("👛\nWallet", wallet, Color(chain.accent)) to onBtc)
+        // HOT for the spending wallet, WATCH for a watch-only one (Kilombino, TG 18472).
+        add(Triple(if (hot) "🔥\nHOT" else "👁\nWATCH", wallet, Color(chain.accent)) to onBtc)
         if (hot) {
             add(Triple("⚡\nLightning", lnTab && !settings, LnGold) to onLn)
-            add(Triple("🫙\nJars", cjTab && !settings, CoinjoinBlue) to onCoinjoin)
+            add(Triple("🌀\nPools", cjTab && !settings, CoinjoinBlue) to onCoinjoin)
             add(Triple("⛵\nArk", arkTab && !settings, ArkRed) to onArk)
         }
         add(Triple("⚙\nSettings", settings, Purple) to onSettings)

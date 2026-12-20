@@ -190,7 +190,8 @@ object JoinBlaketPay {
                 chain.close()
             }
             finish(result)
-            if (result is TakerResult.Sent) com.kilombino.pyblockwatch.ui.PaymentSound.play(app, com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT)
+            if (result is TakerResult.Sent) com.kilombino.pyblockwatch.ui.Celebrate.fire(app, com.kilombino.pyblockwatch.ui.Celebrate.Kind.JOINBLAKET,
+                com.kilombino.pyblockwatch.ui.groupSats(_state.value?.amount ?: r.amount) + " sats")
         }
         j.invokeOnCompletion { onEnd() }
         job = j
@@ -223,7 +224,8 @@ object JoinBlaketPay {
         override suspend fun confirm(plan: TakerPlan): Boolean {
             val d = CompletableDeferred<Boolean>()
             answer = d
-            _state.value = _state.value?.copy(plan = plan)
+            // A sweep's amount is only known now: the sheet shows what is really paid.
+            _state.value = _state.value?.copy(plan = plan, amount = plan.amount)
             sheetVisible.value = true
             JoinBlaketService.refresh(ctx)
             return try { d.await() } finally { _state.value = _state.value?.copy(plan = null) }

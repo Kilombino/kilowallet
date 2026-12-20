@@ -63,7 +63,9 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
             .setContentIntent(OpenTab.pending(context, tab))
             .build()
         manager().notify(id, n)
-        if (sound && firstChime(id)) com.kilombino.pyblockwatch.ui.PaymentSound.play(context, chime!!)
+        // A send seen with the app open already chimed with its celebration (Celebrate).
+        val celebrated = chime == com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT && com.kilombino.pyblockwatch.ui.AppVisible.value
+        if (sound && firstChime(id) && !celebrated) com.kilombino.pyblockwatch.ui.PaymentSound.play(context, chime!!)
     }
 
     /**

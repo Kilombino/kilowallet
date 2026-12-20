@@ -2762,5 +2762,11 @@
 "Wallet": "钱包",
 "Settings": "设置",
 "Lightning": "闪电",
-"Ark": "Ark"
+"Ark": "Ark",
+"HOT": "HOT",
+"WATCH": "WATCH",
+"Pools": "混币池",
+"Lightning payment sent": "闪电付款已发送",
+"CoinJoin sent": "CoinJoin 已发送",
+"Ark payment sent": "Ark 付款已发送"
 }
