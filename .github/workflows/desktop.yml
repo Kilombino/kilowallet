@@ -104,7 +104,7 @@ jobs:
           f=protoc-21.12-${{ matrix.protoc }}.zip
           curl -fsSLO "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/$f"
           echo "${{ matrix.protoc_sha }}  $f" | sha256sum -c -
-          mkdir protoc && unzip -q "$f" -d protoc
+          mkdir protoc && PY=$(command -v python3 || command -v python) && "$PY" -m zipfile -e "$f" protoc && (chmod +x protoc/bin/protoc* || true)
           echo "PROTOC=$GITHUB_WORKSPACE/protoc/bin/protoc$([ "$RUNNER_OS" = Windows ] && echo .exe)" >> "$GITHUB_ENV"
 
       - name: Ark engine
