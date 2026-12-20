@@ -2769,5 +2769,10 @@
 "All of {0} coin(s) of yours ({1} sats) go: no change.": "S'envien les teves {0} moneda(es) senceres ({1} sats): sense canvi.",
 "Payment sounds": "Sons de pagament",
 "A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.": "Un petit so quan surt un pagament i quan n'entra un. En mode silenci o vibració no sona.",
-"Payments": "Pagaments"
+"Payments": "Pagaments",
+"Typing with the phone's keyboard: it may learn or keep what you type.": "Escrius amb el teclat del mòbil: pot aprendre o desar el que escrius.",
+"Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.": "Escrius amb el teclat propi de Kilowallet: el teclat del mòbil no veu mai les teves paraules.",
+"USE THE APP'S KEYBOARD": "FER SERVIR EL TECLAT DE L'APP",
+"PHONE KEYBOARD": "TECLAT DEL MÒBIL",
+"NEXT →": "SEGÜENT →"
 }

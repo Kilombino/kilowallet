@@ -2742,5 +2742,10 @@
 "All of {0} coin(s) of yours ({1} sats) go: no change.": "你的 {0} 个币全部发出（{1} sats）：没有找零。",
 "Payment sounds": "付款提示音",
 "A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.": "付款发出和收到时会响一声提示音。静音和振动模式下不会响。",
-"Payments": "付款"
+"Payments": "付款",
+"Typing with the phone's keyboard: it may learn or keep what you type.": "正在使用手机键盘输入：它可能会学习或保存你输入的内容。",
+"Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.": "正在使用 Kilowallet 自带键盘输入：手机键盘永远看不到你的助记词。",
+"USE THE APP'S KEYBOARD": "使用应用键盘",
+"PHONE KEYBOARD": "手机键盘",
+"NEXT →": "下一个 →"
 }

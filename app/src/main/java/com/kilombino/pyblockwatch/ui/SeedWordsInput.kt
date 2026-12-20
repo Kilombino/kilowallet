@@ -1,6 +1,7 @@
 package com.kilombino.pyblockwatch.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,9 @@ fun SeedWordsInput(words: SnapshotStateList<String>, accent: Color = Purple) {
     SecureWhileShown()
     val focus = remember { List(24) { FocusRequester() } }
     var focused by remember { mutableIntStateOf(-1) }
+    // The app's own keyboard by default: the phone's keyboard (a third-party one above all) can
+    // learn, log or send what is typed. The phone's keyboard stays one switch away, for pasting.
+    var phoneKeyboard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     fun setCount(n: Int) {
         while (words.size < n) words.add("")
@@ -88,6 +92,17 @@ fun SeedWordsInput(words: SnapshotStateList<String>, accent: Color = Purple) {
                         .clickable { setCount(n) }.padding(horizontal = 14.dp, vertical = 6.dp))
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (phoneKeyboard) "Typing with the phone's keyboard: it may learn or keep what you type."
+                 else "Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.",
+                 style = MaterialTheme.typography.bodySmall, color = if (phoneKeyboard) Warn else TextSoft,
+                 modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = { phoneKeyboard = !phoneKeyboard; focused = -1 }) {
+                Text(if (phoneKeyboard) "USE THE APP'S KEYBOARD" else "PHONE KEYBOARD", color = accent,
+                     style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (focused == -1 && !phoneKeyboard && words.isNotEmpty()) focused = 0
         // Two columns read top to bottom (1–6 | 7–12, 1–12 | 13–24), as the words are written on paper;
         // typing still moves on to the next number.
         val half = words.size / 2
@@ -97,6 +112,10 @@ fun SeedWordsInput(words: SnapshotStateList<String>, accent: Color = Purple) {
                     val i = row + col * half
                     val w = words[i]
                     val bad = !possible(w)
+                    if (!phoneKeyboard) {
+                        AppKeyboardBox(i + 1, w, focused == i, bad, accent, Modifier.weight(1f)) { focused = i }
+                        continue
+                    }
                     OutlinedTextField(
                         value = w, onValueChange = { type(i, it) },
                         label = { Text("${i + 1}", style = MaterialTheme.typography.bodySmall) },
@@ -136,11 +155,76 @@ fun SeedWordsInput(words: SnapshotStateList<String>, accent: Color = Purple) {
                 }
             }
         }
+        if (!phoneKeyboard && focused in words.indices) {
+            val f = focused
+            WordKeyboard(words[f], accent,
+                onKey = { c -> if (words[f].length < 8) words[f] = words[f] + c },
+                onBack = { words[f] = words[f].dropLast(1) },
+                onNext = {
+                    val m = Bip39Wordlist.WORDS.filter { it.startsWith(words[f]) }
+                    if (words[f].isNotEmpty() && m.size == 1) words[f] = m[0]
+                    focused = if (f + 1 < words.size) f + 1 else -1
+                })
+        }
         // Red message for any box that cannot be a word.
         val wrong = words.withIndex().filter { (_, w) -> !possible(w) }.map { it.index + 1 }
         if (wrong.isNotEmpty()) Text(
             (if (wrong.size == 1) "Word ${wrong[0]} is" else "Words ${wrong.joinToString(", ")} are") +
                 " not in the BIP-39 word list. Check the spelling.",
             color = Bad, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** A word's box for the app's own keyboard: no text field, so no input method ever gets the word. */
+@Composable
+private fun AppKeyboardBox(n: Int, word: String, selected: Boolean, bad: Boolean, accent: Color, modifier: Modifier, onTap: () -> Unit) {
+    val border = when { bad -> Bad; selected -> accent; else -> TextFaint.copy(alpha = 0.5f) }
+    Row(modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (selected) accent.copy(alpha = 0.12f) else PanelSoft)
+            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .clickable(onClick = onTap).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text("$n", style = MaterialTheme.typography.bodySmall, color = TextFaint,
+            modifier = Modifier.width(26.dp))
+        // A seed word is never translated.
+        androidx.compose.material3.Text(word + if (selected) "▏" else "", style = MaterialTheme.typography.bodyMedium,
+            color = if (bad) Bad else TextMain)
+    }
+}
+
+/**
+ * A letters-only keyboard drawn by the app (QWERTY). Letters that can't lead to any BIP-39 word
+ * after what is typed are dimmed and do nothing, so a typo shows at once.
+ */
+@Composable
+private fun WordKeyboard(typed: String, accent: Color, onKey: (Char) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+    val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PanelSoft).padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEachIndexed { r, keys ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (r == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(0.5f))
+                keys.forEach { c ->
+                    val ok = Bip39Wordlist.WORDS.any { it.startsWith(typed + c) }
+                    androidx.compose.material3.Text("$c", style = MaterialTheme.typography.titleMedium,
+                        color = if (ok) TextMain else TextFaint.copy(alpha = 0.35f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                            .background(if (ok) Ink.copy(alpha = 0.55f) else Color.Transparent)
+                            .clickable(enabled = ok) { onKey(c) }.padding(vertical = 10.dp))
+                }
+                if (r == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(0.5f))
+                if (r == 2) androidx.compose.material3.Text("⌫", style = MaterialTheme.typography.titleMedium, color = TextMain,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1.6f).clip(RoundedCornerShape(8.dp)).background(Ink.copy(alpha = 0.55f))
+                        .clickable(onClick = onBack).padding(vertical = 10.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Text("NEXT →", style = MaterialTheme.typography.bodyMedium, color = Ink,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent)
+                    .clickable(onClick = onNext).padding(horizontal = 18.dp, vertical = 10.dp))
+        }
     }
 }

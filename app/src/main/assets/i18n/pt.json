@@ -2754,5 +2754,10 @@
 "All of {0} coin(s) of yours ({1} sats) go: no change.": "As tuas {0} moeda(s) vão inteiras ({1} sats): sem troco.",
 "Payment sounds": "Sons de pagamento",
 "A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.": "Um pequeno som quando sai um pagamento e quando entra um. Em modo silencioso ou vibração não toca.",
-"Payments": "Pagamentos"
+"Payments": "Pagamentos",
+"Typing with the phone's keyboard: it may learn or keep what you type.": "Estás a escrever com o teclado do telemóvel: pode aprender ou guardar o que escreves.",
+"Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.": "Estás a escrever com o teclado do Kilowallet: o teclado do telemóvel nunca vê as tuas palavras.",
+"USE THE APP'S KEYBOARD": "USAR O TECLADO DA APP",
+"PHONE KEYBOARD": "TECLADO DO TELEMÓVEL",
+"NEXT →": "SEGUINTE →"
 }
