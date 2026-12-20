@@ -123,4 +123,30 @@ class PsbtTest {
         try { Psbt.finish(b, bad, c, o); fail() }
         catch (e: IllegalArgumentException) { assertTrue(e.message!!, e.message!!.contains("does not verify")) }
     }
+
+    /**
+     * A stock signer (COLDCARD) on a PSBT made for it (plain SIGHASH_ALL, coins checked absent from
+     * the SHA-256 chain): its ordinary signature is accepted then, and only then. The PSBT asks for
+     * 0x01 on SegWit v0 inputs and nothing (SIGHASH_DEFAULT) on Taproot ones.
+     */
+    @Test fun oldStyleSignatureAcceptedOnlyForTheLegacyPsbt() {
+        val c = coins.take(1); val o = outputs.take(1)
+        val legacy = Psbt.create(c, o, sighash = Psbt.LEGACY_SIGHASH)
+        val p = Psbt.parse(legacy)
+        val st = p.inputs[0].first { it.first.size == 1 && it.first[0] == 0x03.toByte() }.second
+        assertEquals(1, st[0].toInt())
+        val input = TxBuilder.Input(c[0].txid, c[0].vout, c[0].value, key("84'/0'/0'/0/0"), c[0].pubkey, c[0].sequence, c[0].type)
+        val sig = TxBuilder.witnessSignature(2, listOf(input), o, 0, 0, unified = false)
+        val signed = Psbt.serialize(Psbt.Parsed(p.global, listOf(p.inputs[0] + (byteArrayOf(0x02) + c[0].pubkey to sig)), p.outputs))
+        try { Psbt.finish(legacy, signed, c, o); fail() }
+        catch (e: IllegalArgumentException) { assertTrue(e.message!!, e.message!!.contains("old way")) }
+        val tx = Psbt.finish(legacy, signed, c, o, allowLegacy = true)
+        assertTrue(tx.rawHex.isNotEmpty())
+        // the unified kind still passes on the same PSBT
+        val good = TxBuilder.witnessSignature(2, listOf(input), o, 0, 0, unified = true)
+        Psbt.finish(legacy, Psbt.serialize(Psbt.Parsed(p.global, listOf(p.inputs[0] + (byteArrayOf(0x02) + c[0].pubkey to good)), p.outputs)), c, o, allowLegacy = true)
+        // Taproot: no SIGHASH_TYPE asked for in the legacy PSBT
+        val tr = Psbt.parse(Psbt.create(coins.drop(2), o, sighash = Psbt.LEGACY_SIGHASH))
+        assertTrue(tr.inputs[0].none { it.first.size == 1 && it.first[0] == 0x03.toByte() })
+    }
 }

@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -49,20 +51,46 @@ fun Panel(
     accent: Color = Purple,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // A card: rounded, a soft sheen, a thin light edge and a faint glow of the section's colour.
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(PanelBg)
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
-            .padding(16.dp),
+            .shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = accent.copy(alpha = 0.25f), spotColor = accent.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(20.dp))
+            .background(CardBrush)
+            .border(1.dp, accent.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+            .padding(18.dp),
         content = content,
     )
 }
 
+/** A section's title: a short bar of its colour, then the title in plain case. */
 @Composable
 fun SectionLabel(text: String, color: Color = Purple) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(Modifier.size(width = 3.dp, height = 14.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+        // Translated first, then capitalised: the tables hold these titles as the code writes them.
+        androidx.compose.material3.Text(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text).replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.titleSmall, color = TextMain)
+    }
+}
+
+/**
+ * One item of a list (a movement, a coin, an address) as its own small card, so the items stand
+ * apart from each other instead of running together as lines.
+ */
+@Composable
+fun ItemCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(PanelSoft)
+            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        content = content,
+    )
 }
 
 /** A slowly breathing dot — "this is live", without a spinner's false urgency. */

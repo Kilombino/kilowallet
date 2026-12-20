@@ -2762,5 +2762,10 @@
 "QR for:": "QR für:",
 "SEEDSIGNER & OTHERS (UR)": "SEEDSIGNER & ANDERE (UR)",
 "COLDCARD (BBQR)": "COLDCARD (BBQR)",
-"That QR is a finished transaction, not a PSBT: on the COLDCARD export the signed PSBT.": "Dieser QR ist eine fertige Transaktion, kein PSBT: Exportiere auf der COLDCARD das signierte PSBT."
+"That QR is a finished transaction, not a PSBT: on the COLDCARD export the signed PSBT.": "Dieser QR ist eine fertige Transaktion, kein PSBT: Exportiere auf der COLDCARD das signierte PSBT.",
+"Checking that these coins are not on the spamchain…": "Prüfe, dass diese Münzen nicht auf der Spamchain sind…",
+"For a stock COLDCARD: none of these coins exists on the spamchain, so its ordinary signature can't be replayed there.": "Für eine normale COLDCARD: Keine dieser Münzen existiert auf der Spamchain, ihre gewöhnliche Signatur kann dort also nicht wiederholt werden.",
+"The spamchain's server can't be reached, so Kilowallet can't check these coins aren't there too. Try again later.": "Der Server der Spamchain ist nicht erreichbar, daher kann Kilowallet nicht prüfen, dass diese Münzen nicht auch dort sind. Versuche es später erneut.",
+"{0} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) could be replayed there. Sign with SeedSigner BTC, or split those coins first.": "{0} dieser Münzen existieren auch auf der Spamchain: Eine COLDCARD-Signatur (die alte Art) könnte dort wiederholt werden. Signiere mit SeedSigner BTC oder trenne diese Münzen zuerst.",
+"Could not make the COLDCARD PSBT.": "Das PSBT für die COLDCARD konnte nicht erstellt werden."
 }

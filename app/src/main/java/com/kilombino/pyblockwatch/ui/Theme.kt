@@ -17,13 +17,25 @@ import androidx.compose.ui.unit.sp
 object Palette {
     class Set(val accent: Color, val line: Color, val panel: Color, val panelSoft: Color,
               val text: Color, val textSoft: Color, val textFaint: Color)
-    val BLUE = Set(Color(0xFF278BF5), Color(0x2E278BF5), Color(0xFF050A12), Color(0xFF08101C),
-        Color(0xFFD0DCEC), Color(0xFF9CB0C8), Color(0xFF5C7090))
+    // 1.7.7 (Kilombino's mock-ups, TG 18446): navy cards that stand out from a deep blue
+    // background, instead of near-black panels on black.
+    val BLUE = Set(Color(0xFF278BF5), Color(0x2E278BF5), Color(0xFF151F31), Color(0xFF1B2740),
+        Color(0xFFE4EAF4), Color(0xFFA7B4C8), Color(0xFF6B7A92))
     /** The blue panels with BTC's orange as the general accent. */
     val current: Set = Set(Color(0xFFF7931A), BLUE.line, BLUE.panel, BLUE.panelSoft, BLUE.text, BLUE.textSoft, BLUE.textFaint)
 }
 
 val Ink = Color(0xFF000000)
+/** The screen behind the cards: deep blue, a little lighter at the top. */
+val ScreenTop = Color(0xFF111A2B)
+val ScreenBottom = Color(0xFF080D17)
+val ScreenBrush: androidx.compose.ui.graphics.Brush
+    get() = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(ScreenTop, ScreenBottom))
+/** A card's fill: a soft vertical sheen over [PanelBg]. */
+val CardBrush: androidx.compose.ui.graphics.Brush
+    get() = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF1A2539), Color(0xFF131C2D)))
+/** Pill buttons. */
+val PillShape = androidx.compose.foundation.shape.RoundedCornerShape(50)
 val PanelBg: Color get() = Palette.current.panel
 val PanelSoft: Color get() = Palette.current.panelSoft
 val Line: Color get() = Palette.current.line
@@ -43,24 +55,28 @@ val ArkRed = Color(0xFFE5484D)
 val Warn = Color(0xFFFFC53D)
 val Bad = Color(0xFFFF5D5D)
 
-/** Monospace throughout: this app shows hashes, paths and addresses. */
-private val mono = FontFamily.Monospace
+/**
+ * The phone's sans-serif for the app's text (1.7.7: it was monospace throughout). Hashes, txids,
+ * paths and addresses still ask for [FontFamily.Monospace] where they are shown.
+ */
+private val mono = FontFamily.SansSerif
 
 private val typo = Typography(
-    displayLarge = TextStyle(fontFamily = mono, fontSize = 44.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontFamily = mono, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontFamily = mono, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-    bodyLarge = TextStyle(fontFamily = mono, fontSize = 14.sp),
-    bodyMedium = TextStyle(fontFamily = mono, fontSize = 13.sp),
-    bodySmall = TextStyle(fontFamily = mono, fontSize = 11.sp),
-    labelSmall = TextStyle(fontFamily = mono, fontSize = 10.sp, letterSpacing = 1.5.sp),
+    displayLarge = TextStyle(fontFamily = mono, fontSize = 40.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontFamily = mono, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = mono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontFamily = mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontFamily = mono, fontSize = 15.sp),
+    bodyMedium = TextStyle(fontFamily = mono, fontSize = 14.sp),
+    bodySmall = TextStyle(fontFamily = mono, fontSize = 12.sp),
+    labelSmall = TextStyle(fontFamily = mono, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
 )
 
 @Composable
 fun PyBlockWatchTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Purple, background = Ink, surface = PanelBg,
+            primary = Purple, background = ScreenBottom, surface = PanelBg,
             onPrimary = Ink, onBackground = TextMain, onSurface = TextMain,
             error = Bad,
         ),

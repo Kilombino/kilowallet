@@ -28,14 +28,20 @@ import com.kilombino.pyblockwatch.crypto.Ur
  * screen at full brightness.
  */
 @Composable
-fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, accent: Color = Color.Unspecified) {
+fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, accent: Color = Color.Unspecified,
+                   /** The PSBT a COLDCARD signs (plain SIGHASH_ALL), once made; null until then. */
+                   coldcard: ByteArray? = null,
+                   /** Asked for when the COLDCARD QR is picked and [coldcard] is not there yet. */
+                   onColdcard: (() -> Unit)? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // UR for SeedSigner, Keystone, Passport…; BBQr for COLDCARD Q. Remembered for next time.
-    var bbqr by remember { mutableStateOf(PsbtQrFormat.bbqr(ctx)) }
+    var bbqr by remember { mutableStateOf(PsbtQrFormat.bbqr(ctx) && onColdcard != null) }
+    LaunchedEffect(bbqr, coldcard == null) { if (bbqr && coldcard == null) onColdcard?.invoke() }
+    val bbSource = coldcard ?: psbt
     val encoder = remember(psbt.contentHashCode()) { Ur.psbtEncoder(psbt, 100) }
-    val bbFrames = remember(psbt.contentHashCode()) { com.kilombino.pyblockwatch.crypto.Bbqr.encode(psbt) }
-    var part by remember(psbt.contentHashCode(), bbqr) { mutableStateOf(if (bbqr) bbFrames[0] else encoder.nextPart()) }
-    LaunchedEffect(encoder, paused, bbqr) {
+    val bbFrames = remember(bbSource.contentHashCode()) { com.kilombino.pyblockwatch.crypto.Bbqr.encode(bbSource) }
+    var part by remember(psbt.contentHashCode(), bbSource.contentHashCode(), bbqr) { mutableStateOf(if (bbqr) bbFrames[0] else encoder.nextPart()) }
+    LaunchedEffect(encoder, bbFrames, paused, bbqr) {
         if (paused) return@LaunchedEffect
         if (bbqr) {
             if (bbFrames.size == 1) return@LaunchedEffect
@@ -51,15 +57,23 @@ fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, 
             com.kilombino.pyblockwatch.ui.i18n.Text("SEEDSIGNER & OTHERS (UR)", color = if (!bbqr) accent else TextFaint,
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
         }
-        androidx.compose.material3.TextButton(onClick = { bbqr = true; PsbtQrFormat.set(ctx, true) }) {
+        if (onColdcard != null) androidx.compose.material3.TextButton(onClick = { bbqr = true; PsbtQrFormat.set(ctx, true) }) {
             com.kilombino.pyblockwatch.ui.i18n.Text("COLDCARD (BBQR)", color = if (bbqr) accent else TextFaint,
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
         }
     }
     var full by remember { mutableStateOf(false) }
+    if (bbqr && coldcard == null) {
+        // The coins are being checked on the spamchain first (see WalletViewModel.prepareLegacyPsbt).
+        com.kilombino.pyblockwatch.ui.i18n.Text("Checking that these coins are not on the spamchain…", color = TextFaint,
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        return
+    }
     Box(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
         QrImage(part, sizeDp)
     }
+    if (bbqr) com.kilombino.pyblockwatch.ui.i18n.Text("For a stock COLDCARD: none of these coins exists on the spamchain, so its ordinary signature can't be replayed there.",
+        color = TextFaint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
     androidx.compose.material3.TextButton(onClick = { full = true }) {
         com.kilombino.pyblockwatch.ui.i18n.Text("⛶ FULL SCREEN", color = accent)
     }
