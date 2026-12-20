@@ -28,8 +28,8 @@ val engineFiles = when (hostOs) {
 }
 
 /** The desktop app's own version (its betas are numbered apart from Android's). */
-val desktopVersion = "0.1.0-beta32"
-val desktopCode = 29
+val desktopVersion = "0.1.0-beta33"
+val desktopCode = 30
 
 /**
  * 🤖 ROBLO (the Roblosats client tab, roblo-client/CLIENT): on in this beta line, like Android's
@@ -149,6 +149,8 @@ val sharedSources by tasks.registering(Sync::class) {
             "com/kilombino/pyblockwatch/roblo/RobloWeb.kt",
             "com/kilombino/pyblockwatch/roblo/RobloAssets.kt",
             "com/kilombino/pyblockwatch/roblo/RobloScreen.kt",
+            // The payment chimes: Android's SoundPool there, Java Sound here (desktop ui/PaymentSound).
+            "com/kilombino/pyblockwatch/ui/PaymentSound.kt",
         )
         // The screens' Text is the app's translating one; on the desktop it also says "computer"
         // for "phone" and "password" for "fingerprint" (desktop i18n.Text, over the same tables).
@@ -178,7 +180,7 @@ tasks.named<ProcessResources>("processResources") {
     // The language tables and anything else in the app's assets.
     from("../app/src/main/assets") { into("assets") }
     from("../app/src/main/res") {
-        include("drawable-nodpi/*.webp", "mipmap-xxxhdpi/*.webp")
+        include("drawable-nodpi/*.webp", "mipmap-xxxhdpi/*.webp", "raw/*.wav")
         into("res")
     }
 }
