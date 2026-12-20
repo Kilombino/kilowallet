@@ -51,7 +51,7 @@ fun ArkEmergencyPanel(accent: androidx.compose.ui.graphics.Color, activity: andr
     LaunchedEffect(open) { if (open) reload() }
 
     if (confirm) {
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Start the emergency exit?") },
             text = {

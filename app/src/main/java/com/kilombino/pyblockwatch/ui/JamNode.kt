@@ -39,7 +39,7 @@ fun JamNodeDialog(vm: WalletViewModel, jvm: JamViewModel, accent: Color, onRemov
     var error by remember { mutableStateOf<String?>(null) }
     // After a change below: look again, or (RPC turned off, no node left) back to the "one person, one node" choice.
     val close = { if (changes > 0) onRemoved() else onClose() }
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = close,
         title = { Text("JoinMarket node") },
         text = {

@@ -103,7 +103,7 @@ internal fun DiagnosticsPanel(activity: FragmentActivity, accent: Color, vm: Wal
             }
         }
     }
-    if (askClear) AlertDialog(
+    if (askClear) KwAlertDialog(
         onDismissRequest = { askClear = false },
         title = { Text("Clear the log?") },
         text = { Text("Everything in the diagnostic log goes. Your wallet is not touched.") },

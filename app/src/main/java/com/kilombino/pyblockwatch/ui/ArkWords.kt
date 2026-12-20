@@ -182,7 +182,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     whichArk?.let { go ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { whichArk = null },
             title = { Text("Which Ark wallet?") },
             text = { Text("These are your BTC wallet's words. An Ark wallet made with them in Kilowallet 1.1.4 or later has " +
@@ -195,7 +195,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     mismatch?.let { proceed ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { mismatch = null },
             title = { Text("Different words") },
             text = { Text("These Ark words (or their passphrase) are not those of your BTC spending " +
@@ -207,7 +207,7 @@ fun ArkActivate(vm: WalletViewModel, accent: Color, onReady: (newWords: List<Str
     }
 
     fileBytes?.let { bytes ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { fileBytes = null },
             title = { Text("Backup password") },
             text = {
@@ -354,7 +354,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
     }
 
     if (warnWords) {
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { warnWords = false },
             title = { Text("Show recovery words?") },
             text = { Text("Anyone who sees these words can take your money" +
@@ -376,7 +376,7 @@ fun ArkBackupPanel(fingerprint: String?, accent: Color, onMessage: (String) -> U
 
     if (askPassword) {
         val mismatch = pw1 != pw2
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { askPassword = false },
             title = { Text("A password for the file") },
             text = {
@@ -486,7 +486,7 @@ fun HotWordsPanel(vm: WalletViewModel, accent: Color) {
     var error by remember { mutableStateOf<String?>(null) }
     val shared = Ark.wordsShared(activity.applicationContext)
     if (warn) {
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { warn = false },
             title = { Text("Show recovery words?") },
             text = { Text("Anyone who sees these words can take your money" +

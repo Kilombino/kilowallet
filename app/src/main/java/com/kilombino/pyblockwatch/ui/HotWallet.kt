@@ -159,7 +159,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                         Text("clear all", color = TextFaint, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (askClear) AlertDialog(
+                if (askClear) KwAlertDialog(
                     onDismissRequest = { askClear = false },
                     title = { Text("Clear all ${rolls.length} rolls?") },
                     text = { Text("You would start again from the first roll.") },
@@ -180,7 +180,7 @@ fun DiceScreen(vm: WalletViewModel, onBack: () -> Unit) {
                     .onFailure { error = it.message }
             }
             suspicious?.let { why ->
-                AlertDialog(
+                KwAlertDialog(
                     onDismissRequest = { suspicious = null },
                     title = { Text("These don't look like real dice") },
                     text = {
@@ -1062,7 +1062,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 onError = { jbError = it })
                         }
                     }
-                    if (jbAskStandsOut) AlertDialog(
+                    if (jbAskStandsOut) KwAlertDialog(
                         onDismissRequest = { jbAskStandsOut = false },
                         title = { Text("Less privacy with this address") },
                         text = { Text(JB_STANDS_OUT) },

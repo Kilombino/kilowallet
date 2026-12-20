@@ -250,7 +250,7 @@ class MainActivity : FragmentActivity() {
                     val busy = openFlows.intValue > 0 ||
                         remember(cjVersion) { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.inRound() }
                     update?.takeIf { !busy || asked }?.let { r ->
-                        if (upd is com.kilombino.pyblockwatch.data.AppUpdater.State.Idle) AlertDialog(
+                        if (upd is com.kilombino.pyblockwatch.data.AppUpdater.State.Idle) KwAlertDialog(
                             onDismissRequest = { update = null },
                             title = { Text("There is a new update") },
                             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -278,7 +278,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     if (upd !is com.kilombino.pyblockwatch.data.AppUpdater.State.Idle) {
-                        AlertDialog(
+                        KwAlertDialog(
                             onDismissRequest = {},
                             title = { Text("Updating Kilowallet") },
                             text = {
@@ -341,7 +341,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                     crash?.let { report ->
-                        AlertDialog(
+                        KwAlertDialog(
                             onDismissRequest = {},
                             title = { Text("Kilowallet closed unexpectedly") },
                             text = {
@@ -1431,7 +1431,7 @@ internal fun SettingsPanel(
             shape = PillShape, modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state.isHot) "SWITCH / NEW WALLET" else "CREATE A DIFFERENT HOT WALLET",
                  style = MaterialTheme.typography.titleMedium) }
-        if (askSwitch) AlertDialog(
+        if (askSwitch) KwAlertDialog(
             onDismissRequest = { askSwitch = false },
             title = { Text("Switch to another wallet?") },
             text = {
@@ -1468,7 +1468,7 @@ internal fun SettingsPanel(
         TextButton(onClick = { haveWords = false; forgetBlock = if (state.isHot) vm.walletBoundBlock() else null; askForget = true }) {
             Text("forget this wallet", color = Bad, style = MaterialTheme.typography.bodySmall)
         }
-        if (askForget) AlertDialog(
+        if (askForget) KwAlertDialog(
             onDismissRequest = { askForget = false },
             title = { Text("Forget this wallet?") },
             text = {
@@ -1569,7 +1569,9 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
             speedUpLabel = if ((t.amount ?: 0) > 0) "⚡ SPEED UP (CPFP)" else "⚡ SPEED UP (RBF)",
             // Only a send of ours can be cancelled: a payment to us isn't ours to take back.
             onCancel = if (t.pending && isHot && (t.amount ?: 0) <= 0) ({ asking = null; bumping = t.txid to BumpMode.CANCEL }) else null,
-            onClose = { asking = null }, vm = vm, chain = chain, pending = t.pending)
+            onClose = { asking = null }, vm = vm, chain = chain, pending = t.pending,
+            amountLine = t.amount?.let { movementAmount(t, if (inTab && BalanceUnit.inBtc) " $unit" else "", amountOf) },
+            amountIn = (t.amount ?: 0) >= 0)
     }
     run {
         // What was left after each movement: today's balance (mempool included, as at the top),
@@ -1685,7 +1687,7 @@ private fun BumpDialog(vm: WalletViewModel, txid: String, accent: Color, explore
     val reviewed = (state.sendPhase as? SendPhase.Review)?.draft
     val feeConcern = remember(reviewed) { reviewed?.let { vm.feeConcern(it) } }
     var feeOk by remember(reviewed) { mutableStateOf(false) }
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (cancel) "Cancel ${txid.take(8)}…" else "Speed up ${txid.take(8)}…") },
         text = {
@@ -1779,6 +1781,9 @@ internal fun TxDetailDialog(
     extra: (@Composable () -> Unit)? = null,
     /** An unconfirmed transaction: offers copying it raw, to broadcast it again elsewhere. */
     pending: Boolean = false,
+    /** The movement's amount line ("+12 000 sats"), shown big at the top; [amountIn] colours it as money in. */
+    amountLine: String? = null,
+    amountIn: Boolean = false,
 ) {
     // The first time, ask which explorer to use (and warn it is an outside site); once the user
     // keeps one, it opens straight away.
@@ -1789,24 +1794,36 @@ internal fun TxDetailDialog(
     val site = explorer.removePrefix("https://").removePrefix("http://")
     var copied by remember { mutableStateOf(false) }
     var confirmOpen by remember { mutableStateOf(false) }
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (kind == "address") "Address" else "Transaction") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(status, style = MaterialTheme.typography.bodySmall, color = accent)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                amountLine?.let { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DirectionBadge(amountIn, accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text(street(a), style = MaterialTheme.typography.titleMedium, color = if (amountIn) Good else TextMain)
+                    }
+                }
+                // The state as a small chip of the accent.
+                Text(status, style = MaterialTheme.typography.bodySmall, color = accent,
+                    modifier = Modifier.clip(PillShape).background(accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp))
                 extra?.invoke()
-                SelectionContainer {
-                    Text(txid, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = TextMain)
+                ItemCard {
+                    Text(if (kind == "address") "address" else "txid", style = MaterialTheme.typography.labelSmall, color = TextFaint)
+                    SelectionContainer {
+                        Text(txid, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = TextMain)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
+                    PillAction(if (copied) "COPIED ✓" else if (kind == "address") "📋 COPY ADDRESS" else "📋 COPY TXID", accent) {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(txid)); copied = true
-                    }) { Text(if (copied) "COPIED ✓" else if (kind == "address") "📋 COPY ADDRESS" else "📋 COPY TXID", color = accent) }
-                    TextButton(onClick = {
+                    }
+                    PillAction("🔎 EXPLORER", accent) {
                         if (vm != null && vm.explorerChosen(chain)) runCatching { uri.openUri("$explorer/$kind/$txid") }
                         else confirmOpen = true
-                    }) { Text("🔎 EXPLORER", color = accent) }
+                    }
                 }
                 if (pending && kind == "tx" && vm != null) {
                     val scope = rememberCoroutineScope()
@@ -1854,11 +1871,9 @@ internal fun TxDetailDialog(
                         }) { Text("USE KILOMBINO'S (${kilombino.removePrefix("https://")})", color = TextSoft) }
                     }
                 }
-                onSpeedUp?.let {
-                    TextButton(onClick = it) { Text(speedUpLabel, color = accent) }
-                }
-                onCancel?.let {
-                    TextButton(onClick = it) { Text("✕ CANCEL (RBF)", color = Warn) }
+                if (onSpeedUp != null || onCancel != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onSpeedUp?.let { PillAction(speedUpLabel, accent, onClick = it) }
+                    onCancel?.let { PillAction("✕ CANCEL (RBF)", Warn, onClick = it) }
                 }
             }
         },

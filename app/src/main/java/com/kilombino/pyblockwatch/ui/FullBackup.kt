@@ -66,7 +66,7 @@ fun FullBackupPanel(vm: WalletViewModel, accent: Color) {
 
     if (askPassword) {
         val mismatch = pw1 != pw2
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { askPassword = false },
             title = { Text("A password for the file") },
             text = {
@@ -168,7 +168,7 @@ fun RestoreFromFileButton(vm: WalletViewModel) {
     }
 
     fileBytes?.let { bytes ->
-        AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { fileBytes = null },
             title = { Text("Backup password") },
             text = {

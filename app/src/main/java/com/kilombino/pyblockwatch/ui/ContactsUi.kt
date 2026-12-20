@@ -40,7 +40,7 @@ private fun ContactsDialog(accent: Color, fits: (Contacts.Kind) -> Boolean, onPi
     var list by remember { mutableStateOf(Contacts.all(ctx)) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val usable = list.filter { fits(it.kind) }
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Contacts") },
         text = {
@@ -91,7 +91,7 @@ fun SaveContactPrompt(dest: String, accent: Color, onDone: (saved: Boolean) -> U
     if (skip) { LaunchedEffect(dest) { onDone(false) }; return }
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    KwAlertDialog(
         onDismissRequest = { onDone(false) },
         title = { Text("Save as a contact?") },
         text = {

@@ -104,7 +104,7 @@ internal fun KiloswapPanel(vm: WalletViewModel, accent: Color, s: Lightning.Stat
     }
 
     confirm?.let { w ->
-        AlertDialog(onDismissRequest = { confirm = null },
+        KwAlertDialog(onDismissRequest = { confirm = null },
             title = { Text("Move ${groupSats(w.amount)} sats to on-chain?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

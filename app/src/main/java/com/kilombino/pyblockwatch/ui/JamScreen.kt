@@ -88,7 +88,7 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
         }
     }
     if (reimport) JamImportDialog(jvm, accent, onImported = { reimport = false }, onClose = { reimport = false })
-    if (askForget) androidx.compose.material3.AlertDialog(
+    if (askForget) KwAlertDialog(
         onDismissRequest = { askForget = false },
         title = { Text("Forget the JoinMarket wallet?") },
         text = { Text("Only this phone stops watching it. Nothing changes in Jam, and the coins stay where they are. " +
@@ -374,7 +374,7 @@ fun JamImportDialog(jvm: JamViewModel, accent: Color, onImported: () -> Unit, on
     val askNotif = rememberNotificationPermission()
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) scan = true }
     if (scan) QrScannerDialog(onResult = { raw -> text = raw.trim(); error = null; scan = false }, onDismiss = { scan = false })
-    androidx.compose.material3.AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text("Watch a JoinMarket wallet") },
         text = {

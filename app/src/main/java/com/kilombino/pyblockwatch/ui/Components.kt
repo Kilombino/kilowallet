@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -272,7 +273,7 @@ fun AboutDialog(onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
-    androidx.compose.material3.AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text("Kilowallet $version") },
         text = {
@@ -321,7 +322,7 @@ fun QuitButton(accent: Color) {
         contentAlignment = Alignment.Center) { PowerGlyph(TextSoft) }
     if (ask) {
         val rounds = com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.hasActive(activity)
-        androidx.compose.material3.AlertDialog(
+        KwAlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Close Kilowallet?") },
             text = {
@@ -432,4 +433,77 @@ fun PaymentDone(title: String, line: String, accent: Color) {
         androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
         Text(line, style = MaterialTheme.typography.bodySmall, color = TextSoft, textAlign = TextAlign.Center)
     }
+}
+
+/**
+ * Every dialog of the app in the cards' style (1.7.7): a rounded navy card with the soft sheen,
+ * the title after a short orange bar, the details, and the buttons at the bottom, the one that
+ * goes ahead in an orange pill. Takes [androidx.compose.material3.AlertDialog]'s parameters, so
+ * a call only changes its name; the colours passed in are left for the card's own.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun KwAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color = PanelBg,
+    @Suppress("UNUSED_PARAMETER") titleContentColor: Color = TextMain,
+    textContentColor: Color = TextSoft,
+    accent: Color = Purple,
+) {
+    androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
+        Column(
+            Modifier.fillMaxWidth()
+                .shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = accent.copy(alpha = 0.3f), spotColor = accent.copy(alpha = 0.3f))
+                .clip(RoundedCornerShape(26.dp))
+                .background(CardBrush)
+                .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+        ) {
+            if (title != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 4.dp, height = 20.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides TextMain,
+                        androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.titleLarge,
+                    ) { Box(Modifier.weight(1f)) { title() } }
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
+            }
+            if (text != null) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides textContentColor,
+                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                ) {
+                    // As Material's AlertDialog: the details take the room left, the buttons stay in sight
+                    // (a dialog with long details scrolls them itself).
+                    Box(Modifier.weight(1f, fill = false)) { text() }
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.size(18.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (dismissButton != null) {
+                    Box(Modifier.clip(PillShape)) { dismissButton() }
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+                }
+                // The button that goes ahead, in a pill of the accent.
+                Box(Modifier.clip(PillShape).background(accent.copy(alpha = 0.16f)).border(1.dp, accent.copy(alpha = 0.55f), PillShape)) {
+                    confirmButton()
+                }
+            }
+        }
+    }
+}
+
+/** A small action in a dialog or card: an outlined pill of [color]. */
+@Composable
+fun PillAction(text: String, color: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = if (enabled) color else TextFaint,
+        modifier = Modifier.clip(PillShape).border(1.dp, (if (enabled) color else TextFaint).copy(alpha = 0.5f), PillShape)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
 }

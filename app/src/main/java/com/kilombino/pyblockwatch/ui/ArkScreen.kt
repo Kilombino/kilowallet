@@ -878,7 +878,7 @@ private fun ArkMovementDialog(m: Ark.Movement, accent: Color, explorer: String, 
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val site = explorer.removePrefix("https://").removePrefix("http://")
     val clip = LocalClipboardManager.current
-    androidx.compose.material3.AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onClose,
         title = { Text(m.kind.replaceFirstChar { it.uppercase() }) },
         text = {
@@ -984,7 +984,7 @@ private fun ArkRenewDialog(e: Ark.Estimate, accent: Color, onConfirm: (List<Stri
             }
         } else if (sel != null && sel.size == coins.size) quote = e
     }
-    androidx.compose.material3.AlertDialog(
+    KwAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Renew your Ark coins?") },
         text = {

@@ -571,7 +571,7 @@ private fun CoinPicker(
     val fee = if (change == null) 0L else total - mixTotal - change
     val mixedLine = if (outputs > 1) "$outputs × ${groupSats(amount)}" else groupSats(amount)
 
-    if (offerPerfect) AlertDialog(
+    if (offerPerfect) KwAlertDialog(
         onDismissRequest = { offerPerfect = false },
         title = { Text("Make the perfect coin?") },
         text = { Text("With ${if (chosen.size == 1) "this coin" else "these ${chosen.size} coins"} you get ${groupSats(change ?: 0)} sats " +
@@ -1140,7 +1140,7 @@ private fun MyPoolCard(
             PoolSession.Phase.OPEN, PoolSession.Phase.VOTING -> {
                 val manySeats = CoinjoinHub.seatsIn(st.poolId).size > 1
                 var confirmLeave by remember { mutableStateOf(false) }
-                if (confirmLeave) androidx.compose.material3.AlertDialog(
+                if (confirmLeave) KwAlertDialog(
                     onDismissRequest = { confirmLeave = false },
                     title = { Text(if (st.creator) "Cancel this pool?" else if (manySeats) "Leave with this seat?" else "Leave this pool?") },
                     text = { Text(if (st.creator && manySeats)
@@ -1162,7 +1162,7 @@ private fun MyPoolCard(
                     containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
                 )
                 var confirmClose by remember { mutableStateOf(false) }
-                if (confirmClose) androidx.compose.material3.AlertDialog(
+                if (confirmClose) KwAlertDialog(
                     onDismissRequest = { confirmClose = false },
                     title = { Text("Close the pool now with $people people?") },
                     text = { Text("Everyone in the pool is asked to accept within ${Protocol.VOTE_SECONDS / 60} minutes; whoever " +
@@ -1471,7 +1471,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
                 val uri = LocalUriHandler.current
                 val copier = rememberCopier()
                 Text("Sent ✓", color = Good, style = MaterialTheme.typography.bodySmall)
-                AlertDialog(
+                KwAlertDialog(
                     onDismissRequest = {},
                     title = { Text("Perfect coin sent") },
                     text = {
@@ -1564,7 +1564,7 @@ private fun TelegramAlertsPanel(accent: Color, mine: List<com.kilombino.pyblockw
             kotlinx.coroutines.delay(15_000)
         }
     }
-    if (asking) AlertDialog(
+    if (asking) KwAlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Telegram alerts") },
         text = {
@@ -1752,7 +1752,7 @@ private fun HeldRound(st: PoolSession.State, pay: Boolean, accent: Color, onMess
     if (freed || session == null) return
     var ask by remember(st.key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    if (ask) AlertDialog(
+    if (ask) KwAlertDialog(
         onDismissRequest = { ask = false },
         title = { Text(if (many) "Free your coins?" else "Free your coin?") },
         text = { Text(if (pay) "Nothing is sent: the coin just stops being held, and you can spend it. But if the missing signature " +

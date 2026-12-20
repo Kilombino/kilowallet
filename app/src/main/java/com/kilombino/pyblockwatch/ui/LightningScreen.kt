@@ -793,7 +793,7 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
         val feeLimit = Lightning.feeLimit(ctx, payAmount)
         val key = r.offer ?: r.hash
         val inFlight = paying.any { it.key == key }
-        AlertDialog(onDismissRequest = { req = null },
+        KwAlertDialog(onDismissRequest = { req = null },
             title = { Text(if (r.sats > 0) "Pay ${groupSats(r.sats)} sats?" else if (r.offer != null) "Pay this offer?" else "Pay this invoice?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -860,7 +860,7 @@ private fun BridgePay(accent: Color, invoice: String, sha: Lnd.PayReq, est: com.
     var wait by remember { mutableStateOf(est.waitSeconds) }
     LaunchedEffect(Unit) { while (wait > 0) { kotlinx.coroutines.delay(1_000); wait-- } }
     val feeLimit = Lightning.feeLimit(ctx, est.maxPaySat)
-    AlertDialog(onDismissRequest = { if (!busy) onCancel() },
+    KwAlertDialog(onDismissRequest = { if (!busy) onCancel() },
         title = { Text("Pay this SHA-256 invoice with BTC?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1016,7 +1016,7 @@ private fun PayOnchain(accent: Color, scanned: String?, onTx: (String) -> Unit) 
     }
     val sendRate = fee.toLongOrNull() ?: 1
     var sendFeeOk by remember { mutableStateOf(false) }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false; sendFeeOk = false },
+    if (confirm) KwAlertDialog(onDismissRequest = { confirm = false; sendFeeOk = false },
         title = { Text(if (all) "Send everything ticked?" else "Send ${groupSats(amount.toLongOrNull() ?: 0)} sats?") },
         text = {
             Text("From ${chosen.size} coin(s) (${groupSats(total)} sats) of the Lightning node to ${address.take(14)}…${address.takeLast(6)} at " +
@@ -1092,7 +1092,7 @@ private fun MoveOut(accent: Color) {
         TextButton(onClick = { ask = true; msg = null }) { Text("MOVE TO ANOTHER PHONE", color = accent) }
         msg?.let { (t, ok) -> Text(t, color = if (ok) Good else Bad, style = MaterialTheme.typography.bodySmall) }
     }
-    if (ask) AlertDialog(onDismissRequest = { ask = false },
+    if (ask) KwAlertDialog(onDismissRequest = { ask = false },
         title = { Text("Move Lightning out of this phone?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1181,7 +1181,7 @@ private fun RestoreChannelsLive(accent: Color) {
         msg?.let { (t, ok) -> Text(t, color = if (ok) Good else Bad, style = MaterialTheme.typography.bodySmall) }
     }
     file?.let { b ->
-        AlertDialog(onDismissRequest = { file = null },
+        KwAlertDialog(onDismissRequest = { file = null },
             title = { Text("Close the channels in this backup?") },
             text = { Text("The node asks each peer to close them and the money comes back on-chain. This cannot be undone.", style = MaterialTheme.typography.bodySmall) },
             confirmButton = {
@@ -1224,11 +1224,11 @@ private fun DeleteEmptyNode(accent: Color, s: Lightning.Status.Running) {
     }
     // The engine cannot start again in the same session: the app closes, and the next open
     // can turn Lightning on or move another node in.
-    if (closeNow) AlertDialog(onDismissRequest = {},
+    if (closeNow) KwAlertDialog(onDismissRequest = {},
         title = { Text("Node deleted") },
         text = { Text("The app closes now. Open it again to turn Lightning on or to move another phone's node in.", style = MaterialTheme.typography.bodySmall) },
         confirmButton = { TextButton(onClick = { quitApp(activity) }) { Text("CLOSE THE APP", color = accent) } })
-    if (ask) AlertDialog(onDismissRequest = { ask = false },
+    if (ask) KwAlertDialog(onDismissRequest = { ask = false },
         title = { Text("Delete this Lightning node?") },
         text = { Text("It holds no money. Turning Lightning on again later makes a new node from your words.", style = MaterialTheme.typography.bodySmall) },
         confirmButton = {
@@ -1461,7 +1461,7 @@ private fun ResizeChannelDialog(c: Lnd.Channel, accent: Color, vm: WalletViewMod
         runCatching { withContext(Dispatchers.IO) { Lnd.estimateSplice(c.point, out, sats, rate, to) } }
             .onSuccess { est = it }.onFailure { estError = it.message }
     }
-    AlertDialog(onDismissRequest = { if (!busy) onDone() },
+    KwAlertDialog(onDismissRequest = { if (!busy) onDone() },
         title = { Text("Resize the channel with ${c.peerAlias.ifBlank { c.peer.take(12) + "…" }}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -1557,7 +1557,7 @@ private fun CloseChannelDialog(cs: List<Lnd.Channel>, accent: Color, vm: WalletV
     var force by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    AlertDialog(onDismissRequest = { if (!busy) onDone() },
+    KwAlertDialog(onDismissRequest = { if (!busy) onDone() },
         title = { Text(if (cs.size > 1) "Close ${cs.size} channels?" else "Close the channel with ${c.peerAlias.ifBlank { c.peer.take(12) + "…" }}?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -1642,7 +1642,7 @@ private fun SpeedUpCloseDialog(c: Lnd.Closing, accent: Color, onDone: () -> Unit
     var feeOk by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    AlertDialog(onDismissRequest = { if (!busy) onDone() },
+    KwAlertDialog(onDismissRequest = { if (!busy) onDone() },
         title = { Text("Speed up the close") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1695,7 +1695,7 @@ private fun SpeedUpTxDialog(txid: String, knownFee: Long?, accent: Color, onDone
     var feeOk by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    AlertDialog(onDismissRequest = { if (!busy) onDone() },
+    KwAlertDialog(onDismissRequest = { if (!busy) onDone() },
         title = { Text("Speed up the transaction") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1735,7 +1735,7 @@ private fun TxDialog(title: String, txid: String, accent: Color, vm: WalletViewM
     val clip = LocalClipboardManager.current
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val explorer = vm.explorerFor(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B)
-    AlertDialog(onDismissRequest = onDone,
+    KwAlertDialog(onDismissRequest = onDone,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1919,7 +1919,7 @@ private fun InboundPanel(accent: Color, s: Lightning.Status.Running, onTx: (Stri
 
     quote?.let { q ->
         val ctx = LocalContext.current
-        AlertDialog(onDismissRequest = { quote = null },
+        KwAlertDialog(onDismissRequest = { quote = null },
             title = { Text("Pay ${groupSats(q.fee)} sats for an inbound channel of ${groupSats(q.sats)}?") },
             text = {
                 Text("Kilombino's node opens a private channel of ${groupSats(q.sats)} sats towards yours, kept open at least ${info?.minDays ?: 90} days. " +
