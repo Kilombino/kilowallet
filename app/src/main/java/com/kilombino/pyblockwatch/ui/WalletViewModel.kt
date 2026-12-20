@@ -248,6 +248,17 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        // Coin control shows the coins a JoinBlaket round holds as gone. When the round ends
+        // without sending (cancelled, timed out, failed), they are spendable again: reload the
+        // list if it is open, so it does not keep saying there are none until the app restarts.
+        viewModelScope.launch {
+            var wasRunning = false
+            com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.state.collect { v ->
+                val runningNow = v != null && !v.finished
+                if (wasRunning && !runningNow && _state.value.utxos != null && _state.value.selected == Chain.BLAKE2B) loadUtxos()
+                wasRunning = runningNow
+            }
+        }
         val xpub = store.xpub
         // A hot wallet set to another address type in an older version: back to its own BIP84.
         if (seedVault.hasSeed() && store.activeWallet != Store.WATCH && store.scriptType != ScriptType.P2WPKH)
@@ -2452,10 +2463,14 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun joinBlaketRequest(decryptCipher: javax.crypto.Cipher, coins: List<Scanner.SpendableUtxo>, recipient: String, amount: Long,
                           feeRate: Double,
-                          makers: Int = com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
+                          makers: Int = com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS,
+                          sweep: Boolean = false): com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request {
         require(coins.isNotEmpty()) { "No confirmed bc1q coins to pay from." }
-        val to = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim())
-        val pick = coinjoinPick(decryptCipher, coins, 1, listOf(to))
+        // The recipient must be an address we can pay; it is not a pool output of ours, so it is not
+        // handed to the pick (whose mixed outputs must be of the coins' own type: a bc1p or bc1q-script
+        // recipient failed there with "the mixed outputs are not of the pool's address type").
+        com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(recipient.trim())
+        val pick = coinjoinPick(decryptCipher, coins, 1, null)
         val takerCoins = pick.coins.map { c ->
             val u = coins.first { it.txid == c.txid && it.vout == c.vout }
             com.kilombino.pyblockwatch.joinblaket.TakerCoin(c.txid, c.vout.toLong(), c.value, c.coinKey.key, u.height).also {
@@ -2465,7 +2480,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
         val change = pick.changeScript
         return com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.Request(recipient.trim(), amount, feeRate, takerCoins,
-            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change, makers)
+            com.kilombino.pyblockwatch.joinblaket.JbNetwork.MAINNET.p2wpkhAddress(change), change, makers, sweep)
     }
 
     /**

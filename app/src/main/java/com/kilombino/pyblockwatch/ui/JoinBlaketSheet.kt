@@ -108,10 +108,18 @@ private fun PlanDetails(p: TakerPlan, accent: Color) {
     Text(if (p.makers.size == 1) "1 maker with a fidelity bond" else "${p.makers.size} makers with a fidelity bond", color = TextSoft, style = small)
     p.makers.forEachIndexed { i, m -> Text("maker ${i + 1}: fee ${groupSats(m.fee)} sats", color = TextFaint, style = small) }
     Text("Makers' fees: ${groupSats(p.makerFees)} sats", color = TextSoft, style = small)
-    Text("Mining fee: about ${groupSats(p.miningFeeEstimate)} sats, at most ${groupSats(p.miningFeeMax)} sats (${"%.2f".format(p.feeRate)} sat/vB)",
-        color = TextSoft, style = small)
-    Text("Total cost: about ${groupSats(p.totalEstimate)} sats, at most ${groupSats(p.totalMax)} sats", color = accent, style = MaterialTheme.typography.bodyMedium)
-    Text("From ${p.inputs} coin(s) of yours (${groupSats(p.inputTotal)} sats); the change comes back to this wallet.", color = TextFaint, style = small)
+    if (p.sweep) {
+        // A sweep: the amount is everything after the makers' real fees and the mining fee; no change.
+        Text("Amount sent: ${groupSats(p.amount)} sats", color = TextMain, style = MaterialTheme.typography.bodyMedium)
+        Text("Mining fee: ${groupSats(p.miningFeeMax)} sats (${"%.2f".format(p.feeRate)} sat/vB)", color = TextSoft, style = small)
+        Text("Total cost: ${groupSats(p.totalMax)} sats", color = accent, style = MaterialTheme.typography.bodyMedium)
+        Text("All of ${p.inputs} coin(s) of yours (${groupSats(p.inputTotal)} sats) go: no change.", color = TextFaint, style = small)
+    } else {
+        Text("Mining fee: about ${groupSats(p.miningFeeEstimate)} sats, at most ${groupSats(p.miningFeeMax)} sats (${"%.2f".format(p.feeRate)} sat/vB)",
+            color = TextSoft, style = small)
+        Text("Total cost: about ${groupSats(p.totalEstimate)} sats, at most ${groupSats(p.totalMax)} sats", color = accent, style = MaterialTheme.typography.bodyMedium)
+        Text("From ${p.inputs} coin(s) of yours (${groupSats(p.inputTotal)} sats); the change comes back to this wallet.", color = TextFaint, style = small)
+    }
     if (p.makers.size == 1) Text("With a single maker, that maker can link your coin to your payment.", color = Warn, style = small)
     Text("Nothing about your coins has left the phone yet. If a maker drops out, another may take its place within these fees.",
         color = TextFaint, style = small)

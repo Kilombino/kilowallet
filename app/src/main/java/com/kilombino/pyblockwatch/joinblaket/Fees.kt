@@ -110,6 +110,9 @@ object Fees {
     /** Outputs of a normal (non-sweep) CoinJoin: our cj + change and one cj + change per maker. */
     fun outputCount(makers: Int): Int = 1 + makers + 1 + makers
 
+    /** Outputs of a sweep: our cj output (no change) and one cj + change per maker. */
+    fun sweepOutputCount(makers: Int): Int = 1 + makers + makers
+
     /**
      * The once-per-round randomized rate: uniform in `[rate, min(rate * (1 + factor), max)]`
      * (`_apply_fee_randomization`, `tx_fee_factor` 0.2, `max_fee_rate_sat_vb` 100).

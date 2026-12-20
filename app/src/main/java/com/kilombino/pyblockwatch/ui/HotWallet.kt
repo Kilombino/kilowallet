@@ -976,7 +976,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                             // MAX for a CoinJoin: what's left after the makers' fees and the bigger mining fee
                             // the round reserves (SEND's MAX only takes off a plain transaction's fee).
                             if (extraTo.isEmpty() && state.isHot) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("MAX here leaves room for the makers' fees and the CoinJoin's mining fee.",
+                                Text("MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).",
                                     color = TextFaint, style = small, modifier = Modifier.weight(1f))
                                 // It reads the coins from the server first, which can take a moment: say so meanwhile.
                                 TextButton(enabled = !jbMaxBusy, onClick = {
@@ -1048,9 +1048,11 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 onSuccess = { authed ->
                                     jbScope.launch {
                                         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                            // The amount MAX filled in, untouched: a sweep of these coins, no change.
+                                            val sweep = jbMax?.first == jbAmount.toString()
                                             vm.joinBlaketRequest(authed, coins, jbTo, jbAmount, rate,
                                                 jbMax?.takeIf { it.first == jbAmount.toString() }?.second
-                                                    ?: com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS)
+                                                    ?: com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.DEFAULT_MAKERS, sweep)
                                         } }.onSuccess { req ->
                                             if (com.kilombino.pyblockwatch.coinjoin.JoinBlaketPay.start(context, req)) { vm.resetSend(); onClose() }
                                             else jbError = "Another JoinBlaket payment is going: wait for it to end."

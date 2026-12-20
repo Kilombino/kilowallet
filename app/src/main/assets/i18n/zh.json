@@ -2735,5 +2735,9 @@
 "of which {0} are mined rewards still locked (until block {1}, ~{2})": "其中 {0} 是仍被锁定的挖矿奖励（直到区块 {1}，约 {2}）",
 "of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "其中 {0} 是仍被锁定的挖矿奖励：下一笔在区块 {1} 解锁（约 {2}），最后一笔在区块 {3}（约 {4}）",
 "Moved between your addresses": "在你的地址之间转移",
-"Moved between your addresses ✅": "在你的地址之间转移 ✅"
+"Moved between your addresses ✅": "在你的地址之间转移 ✅",
+"MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).": "此处的 MAX 会发送这些币的全部，不留找零：确切金额在本轮中、得知做市方费用后确定（至少为显示的金额）。",
+"Amount sent: {0} sats": "发送金额：{0} sats",
+"Mining fee: {0} sats ({1} sat/vB)": "矿工费：{0} sats（{1} sat/vB）",
+"All of {0} coin(s) of yours ({1} sats) go: no change.": "你的 {0} 个币全部发出（{1} sats）：没有找零。"
 }

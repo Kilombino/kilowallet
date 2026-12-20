@@ -131,7 +131,7 @@ class TakerSessionTest {
 
     private fun run(chain: FakeChain, makers: List<FakeMaker>, n: Int, minimum: Int,
                     coinValue: Long = 50_000_000, amount: Long = 10_000_000, cjfee: String = "0.0002",
-                    recipient: String = address()): Run {
+                    recipient: String = address(), sweep: Boolean = false): Run {
         val k = key()
         val coin = TakerCoin(txid(), 1, coinValue, k, tip - 9)
         chain.utxos[coin.outpoint] = IoauthCheck.ChainUtxo(coin.value, coin.scriptPubKey, 10)
@@ -139,7 +139,7 @@ class TakerSessionTest {
         val store = FileCommitmentStore(File.createTempFile("cmt", ".json").apply { delete(); deleteOnExit() })
         directory(chain, makers, pushed, cjfee).use { dir ->
             val env = Env(chain, dir.port, store)
-            val r = runBlocking { TakerSession(env, config).run(TakerRequest(recipient, amount, 2.0, listOf(coin), address(), n, minimum)) }
+            val r = runBlocking { TakerSession(env, config).run(TakerRequest(recipient, amount, 2.0, listOf(coin), address(), n, minimum, sweep = sweep)) }
             dir.finish()
             return Run(r, env, pushed, store, coin)
         }
@@ -274,6 +274,32 @@ class TakerSessionTest {
             // our share of the mining fee covers the real size, the 12 extra vbytes included (at the 1 sat/vB floor at least)
             val outputs = tx.outputs.size; val inputs = tx.inputs.size
             assertTrue(sent.txFee >= Fees.txFee(inputs, outputs, 1.0, 12))
+        }
+    }
+
+    /**
+     * MAX as a sweep (1.7.7): every sat of the coins goes, no change. The amount is set from the
+     * makers' real fees (0.02 % here, far below the 0.1 % the old MAX reserved), and what is not
+     * paid to the recipient or the makers is the mining fee, at least the minimum rate, for a
+     * bc1q and a Taproot recipient alike.
+     */
+    @Test fun sweepSendsEverythingWithNoChange() {
+        val coins = 6_500_000L
+        for (taproot in listOf(false, true)) {
+            val to = if (taproot) com.kilombino.pyblockwatch.crypto.Bech32.encodeSegwit(net.hrp, 1, ByteArray(32).also(rng::nextBytes)) else address()
+            val chain = FakeChain()
+            val oldMax = TakerBudget.maxAmount(coins, 1, 2, 2.0, config)
+            val r = run(chain, listOf(FakeMaker(chain, 100_000), FakeMaker(chain, 100_000)), n = 2, minimum = 1,
+                coinValue = coins, amount = oldMax, cjfee = "0.0002", recipient = to, sweep = true)
+            val sent = r.result as TakerResult.Sent
+            assertEquals(0L, sent.change)
+            val tx = TxParse.parse(sent.rawHex)
+            val pay = tx.outputs.filter { it.scriptPubKey.contentEquals(net.scriptPubKey(to)) }
+            assertEquals(1, pay.size)
+            assertTrue("a sweep pays more than the old MAX", pay[0].value > oldMax)
+            assertEquals("every sat accounted for", coins, pay[0].value + sent.makerFees + sent.txFee)
+            assertTrue("at least the minimum rate", sent.txFee >= Fees.txFee(tx.inputs.size, tx.outputs.size, 1.0, if (taproot) 12 else 0))
+            assertTrue("sane rate", sent.txFee <= Fees.txFee(tx.inputs.size, tx.outputs.size, 2.0 * 1.2 * 2, if (taproot) 12 else 0))
         }
     }
 

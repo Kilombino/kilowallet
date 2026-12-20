@@ -2746,5 +2746,9 @@
 "of which {0} are mined rewards still locked (until block {1}, ~{2})": "di cui {0} sono ricompense di mining ancora bloccate (fino al blocco {1}, ~{2})",
 "of which {0} are mined rewards still locked: the next unlocks at block {1} (~{2}), the last at block {3} (~{4})": "di cui {0} sono ricompense di mining ancora bloccate: la prossima si sblocca al blocco {1} (~{2}), l'ultima al blocco {3} (~{4})",
 "Moved between your addresses": "Spostato tra i tuoi indirizzi",
-"Moved between your addresses ✅": "Spostato tra i tuoi indirizzi ✅"
+"Moved between your addresses ✅": "Spostato tra i tuoi indirizzi ✅",
+"MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).": "MAX qui invia tutte queste monete, senza resto: l'importo esatto si fissa durante il round, quando si conoscono le commissioni dei maker (almeno quello mostrato).",
+"Amount sent: {0} sats": "Importo inviato: {0} sats",
+"Mining fee: {0} sats ({1} sat/vB)": "Commissione di mining: {0} sats ({1} sat/vB)",
+"All of {0} coin(s) of yours ({1} sats) go: no change.": "Le tue {0} moneta(e) vanno per intero ({1} sats): nessun resto."
 }
