@@ -1097,6 +1097,25 @@ internal fun SettingsPanel(
             )
         }
 
+        // The chimes when a payment goes out or comes in (PaymentSound): on by default.
+        Spacer(Modifier.height(10.dp))
+        val soundCtx = androidx.compose.ui.platform.LocalContext.current
+        var sounds by remember { mutableStateOf(PaymentSound.enabled(soundCtx)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Payment sounds", style = MaterialTheme.typography.bodyMedium, color = TextMain)
+                Explain("A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.")
+            }
+            Switch(
+                checked = sounds,
+                onCheckedChange = { on ->
+                    sounds = on; PaymentSound.setEnabled(soundCtx, on)
+                    if (on) PaymentSound.play(soundCtx, PaymentSound.Kind.RECEIVED)
+                },
+                colors = switchColors(accent),
+            )
+        }
+
         // How often to look: on screen, and with the app closed (off = no watcher, no
         // persistent notification, no battery while closed).
         Spacer(Modifier.height(10.dp))

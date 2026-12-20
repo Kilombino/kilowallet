@@ -2766,5 +2766,8 @@
 "MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).": "MÀX aquí envia totes aquestes monedes, sense canvi: la quantitat exacta es fixa durant la ronda, quan se saben les comissions dels makers (com a mínim la que es mostra).",
 "Amount sent: {0} sats": "Quantitat enviada: {0} sats",
 "Mining fee: {0} sats ({1} sat/vB)": "Comissió de mineria: {0} sats ({1} sat/vB)",
-"All of {0} coin(s) of yours ({1} sats) go: no change.": "S'envien les teves {0} moneda(es) senceres ({1} sats): sense canvi."
+"All of {0} coin(s) of yours ({1} sats) go: no change.": "S'envien les teves {0} moneda(es) senceres ({1} sats): sense canvi.",
+"Payment sounds": "Sons de pagament",
+"A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.": "Un petit so quan surt un pagament i quan n'entra un. En mode silenci o vibració no sona.",
+"Payments": "Pagaments"
 }

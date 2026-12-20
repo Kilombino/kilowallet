@@ -2271,6 +2271,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
+                PaymentSound.play(getApplication(), PaymentSound.Kind.SENT)
                 // A coin of a waiting pool went: give up that seat, so the pool doesn't wait on it.
                 com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.leavePools(getApplication(), draft.leavesPools)
                 // A cancelled payment that made a perfect coin: the coin is gone, and its pool with it.
@@ -2383,6 +2384,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { txid ->
                 noteOwnOutputs(draft.outputs)
                 _state.update { it.copy(sendPhase = SendPhase.Sent(txid)) }
+                PaymentSound.play(getApplication(), PaymentSound.Kind.SENT)
                 refresh(draft.chain)
             }.onFailure { e ->
                 // Back to the signed transaction: it can be broadcast again, or copied raw.

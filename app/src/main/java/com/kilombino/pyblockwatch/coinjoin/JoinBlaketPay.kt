@@ -190,6 +190,7 @@ object JoinBlaketPay {
                 chain.close()
             }
             finish(result)
+            if (result is TakerResult.Sent) com.kilombino.pyblockwatch.ui.PaymentSound.play(app, com.kilombino.pyblockwatch.ui.PaymentSound.Kind.SENT)
         }
         j.invokeOnCompletion { onEnd() }
         job = j

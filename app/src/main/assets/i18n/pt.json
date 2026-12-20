@@ -2751,5 +2751,8 @@
 "MAX here sends all of these coins, with no change: the exact amount is set during the round, once the makers' fees are known (at least what it shows).": "MÁX aqui envia todas estas moedas, sem troco: o valor exato é definido durante a ronda, quando se conhecem as taxas dos makers (pelo menos o que é mostrado).",
 "Amount sent: {0} sats": "Valor enviado: {0} sats",
 "Mining fee: {0} sats ({1} sat/vB)": "Taxa de mineração: {0} sats ({1} sat/vB)",
-"All of {0} coin(s) of yours ({1} sats) go: no change.": "As tuas {0} moeda(s) vão inteiras ({1} sats): sem troco."
+"All of {0} coin(s) of yours ({1} sats) go: no change.": "As tuas {0} moeda(s) vão inteiras ({1} sats): sem troco.",
+"Payment sounds": "Sons de pagamento",
+"A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.": "Um pequeno som quando sai um pagamento e quando entra um. Em modo silencioso ou vibração não toca.",
+"Payments": "Pagamentos"
 }
