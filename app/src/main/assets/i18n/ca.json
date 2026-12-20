@@ -2785,5 +2785,9 @@
 "{0} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) could be replayed there. Sign with SeedSigner BTC, or split those coins first.": "{0} d'aquestes monedes també existeixen a la cadena spam: una signatura de COLDCARD (de les antigues) s'hi podria repetir. Signa amb SeedSigner BTC, o separa abans aquestes monedes.",
 "Could not make the COLDCARD PSBT.": "No s'ha pogut crear el PSBT per a la COLDCARD.",
 "Payment sent": "Pagament enviat",
-"It's on its way: it shows in the mempool now and confirms with the next blocks.": "Ja és de camí: ara és a la mempool i es confirmarà amb els propers blocs."
+"It's on its way: it shows in the mempool now and confirms with the next blocks.": "Ja és de camí: ara és a la mempool i es confirmarà amb els propers blocs.",
+"Wallet": "Cartera",
+"Settings": "Ajustos",
+"Lightning": "Lightning",
+"Ark": "Ark"
 }

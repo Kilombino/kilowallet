@@ -66,6 +66,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -709,6 +711,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
     val scroll = rememberScrollState()
     LaunchedEffect(showSettings) { scroll.scrollTo(0) }
     androidx.activity.compose.BackHandler(enabled = showSettings) { showSettings = false }
+    Box(Modifier.fillMaxSize()) {
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
@@ -717,7 +720,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
     ) {
     androidx.compose.runtime.CompositionLocalProvider(LocalScreenScroll provides scroll) {
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(8.dp)) // the status bar is already left out (safeDrawing at the root)
@@ -728,9 +731,9 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
             TextButton(onClick = { vm.setUiMode("simple") }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
                 Text("simple", style = MaterialTheme.typography.bodySmall, color = TextSoft)
             }
-            TextButton(onClick = { showSettings = !showSettings }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
-                Text(if (showSettings) "✕" else "⚙",
-                     style = MaterialTheme.typography.titleMedium, color = TextSoft)
+            // Settings are in the bottom bar; here only the way out of them.
+            if (showSettings) TextButton(onClick = { showSettings = false }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
+                Text("✕", style = MaterialTheme.typography.titleMedium, color = TextSoft)
             }
             QuitButton(accent)
             Spacer(Modifier.width(4.dp))
@@ -750,11 +753,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
             Spacer(Modifier.height(30.dp))
             return@Column
         }
-        AdvancedTabs(chain, arkTab, cjTab, lnTab, state.isHot,
-            onBtc = { arkTab = false; cjTab = false; lnTab = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) },
-            onArk = { arkTab = true; cjTab = false; lnTab = false; showSend = false; showReceive = false },
-            onCoinjoin = { cjTab = true; arkTab = false; lnTab = false; showSend = false; showReceive = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) },
-            onLn = { lnTab = true; arkTab = false; cjTab = false; showSend = false; showReceive = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) })
+        // The sections are in the bar at the bottom (BottomNav).
 
         if (lnTab) {
             LightningScreen(vm, LnGold, false)
@@ -839,39 +838,59 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
     }
     }
     }
+    // The sections at the bottom of the screen, always in reach of the thumb (1.7.7, Kilombino's mock-ups).
+    BottomNav(chain, arkTab, cjTab, lnTab, showSettings, state.isHot,
+        onBtc = { showSettings = false; arkTab = false; cjTab = false; lnTab = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) },
+        onArk = { showSettings = false; arkTab = true; cjTab = false; lnTab = false; showSend = false; showReceive = false },
+        onCoinjoin = { showSettings = false; cjTab = true; arkTab = false; lnTab = false; showSend = false; showReceive = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) },
+        onLn = { showSettings = false; lnTab = true; arkTab = false; cjTab = false; showSend = false; showReceive = false; if (chain != Chain.BLAKE2B) vm.select(Chain.BLAKE2B) },
+        onSettings = { showSettings = !showSettings },
+        modifier = Modifier.align(Alignment.BottomCenter))
+    }
 }
 
-/** BTC | LIGHTNING | COINJOIN | ARK, plus SPAMCOIN while the spamchain (opened from settings) is shown. */
+/**
+ * The bottom bar: WALLET (BTC), LIGHTNING, JARS (coinjoin), ARK and SETTINGS, each its symbol over
+ * its name; the one shown sits in a pill of its colour. A watch-only wallet has WALLET and
+ * SETTINGS only (it can't sign); the spamchain, opened from settings, shows as WALLET in its colour.
+ */
 @Composable
-private fun AdvancedTabs(chain: Chain, arkTab: Boolean, cjTab: Boolean, lnTab: Boolean, hot: Boolean, onBtc: () -> Unit, onArk: () -> Unit, onCoinjoin: () -> Unit, onLn: () -> Unit) {
+private fun BottomNav(chain: Chain, arkTab: Boolean, cjTab: Boolean, lnTab: Boolean, settings: Boolean, hot: Boolean,
+                      onBtc: () -> Unit, onArk: () -> Unit, onCoinjoin: () -> Unit, onLn: () -> Unit, onSettings: () -> Unit,
+                      modifier: Modifier = Modifier) {
+    val wallet = !arkTab && !cjTab && !lnTab && !settings
+    val items = buildList {
+        add(Triple("👛\nWallet", wallet, Color(chain.accent)) to onBtc)
+        if (hot) {
+            add(Triple("⚡\nLightning", lnTab && !settings, LnGold) to onLn)
+            add(Triple("🫙\nJars", cjTab && !settings, CoinjoinBlue) to onCoinjoin)
+            add(Triple("⛵\nArk", arkTab && !settings, ArkRed) to onArk)
+        }
+        add(Triple("⚙\nSettings", settings, Purple) to onSettings)
+    }
+    Box(modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color.Transparent, ScreenBottom.copy(alpha = 0.92f), ScreenBottom)))) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PanelSoft).padding(4.dp),
+        Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth()
+            .shadow(16.dp, PillShape)
+            .clip(PillShape).background(Color(0xFF141D2F))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), PillShape)
+            .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Each tab: its symbol over its name (a chain, lightning, a swirl, a boat).
-        val tabs = buildList {
-            add(Triple("⛓\nBTC", !arkTab && !cjTab && !lnTab && chain == Chain.BLAKE2B, Color(Chain.BLAKE2B.accent)) to onBtc)
-            if (hot) {
-                add(Triple("⚡\nLIGHTNING", lnTab, LnGold) to onLn)
-                add(Triple("🌀\nCOINJOIN", cjTab, CoinjoinBlue) to onCoinjoin)
-                add(Triple("⛵\nARK", arkTab, ArkRed) to onArk)
-            }
-            if (!arkTab && !cjTab && !lnTab && chain == Chain.SHA256) add(Triple("☣\nSPAMCOIN", true, Color(Chain.SHA256.accent)) to {})
-        }
-        tabs.forEach { (t, onClick) ->
+        items.forEach { (t, onClick) ->
             val (label, active, color) = t
             val (icon, name) = label.split("\n")
-            val bg by animateColorAsState(if (active) color.copy(alpha = 0.18f) else Color.Transparent, tween(300), label = "tabbg")
+            val bg by animateColorAsState(if (active) color.copy(alpha = 0.2f) else Color.Transparent, tween(300), label = "navbg")
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(bg)
-                    .clickable(onClick = onClick).padding(vertical = 10.dp),
+                Modifier.weight(1f).clip(PillShape).background(bg).clickable(onClick = onClick).padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(icon, style = MaterialTheme.typography.titleMedium, color = if (active) color else TextFaint, maxLines = 1)
-                Text(name, style = if (tabs.size > 3) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
-                    color = if (active) color else TextFaint, maxLines = 1, softWrap = false)
+                androidx.compose.material3.Text(icon, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(name, style = MaterialTheme.typography.labelSmall, color = if (active) color else TextFaint, maxLines = 1, softWrap = false)
             }
         }
+    }
     }
 }
 

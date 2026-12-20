@@ -2769,5 +2769,9 @@
 "{0} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) could be replayed there. Sign with SeedSigner BTC, or split those coins first.": "{0} dieser Münzen existieren auch auf der Spamchain: Eine COLDCARD-Signatur (die alte Art) könnte dort wiederholt werden. Signiere mit SeedSigner BTC oder trenne diese Münzen zuerst.",
 "Could not make the COLDCARD PSBT.": "Das PSBT für die COLDCARD konnte nicht erstellt werden.",
 "Payment sent": "Zahlung gesendet",
-"It's on its way: it shows in the mempool now and confirms with the next blocks.": "Sie ist unterwegs: Sie liegt jetzt im Mempool und wird mit den nächsten Blöcken bestätigt."
+"It's on its way: it shows in the mempool now and confirms with the next blocks.": "Sie ist unterwegs: Sie liegt jetzt im Mempool und wird mit den nächsten Blöcken bestätigt.",
+"Wallet": "Wallet",
+"Settings": "Einstellungen",
+"Lightning": "Lightning",
+"Ark": "Ark"
 }

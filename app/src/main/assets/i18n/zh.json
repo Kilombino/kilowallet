@@ -2758,5 +2758,9 @@
 "{0} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) could be replayed there. Sign with SeedSigner BTC, or split those coins first.": "其中 {0} 个币也存在于垃圾链上：COLDCARD 的（旧式）签名可能在那里被重放。请用 SeedSigner BTC 签名，或先拆分这些币。",
 "Could not make the COLDCARD PSBT.": "无法生成 COLDCARD 的 PSBT。",
 "Payment sent": "付款已发送",
-"It's on its way: it shows in the mempool now and confirms with the next blocks.": "已发出：现在在内存池中，将在接下来的区块中确认。"
+"It's on its way: it shows in the mempool now and confirms with the next blocks.": "已发出：现在在内存池中，将在接下来的区块中确认。",
+"Wallet": "钱包",
+"Settings": "设置",
+"Lightning": "闪电",
+"Ark": "Ark"
 }
