@@ -65,7 +65,7 @@ object Celebrate {
     /** Celebrate a payment of [kind]; [line] is the amount or a short detail ("5 147 385 sats"). */
     fun fire(ctx: Context, kind: Kind, line: String) {
         _event.value = Event(kind, line)
-        PaymentSound.play(ctx, PaymentSound.Kind.SENT)
+        PaymentSound.play(ctx, PaymentSound.Kind.SENT, PaymentSound.Stream.APP)
     }
 
     fun dismiss() { _event.value = null }

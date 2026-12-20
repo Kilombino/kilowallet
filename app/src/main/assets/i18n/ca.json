@@ -2795,5 +2795,6 @@
 "Pools": "Pools",
 "Lightning payment sent": "Pagament Lightning enviat",
 "CoinJoin sent": "CoinJoin enviat",
-"Ark payment sent": "Pagament Ark enviat"
+"Ark payment sent": "Pagament Ark enviat",
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un petit so quan surt un pagament i quan n'entra un. Amb l'app oberta segueix el volum multimèdia; des d'una notificació, el de notificacions (en silenci o vibració aquest no sona)."
 }

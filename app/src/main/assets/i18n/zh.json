@@ -2768,5 +2768,6 @@
 "Pools": "混币池",
 "Lightning payment sent": "闪电付款已发送",
 "CoinJoin sent": "CoinJoin 已发送",
-"Ark payment sent": "Ark 付款已发送"
+"Ark payment sent": "Ark 付款已发送",
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "付款发出和收到时会响一声。应用打开时跟随媒体音量；来自通知时跟随通知音量（静音和振动模式下通知的提示音不会响）。"
 }

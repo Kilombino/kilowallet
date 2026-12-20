@@ -1133,13 +1133,13 @@ internal fun SettingsPanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Payment sounds", style = MaterialTheme.typography.bodyMedium, color = TextMain)
-                Explain("A little chime when a payment goes out and when one comes in. Silent and vibrate mode keep it quiet.")
+                Explain("A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).")
             }
             Switch(
                 checked = sounds,
                 onCheckedChange = { on ->
                     sounds = on; PaymentSound.setEnabled(soundCtx, on)
-                    if (on) PaymentSound.play(soundCtx, PaymentSound.Kind.RECEIVED)
+                    if (on) PaymentSound.play(soundCtx, PaymentSound.Kind.RECEIVED, PaymentSound.Stream.APP)
                 },
                 colors = switchColors(accent),
             )

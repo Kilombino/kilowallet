@@ -7,19 +7,24 @@ import com.kilombino.pyblockwatch.R
 
 /**
  * The little chimes of a payment: one when a payment of ours goes out, one when one comes in
- * (res/raw, made by tools/make-sounds.py). They follow the phone's notification volume and
- * silent mode, and settings can turn them off ([enabled]).
+ * (res/raw, made by tools/make-sounds.py). Settings can turn them off ([enabled]).
+ *
+ * Two volumes, as Kilombino asked (TG 18482): with the app open ([Stream.APP], the celebration of
+ * a send) the chime is part of the app and follows the media volume, silent mode or not; from a
+ * notification ([Stream.NOTIFICATION]) it follows the notification volume and stays quiet in
+ * silent or vibrate mode.
  */
 object PaymentSound {
     private const val PREFS = "pyblockwatch"
     private const val KEY = "payment_sounds"
 
     enum class Kind { SENT, RECEIVED }
+    enum class Stream { APP, NOTIFICATION }
 
-    @Volatile private var pool: SoundPool? = null
-    private val ids = HashMap<Kind, Int>()
-    private val loaded = HashSet<Int>()
-    private val pending = HashMap<Int, Boolean>()
+    private val pools = HashMap<Stream, SoundPool>()
+    private val ids = HashMap<Pair<Stream, Kind>, Int>()
+    private val loaded = HashSet<Pair<Stream, Int>>()
+    private val pending = HashSet<Pair<Stream, Int>>()
 
     fun enabled(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
 
@@ -27,30 +32,33 @@ object PaymentSound {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
     }
 
-    /** Plays [kind]'s chime, unless sounds are off or the phone is on silent or vibrate. */
-    fun play(ctx: Context, kind: Kind) {
+    /** Plays [kind]'s chime on [stream], unless sounds are off (or, for a notification, the phone is silent). */
+    fun play(ctx: Context, kind: Kind, stream: Stream = Stream.NOTIFICATION) {
         if (!enabled(ctx)) return
-        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-        if (audio != null && audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        if (stream == Stream.NOTIFICATION) {
+            val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+            if (audio != null && audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        }
         synchronized(this) {
-            val p = pool ?: SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            ).build().also { sp ->
-                pool = sp
-                sp.setOnLoadCompleteListener { s, id, status ->
-                    synchronized(this) {
-                        if (status == 0) loaded += id
-                        if (status == 0 && pending.remove(id) == true) s.play(id, 1f, 1f, 1, 0, 1f)
+            val p = pools.getOrPut(stream) {
+                SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(if (stream == Stream.APP) AudioAttributes.USAGE_GAME else AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                ).build().also { sp ->
+                    sp.setOnLoadCompleteListener { s, id, status ->
+                        synchronized(this) {
+                            if (status == 0) loaded += stream to id
+                            if (status == 0 && pending.remove(stream to id)) s.play(id, 1f, 1f, 1, 0, 1f)
+                        }
                     }
                 }
             }
-            val id = ids.getOrPut(kind) {
+            val id = ids.getOrPut(stream to kind) {
                 p.load(ctx.applicationContext, if (kind == Kind.SENT) R.raw.pay_sent else R.raw.pay_received, 1)
             }
-            if (id in loaded) p.play(id, 1f, 1f, 1, 0, 1f) else pending[id] = true
+            if ((stream to id) in loaded) p.play(id, 1f, 1f, 1, 0, 1f) else pending += stream to id
         }
     }
 }

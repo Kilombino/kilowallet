@@ -2779,5 +2779,6 @@
 "Pools": "Pools",
 "Lightning payment sent": "Lightning-Zahlung gesendet",
 "CoinJoin sent": "CoinJoin gesendet",
-"Ark payment sent": "Ark-Zahlung gesendet"
+"Ark payment sent": "Ark-Zahlung gesendet",
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Ein kleiner Klang, wenn eine Zahlung rausgeht und wenn eine ankommt. Bei offener App folgt er der Medienlautstärke; aus einer Benachrichtigung der Benachrichtigungslautstärke (im Lautlos- und Vibrationsmodus bleibt dieser still)."
 }
