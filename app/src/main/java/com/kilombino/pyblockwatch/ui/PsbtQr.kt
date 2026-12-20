@@ -29,11 +29,32 @@ import com.kilombino.pyblockwatch.crypto.Ur
  */
 @Composable
 fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, accent: Color = Color.Unspecified) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // UR for SeedSigner, Keystone, Passport…; BBQr for COLDCARD Q. Remembered for next time.
+    var bbqr by remember { mutableStateOf(PsbtQrFormat.bbqr(ctx)) }
     val encoder = remember(psbt.contentHashCode()) { Ur.psbtEncoder(psbt, 100) }
-    var part by remember(psbt.contentHashCode()) { mutableStateOf(encoder.nextPart()) }
-    LaunchedEffect(encoder, paused) {
-        if (encoder.isSinglePart || paused) return@LaunchedEffect
+    val bbFrames = remember(psbt.contentHashCode()) { com.kilombino.pyblockwatch.crypto.Bbqr.encode(psbt) }
+    var part by remember(psbt.contentHashCode(), bbqr) { mutableStateOf(if (bbqr) bbFrames[0] else encoder.nextPart()) }
+    LaunchedEffect(encoder, paused, bbqr) {
+        if (paused) return@LaunchedEffect
+        if (bbqr) {
+            if (bbFrames.size == 1) return@LaunchedEffect
+            var i = 0
+            while (true) { kotlinx.coroutines.delay(300); i = (i + 1) % bbFrames.size; part = bbFrames[i] }
+        }
+        if (encoder.isSinglePart) return@LaunchedEffect
         while (true) { kotlinx.coroutines.delay(250); part = encoder.nextPart() }
+    }
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        com.kilombino.pyblockwatch.ui.i18n.Text("QR for:", color = TextFaint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        androidx.compose.material3.TextButton(onClick = { bbqr = false; PsbtQrFormat.set(ctx, false) }) {
+            com.kilombino.pyblockwatch.ui.i18n.Text("SEEDSIGNER & OTHERS (UR)", color = if (!bbqr) accent else TextFaint,
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        }
+        androidx.compose.material3.TextButton(onClick = { bbqr = true; PsbtQrFormat.set(ctx, true) }) {
+            com.kilombino.pyblockwatch.ui.i18n.Text("COLDCARD (BBQR)", color = if (bbqr) accent else TextFaint,
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        }
     }
     var full by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
@@ -70,21 +91,40 @@ fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, 
 @Composable
 fun SignedPsbtScanner(onPsbt: (ByteArray) -> Unit, onText: (String) -> Unit, onError: (String) -> Unit, onDismiss: () -> Unit) {
     val decoder = remember { Ur.Decoder() }
+    val bb = remember { com.kilombino.pyblockwatch.crypto.Bbqr.Decoder() }
     var frames by remember { mutableStateOf(0) }
     var plain by remember { mutableStateOf<String?>(null) }
+    var isBbqr by remember { mutableStateOf(false) }
     QrScannerDialog(
         onResult = {
             val p = plain
             if (p != null) onText(p)
+            else if (isBbqr) runCatching {
+                val data = bb.data()
+                // A COLDCARD can hand back the PSBT, or the finished transaction: only a PSBT is checked here.
+                require(bb.type == com.kilombino.pyblockwatch.crypto.Bbqr.PSBT) { "That QR is a finished transaction, not a PSBT: on the COLDCARD export the signed PSBT." }
+                data
+            }.onSuccess(onPsbt).onFailure { onError(it.message ?: "could not read the PSBT") }
             else runCatching { decoder.psbt() }.onSuccess(onPsbt).onFailure { onError(it.message ?: "could not read the PSBT") }
         },
         onDismiss = onDismiss,
         onFrame = { text ->
             frames++
-            if (text.trim().startsWith("ur:", ignoreCase = true)) runCatching { decoder.receive(text) }.getOrDefault(false)
-            else { plain = text; true }
+            val t = text.trim()
+            when {
+                t.startsWith("ur:", ignoreCase = true) -> runCatching { decoder.receive(t) }.getOrDefault(false)
+                com.kilombino.pyblockwatch.crypto.Bbqr.isFrame(t) -> { isBbqr = true; runCatching { bb.receive(t) }.getOrDefault(false) }
+                else -> { plain = text; true }
+            }
         },
         progress = if (frames == 0) "Point the camera at the signed PSBT's QR" else
-            "Reading the signed PSBT: ${(decoder.progress * 100).toInt()}%",
+            "Reading the signed PSBT: ${((if (isBbqr) bb.progress else decoder.progress.toDouble()) * 100).toInt()}%",
     )
+}
+
+/** Which animated QR the PSBT is shown as: UR (default) or BBQr (COLDCARD Q). */
+object PsbtQrFormat {
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("pyblockwatch", android.content.Context.MODE_PRIVATE)
+    fun bbqr(ctx: android.content.Context): Boolean = prefs(ctx).getBoolean("psbt_qr_bbqr", false)
+    fun set(ctx: android.content.Context, on: Boolean) { prefs(ctx).edit().putBoolean("psbt_qr_bbqr", on).apply() }
 }

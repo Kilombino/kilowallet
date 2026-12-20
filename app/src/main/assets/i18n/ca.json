@@ -2774,5 +2774,9 @@
 "Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.": "Escrius amb el teclat propi de Kilowallet: el teclat del mòbil no veu mai les teves paraules.",
 "USE THE APP'S KEYBOARD": "FER SERVIR EL TECLAT DE L'APP",
 "PHONE KEYBOARD": "TECLAT DEL MÒBIL",
-"NEXT →": "SEGÜENT →"
+"NEXT →": "SEGÜENT →",
+"QR for:": "QR per a:",
+"SEEDSIGNER & OTHERS (UR)": "SEEDSIGNER I ALTRES (UR)",
+"COLDCARD (BBQR)": "COLDCARD (BBQR)",
+"That QR is a finished transaction, not a PSBT: on the COLDCARD export the signed PSBT.": "Aquest QR és una transacció acabada, no un PSBT: a la COLDCARD exporta el PSBT signat."
 }

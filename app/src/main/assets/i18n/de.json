@@ -2758,5 +2758,9 @@
 "Typing with Kilowallet's own keyboard: the phone's keyboard never sees your words.": "Du tippst mit Kilowallets eigener Tastatur: Die Tastatur des Telefons sieht deine Wörter nie.",
 "USE THE APP'S KEYBOARD": "TASTATUR DER APP NUTZEN",
 "PHONE KEYBOARD": "TELEFON-TASTATUR",
-"NEXT →": "WEITER →"
+"NEXT →": "WEITER →",
+"QR for:": "QR für:",
+"SEEDSIGNER & OTHERS (UR)": "SEEDSIGNER & ANDERE (UR)",
+"COLDCARD (BBQR)": "COLDCARD (BBQR)",
+"That QR is a finished transaction, not a PSBT: on the COLDCARD export the signed PSBT.": "Dieser QR ist eine fertige Transaktion, kein PSBT: Exportiere auf der COLDCARD das signierte PSBT."
 }
