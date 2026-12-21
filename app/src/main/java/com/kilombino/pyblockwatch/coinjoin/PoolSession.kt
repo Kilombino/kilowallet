@@ -255,7 +255,8 @@ class PoolSession(private val env: Env, private val s: State) {
                     t.optString("creator").ifEmpty { null }, t.optString("blind_key").ifEmpty { null },
                     if (v >= Protocol.V4) t.getInt("outputs") else 1,
                     t.optJSONArray("payments")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList(),
-                    t.optJSONObject("async")?.let { Protocol.Async.parse(it) })
+                    t.optJSONObject("async")?.let { Protocol.Async.parse(it) },
+                    t.optJSONArray("relays")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(KjRelays::valid) } }.orEmpty())
                 val type = terms.script
                 fun list(k: String, one: String): List<String> = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     ?: listOf(o.getString(one))
@@ -300,7 +301,7 @@ class PoolSession(private val env: Env, private val s: State) {
     }
 
     private val rnd = SecureRandom()
-    private var relay: RelayClient? = null
+    private var relay: RelayPool? = null
     private var timer: ScheduledExecutorService? = null
     /**
      * Events are handled here, never on the relay's reader thread: handling one often means
@@ -406,7 +407,7 @@ class PoolSession(private val env: Env, private val s: State) {
     }
 
     private fun connect() {
-        val r = RelayClient(Protocol.RELAY, { _, ev -> runCatching { worker.execute { onEvent(ev) } } }, { relay = null }, isolation)
+        val r = RelayPool(Protocol.relaysFor(terms), { _, ev -> runCatching { worker.execute { onEvent(ev) } } }, { relay = null }, isolation)
         r.connect()
         relay = r
         // Our own inbox (welcome/reject), and the pool channel once we hold its key.
@@ -430,6 +431,7 @@ class PoolSession(private val env: Env, private val s: State) {
     private fun ensureConnected() {
         val r = relay
         if (r != null && r.connected) {
+            r.heal() // a relay of the pool that dropped out comes back while the others carry on
             val quiet = System.currentTimeMillis() - r.lastHeard
             // Ping after a quiet minute; nothing back for another minute means a dead link.
             if (quiet < 60_000) return
@@ -1206,7 +1208,7 @@ class PoolSession(private val env: Env, private val s: State) {
         val ev = NostrEvent.sign(fresh, Protocol.KIND_MSG, listOf(listOf("p", terms.creatorPub!!)),
             Nip44.encrypt(o.toString(), Nip44.conversationKey(fresh, Hashes.hexToBytes(terms.creatorPub))))
         // A circuit of its own too, never the seat's: the relay can't tie the output to the seat by it.
-        val r = RelayClient(Protocol.RELAY, { _, _ -> }, {}, "kj-out-" + randomHex(8))
+        val r = RelayPool(Protocol.relaysFor(terms), { _, _ -> }, {}, "kj-out-" + randomHex(8))
         return try {
             r.connect()
             val res = r.publish(ev)
@@ -1804,9 +1806,9 @@ class PoolSession(private val env: Env, private val s: State) {
         val conv = Nip44.conversationKey(fresh, Hashes.hexToBytes(terms.creatorPub!!))
         val ev = NostrEvent.sign(fresh, Protocol.KIND_MSG, listOf(listOf("p", terms.creatorPub!!)), Nip44.encrypt(o.toString(), conv))
         val acked = java.util.concurrent.CompletableFuture<Boolean>()
-        val r = RelayClient(Protocol.RELAY, { _, e ->
-            if (e.pubkey != terms.creatorPub || e.tag("p") != freshPub) return@RelayClient
-            val m = Nip44.decrypt(e.content, conv)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@RelayClient
+        val r = RelayPool(Protocol.relaysFor(terms), { _, e ->
+            if (e.pubkey != terms.creatorPub || e.tag("p") != freshPub) return@RelayPool
+            val m = Nip44.decrypt(e.content, conv)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@RelayPool
             if (m.optString("type") == "output_ack" && m.optString("round_id") == round && m.optString("script") == script) acked.complete(true)
         }, {}, "kj-out-" + randomHex(8))
         return try {
@@ -2154,11 +2156,11 @@ class PoolSession(private val env: Env, private val s: State) {
                 return NewPool(Protocol.Terms(id, NostrEvent.pubOf(k), amount, feeRate, maxPeers, timeout, "open", 1, now,
                     // One output each stays v3, which every v3 wallet can join; more need v4; asynchronous rounds v6.
                     minPeers, private, if (async) Protocol.V6 else if (payments.isNotEmpty()) Protocol.V5 else if (outputs > 1) Protocol.V4 else Protocol.V3,
-                    script, maxInputs, NostrEvent.pubOf(ck), blind.public.encode(), outputs, payments, timing),
+                    script, maxInputs, NostrEvent.pubOf(ck), blind.public.encode(), outputs, payments, timing, KjRelays.announce()),
                     k.toString(16).padStart(64, '0'), ck.toString(16).padStart(64, '0'), blind.encodePrivate())
             }
             return NewPool(Protocol.Terms(id, NostrEvent.pubOf(k), amount, feeRate, maxPeers, now + hours * 3600L, "open", 1, now,
-                minPeers, private, if (v1) Protocol.V1 else Protocol.VERSION, script, maxInputs), k.toString(16).padStart(64, '0'))
+                minPeers, private, if (v1) Protocol.V1 else Protocol.VERSION, script, maxInputs, relays = KjRelays.announce()), k.toString(16).padStart(64, '0'))
         }
     }
 }

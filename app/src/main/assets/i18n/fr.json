@@ -2781,5 +2781,19 @@
 "Lightning payment sent": "Paiement Lightning envoyé",
 "CoinJoin sent": "CoinJoin envoyé",
 "Ark payment sent": "Paiement Ark envoyé",
-"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un petit carillon quand un paiement part et quand un paiement arrive. App ouverte, il suit le volume multimédia ; depuis une notification, le volume des notifications (les modes silencieux et vibreur font taire celui-là)."
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un petit carillon quand un paiement part et quand un paiement arrive. App ouverte, il suit le volume multimédia ; depuis une notification, le volume des notifications (les modes silencieux et vibreur font taire celui-là).",
+"checking…": "vérification…",
+"answers ({0} s)": "répond ({0} s)",
+"not reached: {0}": "injoignable : {0}",
+"CHECK": "VÉRIFIER",
+"connected, but it did not answer a request for pools": "connecté, mais il ne répond pas à la demande de pools",
+"Kilojoin relays": "Relais Kilojoin",
+"The two default relays: Kilowallet's and a community Kilojoin Relay by Tor.": "Les deux relais par défaut : celui de Kilowallet et un Kilojoin Relay de la communauté via Tor.",
+"{0} relays, your own list.": "{0} relais, ta propre liste.",
+"EDIT": "MODIFIER",
+"Pools and their messages go through every relay of the list, so anyone you can reach on one of them can join your pools. The first is the preferred one. Add your own Kilojoin Relay to help more people find each other. A .onion relay goes through Tor.": "Les pools et leurs messages passent par tous les relais de la liste : toute personne joignable sur l'un d'eux peut rejoindre tes pools. Le premier est le préféré. Ajoute ton propre Kilojoin Relay pour aider plus de gens à se trouver. Un relais .onion passe par Tor.",
+"wss://… or ….onion": "wss://… ou ….onion",
+"Not a relay address: wss://host or a .onion address.": "Ce n'est pas une adresse de relais : wss://hôte ou une adresse .onion.",
+"Already in the list.": "Déjà dans la liste.",
+"BACK TO THE DEFAULT RELAYS": "REVENIR AUX RELAIS PAR DÉFAUT"
 }

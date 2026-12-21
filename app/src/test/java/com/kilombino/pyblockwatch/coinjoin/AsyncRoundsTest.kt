@@ -59,11 +59,12 @@ class AsyncRoundsTest {
     @Test fun olderWalletsSeeAnUnknownVersion() {
         val np = PoolSession.newPool(10_000, 1.0, 5, 2, v3 = true, async = true)
         assertEquals(6, np.terms.toJson().getInt("v"))
-        // A v5 pool is announced exactly as before: no new field.
+        // A v5 pool is announced as before, plus its creator's relays (a field older wallets don't read).
         val v5 = PoolSession.newPool(10_000, 1.0, 5, 2, v3 = true, outputs = 2, payments = listOf(7_000L, 13_000L)).terms.toJson()
         assertEquals(5, v5.getInt("v")); assertFalse(v5.has("async"))
         assertEquals(setOf("v", "app", "network", "id", "public_key", "denomination", "fee_rate", "min_peers", "max_peers", "private",
-            "timeout", "state", "peers", "script", "max_inputs", "creator", "blind_key", "outputs", "payments"), v5.keys().asSequence().toSet())
+            "timeout", "state", "peers", "script", "max_inputs", "creator", "blind_key", "outputs", "payments") +
+            (if (KjRelays.announce().isEmpty()) emptySet() else setOf("relays")), v5.keys().asSequence().toSet())
         assertEquals(3, PoolSession.newPool(10_000, 1.0, 5, 2, v3 = true).terms.version)
     }
 

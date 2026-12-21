@@ -86,8 +86,25 @@ import org.json.JSONObject
  * v6 don't list v6 pools (they would run them with their short windows). See docs/PROTOCOL.md §14.
  */
 object Protocol {
-    /** The relay every pool uses. Tests point it at a local relay (ws:// on the loopback only). */
-    @Volatile var RELAY = "wss://relay.kilombino.com"
+    /** Kilowallet's own relay. Tests point it at a local relay (ws:// on the loopback only): then it is the only one. */
+    @Volatile var RELAY = DEFAULT_RELAY
+    const val DEFAULT_RELAY = "wss://relay.kilombino.com"
+    /**
+     * The relays this wallet uses for Kilojoin, in its order of preference (the user's list in
+     * Settings, [KjRelays]); null: [KjRelays.DEFAULTS]. Ignored while a test or debug build moved
+     * [RELAY] elsewhere, so a test pool never reaches a real relay.
+     */
+    @Volatile var RELAYS: List<String>? = null
+
+    /** The relays to use: this wallet's own list (see [RELAYS]). */
+    fun relays(): List<String> = if (RELAY != DEFAULT_RELAY) listOf(RELAY) else RELAYS?.takeIf { it.isNotEmpty() } ?: KjRelays.DEFAULTS
+
+    /**
+     * The relays for one pool: this wallet's own and the ones its creator announced ([Terms.relays]),
+     * so everyone in it hears everyone else, whichever relays each of them picked.
+     */
+    fun relaysFor(t: Terms): List<String> =
+        if (RELAY != DEFAULT_RELAY) listOf(RELAY) else (relays() + t.relays).distinct().take(KjRelays.MAX_POOL)
     const val KIND_POOL = 32022
     /** Seconds between an open pool's re-announcements by its creator. */
     const val HEARTBEAT = 10 * 60L
@@ -215,6 +232,11 @@ object Protocol {
         val payments: List<Long> = emptyList(),
         /** v6: the pool's asynchronous timing; null before v6. */
         val async: Async? = null,
+        /**
+         * The relays its creator uses (any version; not part of [termsHash], so wallets that don't
+         * know it still join, on relay.kilombino.com, which a creator always lists while they exist).
+         */
+        val relays: List<String> = emptyList(),
     ) {
         val v3: Boolean get() = version >= V3
         /** A payment pool (v5, or v6 with payments): the creator's outputs are [payments], the joiners' [outputs] × [amount]. */
@@ -237,6 +259,7 @@ object Protocol {
             .also { if (version >= V4) it.put("outputs", outputs) }
             .also { if (version >= V5) it.put("payments", JSONArray(payments)) }
             .also { if (version >= V6) it.put("async", async!!.toJson()) }
+            .also { if (relays.isNotEmpty()) it.put("relays", JSONArray(relays)) }
 
         companion object {
             fun parse(ev: NostrEvent): Terms? = runCatching {
@@ -257,6 +280,9 @@ object Protocol {
                     outputs = if (v >= V4) o.getInt("outputs") else 1,
                     payments = if (v >= V5) o.getJSONArray("payments").let { a -> (0 until a.length()).map { a.getLong(it) } } else emptyList(),
                     async = if (v >= V6) Async.parse(o.getJSONObject("async")) else null,
+                    // Only well-formed relay addresses, and a few: a pool can't send its members anywhere else.
+                    relays = o.optJSONArray("relays")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(KjRelays::valid) } }
+                        .orEmpty().distinct().take(KjRelays.MAX_POOL),
                 )
                 // A v4 pool always has several outputs each; one each is announced as v3.
                 if (v == V4 && t.outputs !in 2..MAX_OUTPUTS) return null

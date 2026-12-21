@@ -1149,6 +1149,12 @@ internal fun SettingsPanel(
             )
         }
 
+        // Kilojoin's relays (spending wallet only: watch-only joins no pool).
+        if (state.isHot) {
+            Spacer(Modifier.height(10.dp))
+            KjRelaysSettings(accent)
+        }
+
         // How often to look: on screen, and with the app closed (off = no watcher, no
         // persistent notification, no battery while closed).
         Spacer(Modifier.height(10.dp))

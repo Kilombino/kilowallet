@@ -65,6 +65,7 @@ class KilowalletApp : Application() {
         CrashLog.captureNativeErrors(this)
         // Electrum over Tor (a .onion server, or every server when chosen) from any part of the app.
         com.kilombino.pyblockwatch.chain.Tor.install(this)
+        com.kilombino.pyblockwatch.coinjoin.KjRelays.load(this)
         debugCoinjoinOverride()
     }
 
