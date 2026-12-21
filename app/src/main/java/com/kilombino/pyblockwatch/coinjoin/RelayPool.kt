@@ -47,7 +47,7 @@ class RelayPool(
     fun connect() {
         closed = false
         val first = CompletableFuture<Unit>()
-        val all = urls.map { u -> CompletableFuture.runAsync { open(u); if (members[u]?.connected == true) first.complete(Unit) } }
+        val all = urls.map { u -> CompletableFuture.runAsync({ open(u); if (members[u]?.connected == true) first.complete(Unit) }, IO) }
         val done = CompletableFuture.allOf(*all.toTypedArray())
         // Every relay answered, or the first is up and the rest had GRACE_MS more.
         runCatching { CompletableFuture.anyOf(done, first).get(CONNECT_MS, TimeUnit.MILLISECONDS) }
@@ -78,7 +78,7 @@ class RelayPool(
     fun publish(ev: NostrEvent, timeoutSec: Long = 15): Pair<Boolean, String> {
         val live = members.values.filter { it.connected }
         if (live.isEmpty()) return false to "disconnected"
-        val res = live.map { r -> CompletableFuture.supplyAsync { runCatching { r.publish(ev, timeoutSec) }.getOrElse { false to (it.message ?: "error") } } }
+        val res = live.map { r -> CompletableFuture.supplyAsync({ runCatching { r.publish(ev, timeoutSec) }.getOrElse { false to (it.message ?: "error") } }, IO) }
             .map { runCatching { it.get(timeoutSec + 5, TimeUnit.SECONDS) }.getOrElse { false to "timeout" } }
         return res.firstOrNull { it.first } ?: res.first()
     }
@@ -87,7 +87,7 @@ class RelayPool(
         subs[subId] = filters
         val live = members.values.filter { it.connected }
         if (!waitEose) { live.forEach { r -> runCatching { r.subscribe(subId, filters, false) } }; return }
-        live.map { r -> CompletableFuture.runAsync { runCatching { r.subscribe(subId, filters, true, timeoutSec) } } }
+        live.map { r -> CompletableFuture.runAsync({ runCatching { r.subscribe(subId, filters, true, timeoutSec) } }, IO) }
             .forEach { runCatching { it.get(timeoutSec + 5, TimeUnit.SECONDS) } }
     }
 
@@ -121,5 +121,12 @@ class RelayPool(
         const val CONNECT_MS = 75_000L
         const val GRACE_MS = 15_000L
         const val SEEN_MAX = 5_000
+        /**
+         * Threads of their own for the blocking work (connecting, waiting for an OK or an EOSE): never the
+         * common ForkJoinPool, which a busy process may have filled already, so a send can't wait on itself.
+         */
+        private val IO: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newCachedThreadPool { r ->
+            Thread(r, "relay-pool").apply { isDaemon = true }
+        }
     }
 }
