@@ -62,6 +62,12 @@ fun main() {
     // app paints on its own canvas. Dialogs and menus then go on layers of their own above it, or
     // they would open hidden behind the page (seen with ⏻'s question while ROBLO was open).
     if (BuildConfig.ROBLO && System.getProperty("compose.layers.type") == null) System.setProperty("compose.layers.type", "WINDOW")
+    // Linux: drawn by the CPU. With OpenGL (Debian 13, X11, KDE Plasma 6.3) the window showed a phone-sized
+    // copy of the screen over a garbled one and stopped answering; SKIKO_RENDER_API=SOFTWARE fixed it. Anyone
+    // can still ask for OpenGL with SKIKO_RENDER_API=OPENGL (or -Dskiko.renderApi=OPENGL).
+    if (System.getProperty("os.name").orEmpty().startsWith("Linux") &&
+        System.getenv("SKIKO_RENDER_API") == null && System.getProperty("skiko.renderApi") == null
+    ) System.setProperty("skiko.renderApi", "SOFTWARE")
     // Android's Keystore, emulated over a password (see DesktopKeyStore), before any vault is touched.
     DesktopKeyStore.install()
     // What the Android app runs first: the crash log.
