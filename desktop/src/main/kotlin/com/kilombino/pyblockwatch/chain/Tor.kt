@@ -129,6 +129,8 @@ object Tor {
         available = java.io.File(app.applicationInfo.nativeLibraryDir, "libtor.so").exists()
         NodeRpcBackend.torProxy = { if (available) { start(app); proxy() } else null }
         ElectrumClient.torProxy = { if (available) { start(app); proxy() } else null }
+        // A Kilojoin relay by .onion (the community's Kilojoin Relays)
+        com.kilombino.pyblockwatch.coinjoin.RelayClient.torProxy = { if (available) { start(app); proxy() } else null }
         ElectrumClient.throughTor = app.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean(ELECTRUM_TOR, false)
     }
 }
