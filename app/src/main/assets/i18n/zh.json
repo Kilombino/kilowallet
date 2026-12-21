@@ -2769,5 +2769,19 @@
 "Lightning payment sent": "闪电付款已发送",
 "CoinJoin sent": "CoinJoin 已发送",
 "Ark payment sent": "Ark 付款已发送",
-"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "付款发出和收到时会响一声。应用打开时跟随媒体音量；来自通知时跟随通知音量（静音和振动模式下通知的提示音不会响）。"
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "付款发出和收到时会响一声。应用打开时跟随媒体音量；来自通知时跟随通知音量（静音和振动模式下通知的提示音不会响）。",
+"checking…": "检查中…",
+"answers ({0} s)": "有响应（{0} 秒）",
+"not reached: {0}": "无法连接：{0}",
+"CHECK": "检查",
+"connected, but it did not answer a request for pools": "已连接，但没有回应池查询",
+"Kilojoin relays": "Kilojoin 中继",
+"The two default relays: Kilowallet's and a community Kilojoin Relay by Tor.": "两个默认中继：Kilowallet 的中继，以及一个通过 Tor 访问的社区 Kilojoin Relay。",
+"{0} relays, your own list.": "{0} 个中继，你自己的列表。",
+"EDIT": "编辑",
+"Pools and their messages go through every relay of the list, so anyone you can reach on one of them can join your pools. The first is the preferred one. Add your own Kilojoin Relay to help more people find each other. A .onion relay goes through Tor.": "池及其消息会经过列表中的每个中继，因此通过其中任何一个能联系到的人都可以加入你的池。第一个是首选。添加你自己的 Kilojoin Relay，帮助更多人彼此找到。.onion 中继通过 Tor 连接。",
+"wss://… or ….onion": "wss://… 或 ….onion",
+"Not a relay address: wss://host or a .onion address.": "不是中继地址：应为 wss://主机 或 .onion 地址。",
+"Already in the list.": "已在列表中。",
+"BACK TO THE DEFAULT RELAYS": "恢复默认中继"
 }

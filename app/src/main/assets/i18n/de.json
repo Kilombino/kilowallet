@@ -2780,5 +2780,19 @@
 "Lightning payment sent": "Lightning-Zahlung gesendet",
 "CoinJoin sent": "CoinJoin gesendet",
 "Ark payment sent": "Ark-Zahlung gesendet",
-"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Ein kleiner Klang, wenn eine Zahlung rausgeht und wenn eine ankommt. Bei offener App folgt er der Medienlautstärke; aus einer Benachrichtigung der Benachrichtigungslautstärke (im Lautlos- und Vibrationsmodus bleibt dieser still)."
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Ein kleiner Klang, wenn eine Zahlung rausgeht und wenn eine ankommt. Bei offener App folgt er der Medienlautstärke; aus einer Benachrichtigung der Benachrichtigungslautstärke (im Lautlos- und Vibrationsmodus bleibt dieser still).",
+"checking…": "wird geprüft…",
+"answers ({0} s)": "antwortet ({0} s)",
+"not reached: {0}": "nicht erreicht: {0}",
+"CHECK": "PRÜFEN",
+"connected, but it did not answer a request for pools": "verbunden, aber keine Antwort auf die Pool-Anfrage",
+"Kilojoin relays": "Kilojoin-Relays",
+"The two default relays: Kilowallet's and a community Kilojoin Relay by Tor.": "Die zwei Standard-Relays: das von Kilowallet und ein Kilojoin Relay der Community über Tor.",
+"{0} relays, your own list.": "{0} Relays, deine eigene Liste.",
+"EDIT": "BEARBEITEN",
+"Pools and their messages go through every relay of the list, so anyone you can reach on one of them can join your pools. The first is the preferred one. Add your own Kilojoin Relay to help more people find each other. A .onion relay goes through Tor.": "Pools und ihre Nachrichten laufen über jedes Relay der Liste, also kann jeder, den du über eines davon erreichst, deinen Pools beitreten. Das erste ist das bevorzugte. Füge dein eigenes Kilojoin Relay hinzu, damit sich mehr Leute finden. Ein .onion-Relay läuft über Tor.",
+"wss://… or ….onion": "wss://… oder ….onion",
+"Not a relay address: wss://host or a .onion address.": "Keine Relay-Adresse: wss://Host oder eine .onion-Adresse.",
+"Already in the list.": "Schon in der Liste.",
+"BACK TO THE DEFAULT RELAYS": "ZURÜCK ZU DEN STANDARD-RELAYS"
 }

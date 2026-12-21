@@ -381,7 +381,7 @@ object CoinjoinHub {
      */
     fun fetchPools(sinceSeconds: Long = 2 * Protocol.STALE_AFTER): List<Protocol.Terms> {
         val found = java.util.concurrent.ConcurrentHashMap<String, Protocol.Terms>()
-        val r = RelayClient(Protocol.RELAY, { _, ev ->
+        val r = RelayPool(Protocol.relays(), { _, ev ->
             Protocol.Terms.parse(ev)?.let { t ->
                 val old = found[t.id]
                 if (old == null || old.createdAt < t.createdAt) found[t.id] = t

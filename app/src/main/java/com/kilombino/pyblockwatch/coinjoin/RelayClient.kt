@@ -48,10 +48,15 @@ class RelayClient(
         val u = URI(url)
         val host = u.host
         // Plain ws:// only to a relay on this machine (tests run one); anything else is wss://.
+        val onion = host.endsWith(".onion") && u.scheme == "ws"
         val plain = u.scheme == "ws" && (host == "127.0.0.1" || host == "localhost" || host == "[::1]" || host == "::1")
-        require(u.scheme == "wss" || plain) { "only wss:// relays" }
-        val port = if (u.port > 0) u.port else if (plain) 80 else 443
-        val s: java.net.Socket = if (plain) java.net.Socket().also { it.connect(InetSocketAddress(host, port), 15_000) } else tls(host, port)
+        require(u.scheme == "wss" || plain || onion) { "only wss:// relays (or ws:// to a .onion)" }
+        val port = if (u.port > 0) u.port else if (plain || onion) 80 else 443
+        val s: java.net.Socket = when {
+            onion -> onion(host, port)
+            plain -> java.net.Socket().also { it.connect(InetSocketAddress(host, port), 15_000) }
+            else -> tls(host, port)
+        }
         s.soTimeout = 0
         val key = Base64.getEncoder().encodeToString(ByteArray(16).also { rnd.nextBytes(it) })
         val path = (u.rawPath ?: "").ifEmpty { "/" }
@@ -65,6 +70,19 @@ class RelayClient(
         while (readLine(inp).isNotEmpty()) { /* skip headers */ }
         socket = s; out = o; connected = true; lastHeard = System.currentTimeMillis()
         Thread({ readLoop(inp) }, "relay-$host").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * A .onion relay: plain WebSocket inside Tor, which already encrypts end to end and proves the
+     * address is the service's own key. Tor is started for it when it is not running; without
+     * Tor (no engine for this processor) a .onion relay can't be reached and is skipped.
+     */
+    private fun onion(host: String, port: Int): java.net.Socket {
+        val proxy = socksOverride?.let { java.net.Proxy(java.net.Proxy.Type.SOCKS, it) } ?: torProxy?.invoke()
+            ?: error("Tor is not available for $host")
+        val addr = proxy.address() as InetSocketAddress
+        return if (isolation != null) socks5(addr, host, port, isolation)
+        else java.net.Socket(proxy).also { it.connect(InetSocketAddress.createUnresolved(host, port), 90_000) }
     }
 
     private fun tls(host: String, port: Int): SSLSocket {
@@ -100,6 +118,8 @@ class RelayClient(
     companion object {
         /** Tests: a SOCKS proxy to go through instead of the app's Tor. */
         @JvmField @Volatile var socksOverride: InetSocketAddress? = null
+        /** Tor's SOCKS proxy for a .onion relay, starting Tor if needed (set by the app); null: no Tor. */
+        @JvmField @Volatile var torProxy: (() -> java.net.Proxy?)? = null
     }
 
     private fun readLine(inp: InputStream): String {
@@ -187,12 +207,14 @@ class RelayClient(
     }
 
     /** Opens a subscription; with [waitEose] it returns once the stored events are delivered. */
-    fun subscribe(subId: String, filters: List<JSONObject>, waitEose: Boolean = true, timeoutSec: Long = 15) {
+    fun subscribe(subId: String, filters: List<JSONObject>, waitEose: Boolean = true, timeoutSec: Long = 15): Boolean {
         val f = CompletableFuture<Unit>()
         if (waitEose) pendingEose[subId] = f
         val a = JSONArray().put("REQ").put(subId); filters.forEach { a.put(it) }
         sendText(a.toString())
-        if (waitEose) runCatching { f.get(timeoutSec, TimeUnit.SECONDS) }.onFailure { pendingEose.remove(subId) }
+        if (!waitEose) return true
+        // True when the relay said it had sent everything stored (EOSE) in time, and is still there.
+        return runCatching { f.get(timeoutSec, TimeUnit.SECONDS) }.onFailure { pendingEose.remove(subId) }.isSuccess && connected
     }
 
     /**

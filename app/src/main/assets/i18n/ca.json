@@ -2796,5 +2796,19 @@
 "Lightning payment sent": "Pagament Lightning enviat",
 "CoinJoin sent": "CoinJoin enviat",
 "Ark payment sent": "Pagament Ark enviat",
-"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un petit so quan surt un pagament i quan n'entra un. Amb l'app oberta segueix el volum multimèdia; des d'una notificació, el de notificacions (en silenci o vibració aquest no sona)."
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un petit so quan surt un pagament i quan n'entra un. Amb l'app oberta segueix el volum multimèdia; des d'una notificació, el de notificacions (en silenci o vibració aquest no sona).",
+"checking…": "comprovant…",
+"answers ({0} s)": "respon ({0} s)",
+"not reached: {0}": "no s'hi arriba: {0}",
+"CHECK": "COMPROVA",
+"connected, but it did not answer a request for pools": "connecta, però no respon a la consulta de pools",
+"Kilojoin relays": "Relays de Kilojoin",
+"The two default relays: Kilowallet's and a community Kilojoin Relay by Tor.": "Els dos relays predeterminats: el de Kilowallet i un Kilojoin Relay de la comunitat per Tor.",
+"{0} relays, your own list.": "{0} relays, la teva pròpia llista.",
+"EDIT": "EDITA",
+"Pools and their messages go through every relay of the list, so anyone you can reach on one of them can join your pools. The first is the preferred one. Add your own Kilojoin Relay to help more people find each other. A .onion relay goes through Tor.": "Els pools i els seus missatges passen per tots els relays de la llista, així que qualsevol a qui arribis per un d'ells pot entrar als teus pools. El primer és el preferit. Afegeix el teu propi Kilojoin Relay perquè més gent es trobi. Un relay .onion va per Tor.",
+"wss://… or ….onion": "wss://… o ….onion",
+"Not a relay address: wss://host or a .onion address.": "No és una adreça de relay: wss://host o una adreça .onion.",
+"Already in the list.": "Ja és a la llista.",
+"BACK TO THE DEFAULT RELAYS": "TORNA ALS RELAYS PREDETERMINATS"
 }

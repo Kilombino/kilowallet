@@ -2812,5 +2812,19 @@
 "Lightning payment sent": "Pago Lightning enviado",
 "CoinJoin sent": "CoinJoin enviado",
 "Ark payment sent": "Pago Ark enviado",
-"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un pequeño sonido cuando sale un pago y cuando entra uno. Con la app abierta sigue el volumen multimedia; desde una notificación, el de notificaciones (en silencio o vibración ese no suena)."
+"A little chime when a payment goes out and when one comes in. With the app open it follows the media volume; from a notification, the notification volume (silent and vibrate mode keep that one quiet).": "Un pequeño sonido cuando sale un pago y cuando entra uno. Con la app abierta sigue el volumen multimedia; desde una notificación, el de notificaciones (en silencio o vibración ese no suena).",
+"checking…": "comprobando…",
+"answers ({0} s)": "responde ({0} s)",
+"not reached: {0}": "no se llega: {0}",
+"CHECK": "COMPROBAR",
+"connected, but it did not answer a request for pools": "conecta, pero no responde a la consulta de pools",
+"Kilojoin relays": "Relays de Kilojoin",
+"The two default relays: Kilowallet's and a community Kilojoin Relay by Tor.": "Los dos relays predeterminados: el de Kilowallet y un Kilojoin Relay de la comunidad por Tor.",
+"{0} relays, your own list.": "{0} relays, tu propia lista.",
+"EDIT": "EDITAR",
+"Pools and their messages go through every relay of the list, so anyone you can reach on one of them can join your pools. The first is the preferred one. Add your own Kilojoin Relay to help more people find each other. A .onion relay goes through Tor.": "Los pools y sus mensajes pasan por todos los relays de la lista, así que cualquiera al que llegues por uno de ellos puede entrar en tus pools. El primero es el preferido. Añade tu propio Kilojoin Relay para que más gente se encuentre. Un relay .onion va por Tor.",
+"wss://… or ….onion": "wss://… o ….onion",
+"Not a relay address: wss://host or a .onion address.": "No es una dirección de relay: wss://host o una dirección .onion.",
+"Already in the list.": "Ya está en la lista.",
+"BACK TO THE DEFAULT RELAYS": "VOLVER A LOS RELAYS PREDETERMINADOS"
 }
