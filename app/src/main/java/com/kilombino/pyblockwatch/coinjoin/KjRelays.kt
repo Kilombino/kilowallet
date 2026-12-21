@@ -81,6 +81,8 @@ object KjRelays {
                 .put("#t", JSONArray().put(Protocol.TAG)).put("limit", 1)), waitEose = true, timeoutSec = 60)
             if (!answered) Check(false, error = "connected, but it did not answer a request for pools")
             else Check(true, (System.nanoTime() - t0) / 1e9)
+        } catch (e: java.net.UnknownHostException) {
+            Check(false, error = "unknown host: {0}".replace("{0}", e.message ?: url))
         } catch (e: Exception) {
             Check(false, error = (e.message ?: e.javaClass.simpleName).take(120))
         } finally { runCatching { r.close() } }
