@@ -431,33 +431,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
-                <!-- Taller widget: the newest block big, its lines beside it. -->
-                <LinearLayout
-                    android:id="@+id/jlead_0"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-                    <ImageView
-                        android:id="@+id/jleadimg_0"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="2"
-                        android:adjustViewBounds="true"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="@string/xbtw_jars" />
-                    <TextView
-                        android:id="@+id/jleadtxt_0"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="3"
-                        android:layout_marginStart="6dp"
-                        android:maxLines="5"
-                        android:includeFontPadding="false"
-                        android:textColor="@color/widget_muted"
-                        android:textSize="11sp" />
-                </LinearLayout>
                 <LinearLayout
                     android:id="@+id/jrowa_0"
                     android:layout_width="match_parent"
@@ -477,7 +450,7 @@
                             android:layout_height="wrap_content"
                             android:adjustViewBounds="true"
                             android:scaleType="fitCenter"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@string/xbtw_jars" />
                         <TextView
                             android:id="@+id/jtxta_0_0"
                             android:layout_width="match_parent"
@@ -728,33 +701,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
-                <!-- Taller widget: the newest block big, its lines beside it. -->
-                <LinearLayout
-                    android:id="@+id/jlead_1"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-                    <ImageView
-                        android:id="@+id/jleadimg_1"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="2"
-                        android:adjustViewBounds="true"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="@string/xbtw_jars" />
-                    <TextView
-                        android:id="@+id/jleadtxt_1"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="3"
-                        android:layout_marginStart="6dp"
-                        android:maxLines="5"
-                        android:includeFontPadding="false"
-                        android:textColor="@color/widget_muted"
-                        android:textSize="11sp" />
-                </LinearLayout>
                 <LinearLayout
                     android:id="@+id/jrowa_1"
                     android:layout_width="match_parent"

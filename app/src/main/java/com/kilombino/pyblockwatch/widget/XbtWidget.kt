@@ -136,19 +136,20 @@ class XbtWidget : AppWidgetProvider() {
         private const val LARGE_MIN_HEIGHT_DP = 250
         /** Fully expanded: the large widget with the newest blocks under it (one row). */
         private const val HUGE_MIN_HEIGHT_DP = 430
-        /** Taller: the newest block big with its lines beside it, five more under it. */
+        /** Taller: two rows of five (ten blocks). */
         private const val TALL_MIN_HEIGHT_DP = 560
 
         private enum class Size { SMALL, FULL, LARGE, HUGE, TALL, XTALL }
 
-        /** Rows of five cubes, the newest on the left; taller widgets show the newest one big first. */
+        /** Rows of five cubes, the newest first (top left). */
         private const val ROW = 5
-        private const val SMALL_W = 112
-        private const val SMALL_H = 88
-        private const val LEAD_W = 200
-        private const val LEAD_H = 116
-        /** Taller still: the newest block big and two rows under it (up to 11 blocks). */
-        private const val XTALL_MIN_HEIGHT_DP = 700
+        private const val CUBE_W = 112
+        private const val CUBE_H = 104
+        /** Height of a cube's picture: two rows at [Size.TALL] just fit; with more room they grow. */
+        private const val CUBE_DP_TALL = 40f
+        private const val CUBE_DP_XTALL = 62f
+        /** Taller still (a full-screen widget): the same two rows, cubes and lines bigger. */
+        private const val XTALL_MIN_HEIGHT_DP = 640
         /** How long the slide of a new block takes, plus a margin: no second copy is written meanwhile. */
         private const val SLIDE_MS = 1_500L
 
@@ -158,9 +159,6 @@ class XbtWidget : AppWidgetProvider() {
         private const val KEY_TIP = "jars_tip"
         @Volatile private var slidAt = 0L
 
-        private val LEAD_BOX = intArrayOf(R.id.jlead_0, R.id.jlead_1)
-        private val LEAD_IMG = intArrayOf(R.id.jleadimg_0, R.id.jleadimg_1)
-        private val LEAD_TXT = intArrayOf(R.id.jleadtxt_0, R.id.jleadtxt_1)
         private val ROW_B = intArrayOf(R.id.jrowb_0, R.id.jrowb_1)
         private val IMG = arrayOf(
             arrayOf(intArrayOf(R.id.jimga_0_0, R.id.jimga_0_1, R.id.jimga_0_2, R.id.jimga_0_3, R.id.jimga_0_4),
@@ -226,7 +224,6 @@ class XbtWidget : AppWidgetProvider() {
             // and both copies: RemoteViews sends a bitmap used many times only once.
             val small = HashMap<Long, android.graphics.Bitmap?>()
             var empty: android.graphics.Bitmap? = null
-            var lead: android.graphics.Bitmap? = null
         }
 
         @Synchronized
@@ -246,8 +243,8 @@ class XbtWidget : AppWidgetProvider() {
         }
 
         private fun smallCube(step: JarsStep, b: RecentBlock?): android.graphics.Bitmap? =
-            if (b == null) step.empty ?: runCatching { CubeArt.single(null, SMALL_W, SMALL_H, step.limit) }.getOrNull().also { step.empty = it }
-            else step.small.getOrPut(b.height) { runCatching { CubeArt.single(b, SMALL_W, SMALL_H, step.limit) }.getOrNull() }
+            if (b == null) step.empty ?: runCatching { CubeArt.single(null, CUBE_W, CUBE_H, step.limit) }.getOrNull().also { step.empty = it }
+            else step.small.getOrPut(b.height) { runCatching { CubeArt.single(b, CUBE_W, CUBE_H, step.limit) }.getOrNull() }
 
         @Volatile private var i18nReady = false
 
@@ -294,8 +291,11 @@ class XbtWidget : AppWidgetProvider() {
         private const val CESSPOOL_LATEST = 14
 
         /**
-         * The blocks: one row of five ([Size.HUGE]); the newest big with five under it ([Size.TALL]);
-         * and a second row of five more ([Size.XTALL]).
+         * The blocks, newest first: one row of five ([Size.HUGE]), two rows of five ([Size.TALL]),
+         * and the same two rows with bigger cubes and lines when the widget fills the screen
+         * ([Size.XTALL]). A new block slides each row one cube to the right: the animation moves a
+         * whole copy of the rows (RemoteViews can't move one cube from a row into the next), so the
+         * cube leaving row 1 on the right is the one that appears at the start of row 2.
          */
         private fun jarsRows(ctx: Context, v: RemoteViews, m: MarketData?, step: JarsStep?, size: Size) {
             val blocks = m?.recentBlocks
@@ -305,25 +305,23 @@ class XbtWidget : AppWidgetProvider() {
             // The fees in the unit the balance shows (the sats/BTC switch).
             val inBtc = ctx.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean("balance_in_btc", false)
             val nowS = System.currentTimeMillis() / 1000
-            val lead = size == Size.TALL || size == Size.XTALL
-            val first = if (lead) 1 else 0
+            val rows = if (size == Size.HUGE) 1 else 2
+            val big = size == Size.XTALL
             // During a slide only the incoming copy is written: the outgoing one is still moving.
             val copies = if (step.slide || System.currentTimeMillis() - slidAt < SLIDE_MS) listOf(step.child) else listOf(0, 1)
             for (k in copies) {
-                v.setViewVisibility(LEAD_BOX[k], if (lead) View.VISIBLE else View.GONE)
-                v.setViewVisibility(ROW_B[k], if (size == Size.XTALL) View.VISIBLE else View.GONE)
-                if (lead) {
-                    val b = blocks.first()
-                    if (step.lead == null) step.lead = runCatching { CubeArt.single(b, LEAD_W, LEAD_H, step.limit) }.getOrNull()
-                    step.lead?.let { v.setImageViewBitmap(LEAD_IMG[k], it) }
-                    v.setTextViewText(LEAD_TXT[k], jarColumn(ctx, b, true, inBtc, nowS))
-                    blockLink(ctx, v, LEAD_BOX[k], 60 + k, b, blocks.first().height)
-                }
-                for (r in 0 until (if (size == Size.XTALL) 2 else 1)) for (i in 0 until ROW) {
-                    val b = blocks.getOrNull(first + r * ROW + i)
-                    smallCube(step, b)?.let { v.setImageViewBitmap(IMG[k][r][i], it) }
-                    v.setTextViewText(TXT[k][r][i], if (b == null) "" else jarColumn(ctx, b, false, inBtc, nowS))
-                    if (b != null) blockLink(ctx, v, TXT[k][r][i], 40 + k * 10 + r * ROW + i, b, blocks.first().height)
+                v.setViewVisibility(ROW_B[k], if (rows == 2) View.VISIBLE else View.GONE)
+                for (r in 0 until rows) for (i in 0 until ROW) {
+                    val b = blocks.getOrNull(r * ROW + i)
+                    val img = IMG[k][r][i]
+                    smallCube(step, b)?.let { v.setImageViewBitmap(img, it) }
+                    // Android 12+: the cube's height per size (older ones keep the layout's).
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) v.setViewLayoutHeight(img,
+                        if (size == Size.TALL) CUBE_DP_TALL else CUBE_DP_XTALL, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                    val txt = TXT[k][r][i]
+                    v.setTextViewTextSize(txt, android.util.TypedValue.COMPLEX_UNIT_SP, if (big) 10.5f else 9f)
+                    v.setTextViewText(txt, if (b == null) "" else jarColumn(ctx, b, false, inBtc, nowS))
+                    if (b != null) blockLink(ctx, v, txt, 40 + k * 10 + r * ROW + i, b, blocks.first().height)
                 }
             }
             if (step.slide) v.setDisplayedChild(R.id.jars_flipper, step.child)
