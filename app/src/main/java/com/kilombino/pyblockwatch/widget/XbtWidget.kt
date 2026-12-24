@@ -146,7 +146,7 @@ class XbtWidget : AppWidgetProvider() {
         private const val CUBE_W = 112
         private const val CUBE_H = 104
         /** Height of a cube's picture: two rows at [Size.TALL] just fit; with more room they grow. */
-        private const val CUBE_DP_TALL = 40f
+        private const val CUBE_DP_TALL = 36f
         private const val CUBE_DP_XTALL = 62f
         /** Taller still (a full-screen widget): the same two rows, cubes and lines bigger. */
         private const val XTALL_MIN_HEIGHT_DP = 640

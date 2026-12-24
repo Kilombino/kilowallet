@@ -406,12 +406,15 @@
             android:textColor="@color/widget_ink"
             android:textSize="12sp" />
     </LinearLayout>
+    <!-- Weight 100 against the two spacers' 1: with the blocks shown (the converter is then in the
+         header) nearly all the height left over goes to them, spread around their rows. -->
     <!-- The last blocks as glass cubes (fully expanded widget only). Two copies of the row: when a block
          arrives the new one slides in over the old one (ViewFlipper animations). -->
     <LinearLayout
         android:id="@+id/jars_box"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="100"
         android:layout_marginTop="6dp"
         android:orientation="vertical"
         android:visibility="gone">
@@ -423,14 +426,17 @@
         <ViewFlipper
             android:id="@+id/jars_flipper"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:animateFirstView="false"
             android:inAnimation="@anim/jars_in"
             android:outAnimation="@anim/jars_out">
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:orientation="vertical">
+                <!-- Room left over in a tall widget: a little above, most between the rows, a little below. -->
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
                 <LinearLayout
                     android:id="@+id/jrowa_0"
                     android:layout_width="match_parent"
@@ -563,6 +569,7 @@
                             android:textSize="9sp" />
                     </LinearLayout>
                 </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="3" />
                 <LinearLayout
                     android:id="@+id/jrowb_0"
                     android:layout_width="match_parent"
@@ -696,11 +703,14 @@
                             android:textSize="9sp" />
                     </LinearLayout>
                 </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
             </LinearLayout>
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:orientation="vertical">
+                <!-- Room left over in a tall widget: a little above, most between the rows, a little below. -->
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
                 <LinearLayout
                     android:id="@+id/jrowa_1"
                     android:layout_width="match_parent"
@@ -833,6 +843,7 @@
                             android:textSize="9sp" />
                     </LinearLayout>
                 </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="3" />
                 <LinearLayout
                     android:id="@+id/jrowb_1"
                     android:layout_width="match_parent"
@@ -966,6 +977,7 @@
                             android:textSize="9sp" />
                     </LinearLayout>
                 </LinearLayout>
+                <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
             </LinearLayout>
         </ViewFlipper>
         <TextView
