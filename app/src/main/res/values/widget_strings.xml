@@ -11,5 +11,8 @@
     <string name="xbtw_label_kwh">1 BTC =</string>
     <string name="xbtw_label_ysh">YSH 1 BTC =</string>
     <string name="xbtw_label_chain">Blockchain</string>
+    <string name="xbtw_label_fee">Next block fee</string>
+    <string name="xbtw_jars">The last blocks, each a jar filled as full as the block, its sewage on top</string>
+    <string name="xbtw_jars_credit">Full = 800,000 weight · sewage grades by cesspool.lol</string>
     <string name="xbtw_convert">⇄  Convert  BTC · € · $</string>
 </resources>

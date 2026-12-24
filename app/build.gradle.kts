@@ -33,6 +33,9 @@ android {
         buildConfigField("boolean", "ROBLO", "true")
         // A debug build with the regtest lab's client (-ProbloLabZip): RobloNet reaches the lab only.
         buildConfigField("boolean", "ROBLO_LAB", "false")
+        // The widget's and price alerts' feed (mempool.kilombino.com). A debug build can point it at a
+        // test server with -PkwMarketApi=http://127.0.0.1:<port>/api/v1/blake2b/widget (adb reverse).
+        buildConfigField("String", "MARKET_API", "\"https://mempool.kilombino.com/api/v1/blake2b/widget\"")
     }
 
     signingConfigs {
@@ -84,6 +87,7 @@ android {
             // -PkwDebugSuffix=.roblotest. Never set for anything handed out.
             providers.gradleProperty("kwDebugSuffix").orNull?.let { applicationIdSuffix = it }
             if (providers.gradleProperty("robloLabZip").orNull != null) buildConfigField("boolean", "ROBLO_LAB", "true")
+            providers.gradleProperty("kwMarketApi").orNull?.let { buildConfigField("String", "MARKET_API", "\"$it\"") }
         }
         // A private beta: the release build (R8, same applicationId, signed with the release key
         // when keystore.properties is there, unsigned otherwise) with a -beta suffix.

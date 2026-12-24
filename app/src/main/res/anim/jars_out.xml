@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The row before the new block slides one jar to the right as it fades: its last jar leaves. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:anim/decelerate_interpolator"
+    android:shareInterpolator="true">
+    <translate android:fromXDelta="0%" android:toXDelta="20%" android:duration="700" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.0" android:duration="700" />
+</set>

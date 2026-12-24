@@ -1130,6 +1130,10 @@ internal fun SettingsPanel(
             )
         }
 
+        // Settings → Notifications: price, block height, a transaction, any address, difficulty, every block.
+        Spacer(Modifier.height(10.dp))
+        AlertsSettingsRow(accent)
+
         // The chimes when a payment goes out or comes in (PaymentSound): on by default.
         Spacer(Modifier.height(10.dp))
         val soundCtx = androidx.compose.ui.platform.LocalContext.current

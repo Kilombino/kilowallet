@@ -48,6 +48,16 @@ data class MarketData(
     val difficultyRetargetMs: Long? = null,
     /** Units of each currency per US dollar (ECB daily reference and others), from the server. */
     val fiatPerUsd: Map<String, Double>? = null,
+    /** The last few blocks, newest first, for the widget's jars (null with an older server). */
+    val recentBlocks: List<RecentBlock>? = null,
+    /** The weight a block may have, which a full jar stands for (800,000 by consensus). */
+    val blockWeightLimit: Long? = null,
+    /** Fee rate (sat/vB) to get into the next block counting only transactions that are not spam. */
+    val cleanFee: Double? = null,
+    /** True while that clean block is full (the fee is a real cut-off); false while anything fits. */
+    val cleanFeeFull: Boolean? = null,
+    /** The usual next-block fee rate (sat/vB), spam included, as the explorer recommends it. */
+    val nextBlockFee: Double? = null,
 ) {
     /** Price of one XBT in [fiat] (a [Fiat] code), or null when there is no price or rate. */
     fun xbtIn(fiat: String): Double? = when (fiat) {
@@ -68,6 +78,29 @@ data class MarketData(
 }
 
 /**
+ * One recent block as the widget draws it: a jar [fullPct] full, its sewage (data and spam,
+ * as cesspool.lol grades it) floating on top. [grade] is null while the block is not graded.
+ */
+data class RecentBlock(
+    val height: Long,
+    val hash: String,
+    /** Header time, Unix seconds. */
+    val time: Long,
+    /** Seconds since the previous block's header time (null if unknown). */
+    val interval: Long?,
+    val weight: Long,
+    val txCount: Long?,
+    val fullPct: Double,
+    val pool: String?,
+    /** pristine, tainted, foul or raw; null while unknown. */
+    val grade: String?,
+    val gradeLabel: String?,
+    val sewagePct: Double?,
+    /** The block's page on cesspool.lol (credited and opened from the widget). */
+    val url: String?,
+)
+
+/**
  * Client for https://mempool.kilombino.com/api/v1/blake2b/widget.
  *
  * Load protection (the server side has a 60 s cache and a per-IP limit; this is the
@@ -78,7 +111,7 @@ data class MarketData(
  *  - it is optional: without it the wallet works exactly as before, just with no prices.
  */
 object MarketFeed {
-    const val API = "https://mempool.kilombino.com/api/v1/blake2b/widget"
+    val API: String = com.kilombino.pyblockwatch.BuildConfig.MARKET_API
     const val SOURCE = "mempool.kilombino.com"
 
     private const val PREFS = "market"
@@ -118,10 +151,43 @@ object MarketFeed {
         val allowedByForce = force && now >= p.getLong(KEY_LIMITED_UNTIL, 0L) &&
             now - p.getLong(KEY_LAST_TRY, 0L) >= 10_000L
         if (now < next && !allowedByForce) return cached(ctx)
+        return fetch(ctx, API)
+    }
+
+    /**
+     * A new block at [tip] (seen on the Electrum connection): fresh jars for the widget at once,
+     * instead of at the next scheduled refresh. Asked only while the data shown is older than
+     * that block, never during a 429 wait, and at most every [BLOCK_RETRY_MS]. The height goes
+     * in the query so every phone asking for that block shares one cached answer, which the
+     * server works out again only once per block.
+     */
+    @Synchronized
+    fun refreshForBlock(ctx: Context, tip: Long): MarketData? {
+        val c = cached(ctx)
+        if (!Store(ctx).showPrices) return c
+        if (c != null && newestBlock(c) >= tip) return c
+        val p = prefs(ctx)
+        val now = System.currentTimeMillis()
+        if (now < p.getLong(KEY_LIMITED_UNTIL, 0L)) return c
+        if (now - p.getLong(KEY_LAST_TRY, 0L) < BLOCK_RETRY_MS) return c
+        return fetch(ctx, "$API?tip=$tip")
+    }
+
+    /**
+     * The newest block the data shows: its jars' first (the server's height can be a block ahead
+     * of its jars for a moment), else the height (an older server, without jars).
+     */
+    fun newestBlock(m: MarketData): Long = m.recentBlocks?.firstOrNull()?.height ?: m.height ?: 0L
+
+    private const val BLOCK_RETRY_MS = 20_000L
+
+    private fun fetch(ctx: Context, url: String): MarketData? {
+        val p = prefs(ctx)
+        val now = System.currentTimeMillis()
         p.edit().putLong(KEY_LAST_TRY, now).apply()
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL(API).openConnection() as HttpURLConnection).apply {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("User-Agent", "KilombinoWallet")
@@ -150,7 +216,10 @@ object MarketFeed {
         } finally {
             conn?.disconnect()
         }
-        return cached(ctx)
+        val fresh = cached(ctx)
+        // Price alerts look at every fresh answer (they say nothing when no line was crossed).
+        if (fresh != null && fresh.fetchedMs == now) runCatching { ChainAlerts.onPrice(ctx, fresh) }
+        return fresh
     }
 
     private fun JSONObject.num(k: String): Double? =
@@ -190,6 +259,38 @@ object MarketFeed {
             fiatPerUsd = o.optJSONObject("fiatPerUsd")?.let { r ->
                 r.keys().asSequence().mapNotNull { k -> r.optDouble(k).takeIf { it.isFinite() && it > 0 }?.let { k to it } }.toMap()
             }?.takeIf { it.isNotEmpty() },
+            recentBlocks = o.optJSONArray("recentBlocks")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { recentBlock(it) } }
+            }?.takeIf { it.isNotEmpty() },
+            blockWeightLimit = o.num("blockWeightLimit")?.toLong()?.takeIf { it > 0 },
+            cleanFee = o.num("cleanFee")?.takeIf { it >= 0 },
+            cleanFeeFull = if (o.has("cleanFeeFull") && !o.isNull("cleanFeeFull")) o.optBoolean("cleanFeeFull") else null,
+            nextBlockFee = o.num("nextBlockFee")?.takeIf { it >= 0 },
         )
     }
+
+    /** One entry of `recentBlocks`; null when its essentials are missing. */
+    private fun recentBlock(b: JSONObject): RecentBlock? {
+        val height = b.num("height")?.toLong() ?: return null
+        val weight = b.num("weight")?.toLong() ?: return null
+        val grade = b.str("grade")?.lowercase()?.takeIf { it in GRADES }
+        return RecentBlock(
+            height = height,
+            hash = b.str("hash") ?: "",
+            time = b.num("time")?.toLong() ?: 0L,
+            interval = b.num("interval")?.toLong(),
+            weight = weight,
+            txCount = b.num("txCount")?.toLong(),
+            fullPct = b.num("fullPct") ?: (weight / 8000.0),
+            pool = b.str("pool")?.takeIf { it.isNotBlank() },
+            grade = grade,
+            gradeLabel = if (grade == null) null else b.str("gradeLabel"),
+            sewagePct = if (grade == null) null else b.num("sewagePct"),
+            // Only cesspool's own pages are opened from the widget.
+            url = b.str("url")?.takeIf { it.startsWith("https://cesspool.lol/") },
+        )
+    }
+
+    /** cesspool.lol's grades, cleanest first. */
+    val GRADES = listOf("pristine", "tainted", "foul", "raw")
 }

@@ -601,6 +601,51 @@ class ElectrumClient(
         return txid
     }
 
+    /**
+     * Waits up to [timeoutMs] for a message the server sends on its own: the notification of a
+     * subscription (blockchain.headers.subscribe, blockchain.scripthash.subscribe), which
+     * Electrum servers push the moment a block or a payment arrives. Null when none came in
+     * time. The connection stays usable after a timeout. A node by RPC sends none: this only
+     * waits.
+     */
+    @Synchronized
+    fun awaitNotification(timeoutMs: Int): JSONObject? {
+        if (node != null) { Thread.sleep(timeoutMs.toLong()); return null }
+        val r = reader ?: throw ElectrumException("client not connected")
+        val s = socket ?: throw ElectrumException("client not connected")
+        val before = s.soTimeout
+        s.soTimeout = timeoutMs
+        try {
+            while (true) {
+                val line = try {
+                    r.readLine()
+                } catch (e: java.net.SocketTimeoutException) {
+                    return null
+                } catch (e: Exception) {
+                    throw ElectrumException("Lost the connection: ${e.message}", e)
+                } ?: throw ElectrumException("The server closed the connection")
+                val obj = try { JSONObject(line) } catch (e: Exception) { continue }
+                if (obj.has("method")) return obj
+            }
+        } finally {
+            runCatching { s.soTimeout = before }
+        }
+    }
+
+    /** Keeps an idle connection open (servers drop silent clients after a while). */
+    fun ping() {
+        if (node != null) return
+        call("server.ping", JSONArray())
+    }
+
+    /** The tip (height and header hex) and, over Electrum, a subscription to the next ones. */
+    fun tip(): Pair<Int, String?> {
+        node?.let { n -> val h = n.blockHeight(); return h to runCatching { n.blockHeader(h) }.getOrNull() }
+        val r = call("blockchain.headers.subscribe", JSONArray()) as? JSONObject
+            ?: throw ElectrumException("unexpected response from headers.subscribe")
+        return r.getInt("height") to r.optString("hex").takeIf { it.isNotEmpty() }
+    }
+
     fun close() {
         runCatching { socket?.close() }
         socket = null; reader = null; writer = null
