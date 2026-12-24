@@ -2847,5 +2847,15 @@
 "On your home screen.": "已在你的主屏幕上。",
 "On your home screen {0} times.": "在你的主屏幕上 {0} 个。",
 "ADD ANOTHER": "再添加一个",
-"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "把它拉到最大尺寸（长按后拖动边缘）即可看到最近的区块和干净手续费。"
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "把它拉到最大尺寸（长按后拖动边缘）即可看到最近的区块和干净手续费。",
+"not graded": "未评级",
+"just now": "刚刚",
+"{0} min ago": "{0} 分钟前",
+"{0} h ago": "{0} 小时前",
+"{0} d ago": "{0} 天前",
+"fits {0} txs": "可容纳 {0} 笔交易",
+"Open cesspool.lol's latest blocks?": "打开 cesspool.lol 的最新区块？",
+"Open block {0} on cesspool.lol?": "在 cesspool.lol 打开区块 {0}？",
+"cesspool.lol's latest blocks, {0} among them": "cesspool.lol 的最新区块，其中包括 {0}",
+"Block {0} on cesspool.lol": "cesspool.lol 上的区块 {0}"
 }

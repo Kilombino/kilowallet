@@ -2858,5 +2858,15 @@
 "On your home screen.": "È nella tua schermata home.",
 "On your home screen {0} times.": "È {0} volte nella tua schermata home.",
 "ADD ANOTHER": "AGGIUNGINE UN ALTRO",
-"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Allargalo alla dimensione massima (tienilo premuto e trascina i bordi) per vedere gli ultimi blocchi e la commissione pulita."
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Allargalo alla dimensione massima (tienilo premuto e trascina i bordi) per vedere gli ultimi blocchi e la commissione pulita.",
+"not graded": "senza voto",
+"just now": "proprio ora",
+"{0} min ago": "{0} min fa",
+"{0} h ago": "{0} h fa",
+"{0} d ago": "{0} g fa",
+"fits {0} txs": "ci stanno {0} tx",
+"Open cesspool.lol's latest blocks?": "Aprire gli ultimi blocchi di cesspool.lol?",
+"Open block {0} on cesspool.lol?": "Aprire il blocco {0} su cesspool.lol?",
+"cesspool.lol's latest blocks, {0} among them": "Gli ultimi blocchi di cesspool.lol, tra cui il {0}",
+"Block {0} on cesspool.lol": "Il blocco {0} su cesspool.lol"
 }

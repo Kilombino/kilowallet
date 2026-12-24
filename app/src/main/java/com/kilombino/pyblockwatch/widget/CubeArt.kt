@@ -22,18 +22,17 @@ internal object CubeArt {
 
     /** Surface colors per grade: clear blue for pristine, darker browns the dirtier it gets. */
     fun gradeColor(grade: String?): Int = when (grade) {
-        "pristine" -> 0xFF9BE8FF.toInt()
+        "pristine" -> 0xFFA8F0FF.toInt()
         "tainted" -> 0xFFC9B26A.toInt()
         "foul" -> 0xFFD9A441.toInt()
         "raw" -> 0xFFA8743A.toInt()
         else -> 0xFF9AA7AB.toInt()
     }
 
-    fun draw(blocks: List<RecentBlock>, slots: Int, w: Int, h: Int, limit: Long): Bitmap {
+    /** One block's cube on its own bitmap ([b] null: an empty glass), standing on the bitmap's floor. */
+    fun single(b: RecentBlock?, w: Int, h: Int, limit: Long): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val slotW = w.toFloat() / slots
-        for (i in 0 until slots) cube(c, CubeGeometry.inSlot(i * slotW, slotW, h.toFloat()), blocks.getOrNull(i), limit)
+        cube(Canvas(bmp), CubeGeometry.inSlot(0f, w.toFloat(), h.toFloat()), b, limit)
         return bmp
     }
 
@@ -76,8 +75,8 @@ internal object CubeArt {
                 // Water: everything that is not sewage. Left face lit, right face in shade.
                 if (waterTop > 0f) {
                     val l = g.leftFace(0f, waterTop); val r = g.rightFace(0f, waterTop)
-                    c.drawPath(path(l), shaded(LinearGradient(0f, l[1], 0f, l[5], 0xFF6CCDF0.toInt(), 0xFF2E8FC4.toInt(), Shader.TileMode.CLAMP)))
-                    c.drawPath(path(r), shaded(LinearGradient(0f, r[3], 0f, r[5], 0xFF3FA3D6.toInt(), 0xFF1B6894.toInt(), Shader.TileMode.CLAMP)))
+                    c.drawPath(path(l), shaded(LinearGradient(0f, l[1], 0f, l[5], 0xFF9CEBFF.toInt(), 0xFF4FC3EE.toInt(), Shader.TileMode.CLAMP)))
+                    c.drawPath(path(r), shaded(LinearGradient(0f, r[3], 0f, r[5], 0xFF74DAF8.toInt(), 0xFF2FA6DA.toInt(), Shader.TileMode.CLAMP)))
                 }
                 // Sewage floating on it.
                 if (level > waterTop) {
@@ -86,9 +85,13 @@ internal object CubeArt {
                 }
                 // The surface, in the grade's color, with a light sheen toward the back.
                 val s = g.rhombus(level)
-                c.drawPath(path(s), solid(gradeColor(b.grade)))
+                // Water's own clear surface, tinted by the grade: a block with a little sewage keeps
+                // looking like water, its grade on the surface and its rim, not a slab of brown.
+                c.drawPath(path(s), solid(0xFFC2F5FF.toInt()))
+                if (b.grade != "pristine") c.drawPath(path(s), solid((gradeColor(b.grade) and 0x00FFFFFF) or
+                    ((0x30 + (0x70 * minOf(1f, (b.sewagePct ?: 0.0).toFloat() / 10f))).toInt() shl 24)))
+                c.drawPath(path(s), line((gradeColor(b.grade) and 0x00FFFFFF) or 0xE0000000.toInt(), outline * 1.1f))
                 c.drawPath(path(s), shaded(LinearGradient(0f, s[1], 0f, s[5], 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)))
-                c.drawPath(path(s), line(0x66FFFFFF, outline * 0.7f))
             }
         }
 

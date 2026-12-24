@@ -2874,5 +2874,15 @@
 "On your home screen.": "És a la teva pantalla d'inici.",
 "On your home screen {0} times.": "És {0} vegades a la teva pantalla d'inici.",
 "ADD ANOTHER": "AFEGEIX-NE UN ALTRE",
-"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Estira'l a la mida màxima (mantén-lo premut i arrossega'n les vores) per veure els últims blocs i la comissió neta."
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Estira'l a la mida màxima (mantén-lo premut i arrossega'n les vores) per veure els últims blocs i la comissió neta.",
+"not graded": "sense nota",
+"just now": "ara mateix",
+"{0} min ago": "fa {0} min",
+"{0} h ago": "fa {0} h",
+"{0} d ago": "fa {0} d",
+"fits {0} txs": "hi caben {0} txs",
+"Open cesspool.lol's latest blocks?": "Obrir els últims blocs de cesspool.lol?",
+"Open block {0} on cesspool.lol?": "Obrir el bloc {0} a cesspool.lol?",
+"cesspool.lol's latest blocks, {0} among them": "Els últims blocs de cesspool.lol, entre ells el {0}",
+"Block {0} on cesspool.lol": "El bloc {0} a cesspool.lol"
 }

@@ -56,7 +56,7 @@ class ChainAlertsTest {
     }
 
     @Test fun blockNotificationText() {
-        val b = RecentBlock(987403, "00", 0, 1203, 356842, 370, 44.6, "XGLL_GSZB", "foul", "Foul", 2.28, null)
+        val b = RecentBlock(987403, "00", 0, 1203, 356842, 370, 40_267, 44.6, "XGLL_GSZB", "foul", "Foul", 2.28, null)
         assertEquals("XGLL_GSZB · 44.6% full · FOUL 2.3% · 20 min after the previous one", ChainAlerts.blockText(b, 1203))
         assertEquals("12 min after the previous one", ChainAlerts.blockText(null, 720))
     }

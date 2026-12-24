@@ -20,6 +20,7 @@ import com.kilombino.pyblockwatch.data.MarketFeed
 import com.kilombino.pyblockwatch.data.RecentBlock
 import com.kilombino.pyblockwatch.data.Store
 import com.kilombino.pyblockwatch.ui.MainActivity
+import com.kilombino.pyblockwatch.ui.i18n.I18n
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,28 +134,45 @@ class XbtWidget : AppWidgetProvider() {
         private const val FULL_MIN_WIDTH_DP = 180
         private const val FULL_MIN_HEIGHT_DP = 100
         private const val LARGE_MIN_HEIGHT_DP = 250
-        /** Fully expanded: the large widget with the cubes of the last blocks under it. */
+        /** Fully expanded: the large widget with the newest blocks under it (one row). */
         private const val HUGE_MIN_HEIGHT_DP = 430
+        /** Taller: the newest block big with its lines beside it, five more under it. */
+        private const val TALL_MIN_HEIGHT_DP = 560
 
-        private enum class Size { SMALL, FULL, LARGE, HUGE }
+        private enum class Size { SMALL, FULL, LARGE, HUGE, TALL, XTALL }
 
-        /** Cubes in the row, the newest on the left. */
-        private const val JARS = 5
-        private const val JARS_W = 720
-        private const val JARS_H = 158
+        /** Rows of five cubes, the newest on the left; taller widgets show the newest one big first. */
+        private const val ROW = 5
+        private const val SMALL_W = 112
+        private const val SMALL_H = 88
+        private const val LEAD_W = 200
+        private const val LEAD_H = 116
+        /** Taller still: the newest block big and two rows under it (up to 11 blocks). */
+        private const val XTALL_MIN_HEIGHT_DP = 700
         /** How long the slide of a new block takes, plus a margin: no second copy is written meanwhile. */
         private const val SLIDE_MS = 1_500L
 
-        /** Which copy of the cubes' row (0 or 1) shows, and for which newest block; per process and in prefs. */
+        /** Which copy of the blocks (0 or 1) shows, and for which newest block; per process and in prefs. */
         private const val PREFS = "xbt_widget"
         private const val KEY_CHILD = "jars_child"
         private const val KEY_TIP = "jars_tip"
         @Volatile private var slidAt = 0L
 
-        private val JAR_IMG = intArrayOf(R.id.jars_img_0, R.id.jars_img_1)
-        private val JAR_COLS = arrayOf(
-            intArrayOf(R.id.jar_c0_0, R.id.jar_c0_1, R.id.jar_c0_2, R.id.jar_c0_3, R.id.jar_c0_4),
-            intArrayOf(R.id.jar_c1_0, R.id.jar_c1_1, R.id.jar_c1_2, R.id.jar_c1_3, R.id.jar_c1_4),
+        private val LEAD_BOX = intArrayOf(R.id.jlead_0, R.id.jlead_1)
+        private val LEAD_IMG = intArrayOf(R.id.jleadimg_0, R.id.jleadimg_1)
+        private val LEAD_TXT = intArrayOf(R.id.jleadtxt_0, R.id.jleadtxt_1)
+        private val ROW_B = intArrayOf(R.id.jrowb_0, R.id.jrowb_1)
+        private val IMG = arrayOf(
+            arrayOf(intArrayOf(R.id.jimga_0_0, R.id.jimga_0_1, R.id.jimga_0_2, R.id.jimga_0_3, R.id.jimga_0_4),
+                intArrayOf(R.id.jimgb_0_0, R.id.jimgb_0_1, R.id.jimgb_0_2, R.id.jimgb_0_3, R.id.jimgb_0_4)),
+            arrayOf(intArrayOf(R.id.jimga_1_0, R.id.jimga_1_1, R.id.jimga_1_2, R.id.jimga_1_3, R.id.jimga_1_4),
+                intArrayOf(R.id.jimgb_1_0, R.id.jimgb_1_1, R.id.jimgb_1_2, R.id.jimgb_1_3, R.id.jimgb_1_4)),
+        )
+        private val TXT = arrayOf(
+            arrayOf(intArrayOf(R.id.jtxta_0_0, R.id.jtxta_0_1, R.id.jtxta_0_2, R.id.jtxta_0_3, R.id.jtxta_0_4),
+                intArrayOf(R.id.jtxtb_0_0, R.id.jtxtb_0_1, R.id.jtxtb_0_2, R.id.jtxtb_0_3, R.id.jtxtb_0_4)),
+            arrayOf(intArrayOf(R.id.jtxta_1_0, R.id.jtxta_1_1, R.id.jtxta_1_2, R.id.jtxta_1_3, R.id.jtxta_1_4),
+                intArrayOf(R.id.jtxtb_1_0, R.id.jtxtb_1_1, R.id.jtxtb_1_2, R.id.jtxtb_1_3, R.id.jtxtb_1_4)),
         )
 
         fun hasWidgets(ctx: Context): Boolean =
@@ -177,6 +195,8 @@ class XbtWidget : AppWidgetProvider() {
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), FULL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.FULL),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), LARGE_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.LARGE),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), HUGE_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.HUGE, jars),
+                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), TALL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.TALL, jars),
+                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), XTALL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.XTALL, jars),
                 ))
             } else {
                 val o = mgr.getAppWidgetOptions(id)
@@ -184,11 +204,13 @@ class XbtWidget : AppWidgetProvider() {
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
                 val size = when {
                     w < FULL_MIN_WIDTH_DP || h < FULL_MIN_HEIGHT_DP -> Size.SMALL
+                    h >= XTALL_MIN_HEIGHT_DP -> Size.XTALL
+                    h >= TALL_MIN_HEIGHT_DP -> Size.TALL
                     h >= HUGE_MIN_HEIGHT_DP -> Size.HUGE
                     h >= LARGE_MIN_HEIGHT_DP -> Size.LARGE
                     else -> Size.FULL
                 }
-                build(ctx, m, fiat, size, if (size == Size.HUGE) jarsStep(ctx, m) else null)
+                build(ctx, m, fiat, size, if (size == Size.HUGE || size == Size.TALL || size == Size.XTALL) jarsStep(ctx, m) else null)
             }
             mgr.updateAppWidget(id, views)
         }
@@ -199,7 +221,13 @@ class XbtWidget : AppWidgetProvider() {
          * same row and the shown one stays put: re-showing a ViewFlipper's child replays its
          * animation, and whichever copy a launcher shows after rebuilding the widget is right.
          */
-        private class JarsStep(val child: Int, val slide: Boolean, val bitmap: android.graphics.Bitmap?)
+        private class JarsStep(val child: Int, val slide: Boolean, val limit: Long) {
+            // One bitmap per block and size for the whole render, shared by every size of the widget
+            // and both copies: RemoteViews sends a bitmap used many times only once.
+            val small = HashMap<Long, android.graphics.Bitmap?>()
+            var empty: android.graphics.Bitmap? = null
+            var lead: android.graphics.Bitmap? = null
+        }
 
         @Synchronized
         private fun jarsStep(ctx: Context, m: MarketData?): JarsStep? {
@@ -214,49 +242,88 @@ class XbtWidget : AppWidgetProvider() {
                 slidAt = System.currentTimeMillis()
             }
             if (drawn != tip) p.edit().putInt(KEY_CHILD, child).putLong(KEY_TIP, tip).apply()
-            val bmp = runCatching { CubeArt.draw(blocks.take(JARS), JARS, JARS_W, JARS_H, m.blockWeightLimit ?: 800_000L) }.getOrNull()
-            return JarsStep(child, slide, bmp)
+            return JarsStep(child, slide, m.blockWeightLimit ?: 800_000L)
         }
 
-        private fun jarColumn(ctx: Context, b: RecentBlock): CharSequence {
+        private fun smallCube(step: JarsStep, b: RecentBlock?): android.graphics.Bitmap? =
+            if (b == null) step.empty ?: runCatching { CubeArt.single(null, SMALL_W, SMALL_H, step.limit) }.getOrNull().also { step.empty = it }
+            else step.small.getOrPut(b.height) { runCatching { CubeArt.single(b, SMALL_W, SMALL_H, step.limit) }.getOrNull() }
+
+        @Volatile private var i18nReady = false
+
+        /** A block's lines: height, pool, grade, fees (when the server sends them) and how long ago. */
+        private fun jarColumn(ctx: Context, b: RecentBlock, big: Boolean, inBtc: Boolean, nowS: Long): CharSequence {
             val t = SpannableStringBuilder()
             val ink = ctx.getColor(R.color.widget_ink)
             val start = t.length
             t.append(String.format(Locale.US, "%,d", b.height))
             t.setSpan(ForegroundColorSpan(ink), start, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             t.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            t.append("\n").append(WidgetFormat.shortPool(b.pool))
+            if (big) t.setSpan(android.text.style.RelativeSizeSpan(1.25f), start, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.append("\n").append(WidgetFormat.shortPool(b.pool, if (big) 24 else 11))
             t.append("\n")
             if (b.grade != null) colored(t, WidgetFormat.gradeText(b.grade, b.sewagePct), CubeArt.gradeColor(b.grade))
-            else t.append("not graded")
-            t.append("\n").append(String.format(Locale.US, "%.1f%% full", b.fullPct))
-            t.append("\n").append(b.interval?.let { "+" + WidgetFormat.interval(it) } ?: "")
+            else t.append(I18n.tr("not graded"))
+            b.totalFees?.let { t.append("\n").append(WidgetFormat.fees(it, inBtc)) }
+            if (b.time > 0) t.append("\n").append(I18n.tr(WidgetFormat.ago(maxOf(0L, nowS - b.time))))
             return t
         }
 
-        private fun jarsRows(ctx: Context, v: RemoteViews, m: MarketData?, step: JarsStep?) {
+        /**
+         * A block's tap: cesspool.lol's latest blocks (its home page, the row of the ~14 newest, so
+         * the neighbours show) while the block is among them, else that block's own page. It asks
+         * first, as every tap on the widget does.
+         */
+        private fun blockLink(ctx: Context, v: RemoteViews, id: Int, code: Int, b: RecentBlock, tip: Long) {
+            val recent = tip - b.height < CESSPOOL_LATEST
+            val url = if (recent) "https://cesspool.lol/" else b.url ?: "https://cesspool.lol/block/${b.height}/"
+            val what = if (recent) "cesspool.lol's latest blocks, {0} among them".replace("{0}", String.format(Locale.US, "%,d", b.height))
+                else "Block {0} on cesspool.lol".replace("{0}", String.format(Locale.US, "%,d", b.height))
+            v.setOnClickPendingIntent(id, PendingIntent.getActivity(ctx, code,
+                Intent(ctx, WidgetOpenActivity::class.java)
+                    .putExtra(WidgetOpenActivity.EXTRA_TARGET, WidgetOpenActivity.TARGET_URL)
+                    .putExtra(WidgetOpenActivity.EXTRA_WHAT, what)
+                    .putExtra(WidgetOpenActivity.EXTRA_TITLE, if (recent) "Open cesspool.lol's latest blocks?"
+                        else "Open block {0} on cesspool.lol?".replace("{0}", String.format(Locale.US, "%,d", b.height)))
+                    .putExtra(WidgetOpenActivity.EXTRA_URL, url)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+
+        /** How many of the newest blocks cesspool.lol's home page shows. */
+        private const val CESSPOOL_LATEST = 14
+
+        /**
+         * The blocks: one row of five ([Size.HUGE]); the newest big with five under it ([Size.TALL]);
+         * and a second row of five more ([Size.XTALL]).
+         */
+        private fun jarsRows(ctx: Context, v: RemoteViews, m: MarketData?, step: JarsStep?, size: Size) {
             val blocks = m?.recentBlocks
             if (step == null || blocks == null) { v.setViewVisibility(R.id.jars_box, View.GONE); return }
+            if (!i18nReady) { runCatching { I18n.init(ctx) }; i18nReady = true }
             v.setViewVisibility(R.id.jars_box, View.VISIBLE)
+            // The fees in the unit the balance shows (the sats/BTC switch).
+            val inBtc = ctx.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).getBoolean("balance_in_btc", false)
+            val nowS = System.currentTimeMillis() / 1000
+            val lead = size == Size.TALL || size == Size.XTALL
+            val first = if (lead) 1 else 0
             // During a slide only the incoming copy is written: the outgoing one is still moving.
             val copies = if (step.slide || System.currentTimeMillis() - slidAt < SLIDE_MS) listOf(step.child) else listOf(0, 1)
             for (k in copies) {
-                step.bitmap?.let { v.setImageViewBitmap(JAR_IMG[k], it) }
-                for (i in 0 until JARS) {
-                    val id = JAR_COLS[k][i]
-                    val b = blocks.getOrNull(i)
-                    v.setTextViewText(id, if (b == null) "" else jarColumn(ctx, b))
-                    if (b != null) {
-                        // cesspool.lol asks to be credited with a link to the block's page.
-                        val url = b.url ?: "https://cesspool.lol/block/${b.height}/"
-                        v.setOnClickPendingIntent(id, PendingIntent.getActivity(ctx, 40 + k * JARS + i,
-                            Intent(ctx, WidgetOpenActivity::class.java)
-                                .putExtra(WidgetOpenActivity.EXTRA_TARGET, WidgetOpenActivity.TARGET_URL)
-                                .putExtra(WidgetOpenActivity.EXTRA_WHAT, "This block's sewage, on cesspool.lol")
-                                .putExtra(WidgetOpenActivity.EXTRA_URL, url)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                    }
+                v.setViewVisibility(LEAD_BOX[k], if (lead) View.VISIBLE else View.GONE)
+                v.setViewVisibility(ROW_B[k], if (size == Size.XTALL) View.VISIBLE else View.GONE)
+                if (lead) {
+                    val b = blocks.first()
+                    if (step.lead == null) step.lead = runCatching { CubeArt.single(b, LEAD_W, LEAD_H, step.limit) }.getOrNull()
+                    step.lead?.let { v.setImageViewBitmap(LEAD_IMG[k], it) }
+                    v.setTextViewText(LEAD_TXT[k], jarColumn(ctx, b, true, inBtc, nowS))
+                    blockLink(ctx, v, LEAD_BOX[k], 60 + k, b, blocks.first().height)
+                }
+                for (r in 0 until (if (size == Size.XTALL) 2 else 1)) for (i in 0 until ROW) {
+                    val b = blocks.getOrNull(first + r * ROW + i)
+                    smallCube(step, b)?.let { v.setImageViewBitmap(IMG[k][r][i], it) }
+                    v.setTextViewText(TXT[k][r][i], if (b == null) "" else jarColumn(ctx, b, false, inBtc, nowS))
+                    if (b != null) blockLink(ctx, v, TXT[k][r][i], 40 + k * 10 + r * ROW + i, b, blocks.first().height)
                 }
             }
             if (step.slide) v.setDisplayedChild(R.id.jars_flipper, step.child)
@@ -266,7 +333,7 @@ class XbtWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, when (size) {
                 Size.SMALL -> R.layout.widget_small
                 Size.FULL -> R.layout.widget_full
-                Size.LARGE, Size.HUGE -> R.layout.widget_large
+                Size.LARGE, Size.HUGE, Size.TALL, Size.XTALL -> R.layout.widget_large
             })
             // Every tap asks first what it opens (WidgetOpenActivity): the wallet elsewhere on the
             // widget, the converter, or the page where a figure can be checked — the exchange for
@@ -297,7 +364,7 @@ class XbtWidget : AppWidgetProvider() {
                 link(R.id.diff_row, "Hashrate and difficulty, on the explorer", graph)
                 link(R.id.block, "The latest block, on the explorer", m?.height?.let { "$explorer/block/$it" } ?: explorer)
             }
-            if (size == Size.LARGE || size == Size.HUGE) {
+            if (size == Size.LARGE || size == Size.HUGE || size == Size.TALL || size == Size.XTALL || size == Size.XTALL) {
                 link(R.id.diff_next_row, "Hashrate and difficulty, on the explorer", graph)
                 link(R.id.earns, "Mining, on the explorer", "$explorer/mining")
                 link(R.id.kwh, "Mining, on the explorer", "$explorer/mining")
@@ -306,7 +373,7 @@ class XbtWidget : AppWidgetProvider() {
                 link(R.id.rent, "Hashrate rental prices, on MiningRigRentals", "https://www.miningrigrentals.com/rigs/blake2b")
                 ask(R.id.convert, 2, WidgetOpenActivity.TARGET_CONVERTER)
                 ask(R.id.convert_small, 3, WidgetOpenActivity.TARGET_CONVERTER)
-                val huge = size == Size.HUGE && m?.recentBlocks != null
+                val huge = (size == Size.HUGE || size == Size.TALL || size == Size.XTALL) && m?.recentBlocks != null
                 v.setViewVisibility(R.id.convert, if (huge) View.GONE else View.VISIBLE)
                 v.setViewVisibility(R.id.convert_small, if (huge) View.VISIBLE else View.GONE)
             }
@@ -346,23 +413,19 @@ class XbtWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.updated, if (m == null) MarketFeed.SOURCE else {
                 val t = DateFormat.getTimeInstance(DateFormat.MEDIUM, Locale.US).format(Date(m.fetchedMs))
                 // Fully expanded, the cubes' grades are credited here (cesspool.lol asks for it).
-                MarketFeed.SOURCE + (if (size == Size.HUGE && m.recentBlocks != null) " · grades cesspool.lol" else "") +
+                MarketFeed.SOURCE + (if ((size == Size.HUGE || size == Size.TALL || size == Size.XTALL) && m.recentBlocks != null) " · grades cesspool.lol" else "") +
                     " · " + (if (MarketFeed.isStale(m)) "⚠ last data $t" else "updated $t")
             })
-            if (size == Size.LARGE || size == Size.HUGE) {
-                val fee = WidgetFormat.feeRow(m?.nextBlockFee, m?.cleanFee, m?.cleanFeeFull)
+            if (size == Size.LARGE || size == Size.HUGE || size == Size.TALL || size == Size.XTALL || size == Size.XTALL) {
+                // What it takes to get into our spam-free next block, and how many it holds.
+                val fee = WidgetFormat.feeRow(m?.cleanFee, m?.cleanFeeFull, m?.minRelayFee, m?.cleanBlockTxs)
                 v.setViewVisibility(R.id.fee_row, if (fee == null) View.GONE else View.VISIBLE)
                 if (fee != null) {
-                    val ft = SpannableStringBuilder()
-                    val cut = fee.indexOf("clean")
-                    if (cut < 0) ft.append(fee) else {
-                        ft.append(fee.substring(0, cut))
-                        colored(ft, fee.substring(cut), CubeArt.gradeColor("pristine"))
-                    }
-                    v.setTextViewText(R.id.fee, ft)
+                    if (!i18nReady) { runCatching { I18n.init(ctx) }; i18nReady = true }
+                    v.setTextViewText(R.id.fee, I18n.tr(fee))
                     link(R.id.fee_row, "Fees, on the explorer", explorer)
                 }
-                jarsRows(ctx, v, m, if (size == Size.HUGE) jars else null)
+                jarsRows(ctx, v, m, if (size == Size.HUGE || size == Size.TALL || size == Size.XTALL) jars else null, size)
                 v.setTextViewText(R.id.earns, m?.thsXbtDay?.let {
                     String.format(Locale.US, "%.4f BTC/d", it) + (m.thsUsdDay?.let { u -> " · " + money(sym, u * rate) } ?: "")
                 } ?: "–")

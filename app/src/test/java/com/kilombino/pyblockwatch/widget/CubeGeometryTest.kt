@@ -19,13 +19,20 @@ class CubeGeometryTest {
     }
 
     @Test fun sewageFloatsOnTop() {
-        // 55.4% full, 1.58% of the weight sewage: a layer 0.554 × 0.0158 of the edge thick (at least the sliver).
+        // 55.4% full, 1.58% of the weight sewage: a hairline (0.4 of the sliver), not more.
         val (waterTop, level) = CubeGeometry.levels(0.554f, 0.554f * 0.0158f, 0.04f)
         assertEquals(0.554f, level, 1e-6f)
-        assertEquals(0.554f - 0.04f, waterTop, 1e-6f)
+        assertEquals(0.554f - 0.016f, waterTop, 1e-6f)
         val (w2, l2) = CubeGeometry.levels(0.9f, 0.3f, 0.04f)
         assertEquals(0.6f, w2, 1e-5f)
         assertEquals(0.9f, l2, 1e-6f)
+    }
+
+    /** Block 987,433: 4.9% full, 4.58% sewage. Mostly water, the sewage a hairline on top. */
+    @Test fun tinyFoulBlockIsMostlyWater() {
+        val (waterTop, level) = CubeGeometry.levels(0.049f, 0.049f * 0.0458f, 0.04f)
+        assertEquals(0.049f, level, 1e-6f)
+        assert(level - waterTop < waterTop) { "sewage ${level - waterTop} vs water $waterTop" }
     }
 
     @Test fun emptyAndTiny() {

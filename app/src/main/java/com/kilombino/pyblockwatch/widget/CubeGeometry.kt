@@ -41,8 +41,14 @@ internal class CubeGeometry(val cx: Float, val top: Float, val edge: Float) {
         fun levels(full: Float, sewageOfCube: Float, minSliver: Float): Pair<Float, Float> {
             val f = full.coerceIn(0f, 1f)
             if (f <= 0f) return 0f to 0f
+            // A block that weighs almost nothing still shows a film of water.
             val shownFull = maxOf(f, minSliver)
-            val s = if (sewageOfCube > 0f) maxOf(sewageOfCube, minSliver).coerceAtMost(shownFull) else 0f
+            if (sewageOfCube <= 0f) return shownFull to shownFull
+            // Sewage keeps its share of what is shown (4.6% of a 4.9% block is a hairline), seen
+            // at least as a hairline, and never more than half of a small block.
+            val share = (sewageOfCube / f).coerceIn(0f, 1f)
+            val hair = minSliver * 0.4f
+            val s = maxOf(shownFull * share, hair).coerceAtMost(if (share < 0.5f) shownFull * 0.5f else shownFull)
             return (shownFull - s) to shownFull
         }
 

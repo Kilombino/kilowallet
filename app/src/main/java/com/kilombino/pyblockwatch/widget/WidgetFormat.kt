@@ -69,19 +69,38 @@ internal object WidgetFormat {
         else -> String.format(Locale.US, "%.0f", v)
     }
 
-    /** The widget's fee row: "1.2 sat/vB" or "1.2 · clean 0.99 sat/vB" (any rate fits: "clean: any"). */
-    fun feeRow(normal: Double?, clean: Double?, cleanFull: Boolean?): String? {
-        val c = when {
-            clean == null -> null
-            cleanFull == false -> "clean: any fee fits"
-            else -> "clean " + feeRate(clean)
+    /**
+     * The widget's fee row: what it takes to get into our spam-free next block, and how many
+     * transactions that block holds: "1 sat/vB · fits 222 txs". While it has room for every clean
+     * transaction, the minimum relay fee is enough, so that is the value shown.
+     */
+    fun feeRow(clean: Double?, cleanFull: Boolean?, minRelay: Double?, txs: Long?): String? {
+        val v = (if (cleanFull == false) minRelay ?: clean else clean) ?: return null
+        val fee = feeRate(v) + " sat/vB"
+        return if (txs == null) fee else fee + " · " + String.format(Locale.US, "fits %,d txs", txs)
+    }
+
+    /** How long ago a block was mined: "just now", "7 min ago", "2 h ago", "3 d ago". */
+    fun ago(seconds: Long): String = when {
+        seconds < 60 -> "just now"
+        seconds < 3600 -> "${seconds / 60} min ago"
+        seconds < 86_400 -> "${seconds / 3600} h ago"
+        else -> "${seconds / 86_400} d ago"
+    }
+
+    /**
+     * A block's fees in the unit the balance shows: sats rounded to thousands ("237k sats",
+     * "1.24M sats", "850 sats"), or BTC ("0.00237 BTC").
+     */
+    fun fees(sats: Long, inBtc: Boolean): String {
+        if (inBtc) {
+            val btc = sats / 100_000_000.0
+            return (if (btc >= 0.1) String.format(Locale.US, "%.4f", btc) else String.format(Locale.US, "%.5f", btc)) + " BTC"
         }
         return when {
-            normal == null && c == null -> null
-            normal == null -> "$c" + if (cleanFull == false) "" else " sat/vB"
-            c == null -> feeRate(normal) + " sat/vB"
-            cleanFull == false -> feeRate(normal) + " sat/vB · " + c
-            else -> feeRate(normal) + " · " + c + " sat/vB"
+            sats < 1_000 -> "$sats sats"
+            sats < 999_500 -> "${Math.round(sats / 1000.0)}k sats"
+            else -> String.format(Locale.US, "%.2fM sats", sats / 1_000_000.0)
         }
     }
 

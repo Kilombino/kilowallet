@@ -9,7 +9,7 @@ import org.junit.Test
 class BlocksFormatTest {
 
     private fun block(weight: Long, sewage: Double?, grade: String?) =
-        RecentBlock(987397, "00", 0, 600, weight, 798, weight / 8000.0, "Kilombino", grade, null, sewage, null)
+        RecentBlock(987397, "00", 0, 600, weight, 798, null, weight / 8000.0, "Kilombino", grade, null, sewage, null)
 
     private fun lv(b: RecentBlock) = WidgetFormat.jarLevels(b.weight, b.sewagePct, 800_000)
 
@@ -29,11 +29,24 @@ class BlocksFormatTest {
     }
 
     @Test fun feeRow() {
-        assertEquals("2 · clean 0.99 sat/vB", WidgetFormat.feeRow(2.0, 0.99, true))
-        assertEquals("1.5 sat/vB · clean: any fee fits", WidgetFormat.feeRow(1.5, 0.1, false))
-        assertEquals("15 sat/vB", WidgetFormat.feeRow(15.0, null, null))
-        assertEquals("clean 3.2 sat/vB", WidgetFormat.feeRow(null, 3.24, true))
-        assertNull(WidgetFormat.feeRow(null, null, null))
+        assertEquals("0.99 sat/vB · fits 222 txs", WidgetFormat.feeRow(0.99, true, 0.1, 222))
+        // Room for every clean transaction: the relay minimum is enough.
+        assertEquals("0.10 sat/vB · fits 1,204 txs", WidgetFormat.feeRow(0.5, false, 0.1, 1204))
+        assertEquals("3 sat/vB", WidgetFormat.feeRow(3.01, true, null, null))
+        assertNull(WidgetFormat.feeRow(null, null, null, 222))
+    }
+
+    @Test fun agoAndFees() {
+        assertEquals("just now", WidgetFormat.ago(20))
+        assertEquals("7 min ago", WidgetFormat.ago(7 * 60 + 30))
+        assertEquals("54 min ago", WidgetFormat.ago(54 * 60))
+        assertEquals("2 h ago", WidgetFormat.ago(2 * 3600 + 100))
+        assertEquals("100k sats", WidgetFormat.fees(100_200, false))
+        assertEquals("237k sats", WidgetFormat.fees(236_800, false))
+        assertEquals("850 sats", WidgetFormat.fees(850, false))
+        assertEquals("1.24M sats", WidgetFormat.fees(1_240_000, false))
+        assertEquals("0.00237 BTC", WidgetFormat.fees(236_800, true))
+        assertEquals("0 sats", WidgetFormat.fees(0, false))
     }
 
     @Test fun pools() {

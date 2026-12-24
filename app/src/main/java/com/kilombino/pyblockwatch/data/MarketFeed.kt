@@ -58,6 +58,10 @@ data class MarketData(
     val cleanFeeFull: Boolean? = null,
     /** The usual next-block fee rate (sat/vB), spam included, as the explorer recommends it. */
     val nextBlockFee: Double? = null,
+    /** How many transactions that clean next block holds (the mining node's template). */
+    val cleanBlockTxs: Long? = null,
+    /** The node's minimum relay fee (sat/vB): what gets in while the clean block has room. */
+    val minRelayFee: Double? = null,
 ) {
     /** Price of one XBT in [fiat] (a [Fiat] code), or null when there is no price or rate. */
     fun xbtIn(fiat: String): Double? = when (fiat) {
@@ -90,6 +94,8 @@ data class RecentBlock(
     val interval: Long?,
     val weight: Long,
     val txCount: Long?,
+    /** Fees the block paid its miner, in sats (null with an older server). */
+    val totalFees: Long? = null,
     val fullPct: Double,
     val pool: String?,
     /** pristine, tainted, foul or raw; null while unknown. */
@@ -266,6 +272,8 @@ object MarketFeed {
             cleanFee = o.num("cleanFee")?.takeIf { it >= 0 },
             cleanFeeFull = if (o.has("cleanFeeFull") && !o.isNull("cleanFeeFull")) o.optBoolean("cleanFeeFull") else null,
             nextBlockFee = o.num("nextBlockFee")?.takeIf { it >= 0 },
+            cleanBlockTxs = o.num("cleanBlockTxs")?.toLong()?.takeIf { it >= 0 },
+            minRelayFee = o.num("minRelayFee")?.takeIf { it >= 0 },
         )
     }
 
@@ -281,6 +289,7 @@ object MarketFeed {
             interval = b.num("interval")?.toLong(),
             weight = weight,
             txCount = b.num("txCount")?.toLong(),
+            totalFees = b.num("totalFees")?.toLong()?.takeIf { it >= 0 },
             fullPct = b.num("fullPct") ?: (weight / 8000.0),
             pool = b.str("pool")?.takeIf { it.isNotBlank() },
             grade = grade,
