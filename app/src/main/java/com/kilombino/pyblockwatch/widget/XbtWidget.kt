@@ -134,10 +134,6 @@ class XbtWidget : AppWidgetProvider() {
         private const val FULL_MIN_WIDTH_DP = 180
         private const val FULL_MIN_HEIGHT_DP = 100
         private const val LARGE_MIN_HEIGHT_DP = 250
-        /** Fully expanded: the large widget with the newest blocks under it (one row). */
-        private const val HUGE_MIN_HEIGHT_DP = 430
-        /** Taller: two rows of five (ten blocks). */
-        private const val TALL_MIN_HEIGHT_DP = 560
 
         private enum class Size { SMALL, FULL, LARGE, HUGE, TALL, XTALL }
 
@@ -145,11 +141,28 @@ class XbtWidget : AppWidgetProvider() {
         private const val ROW = 5
         private const val CUBE_W = 112
         private const val CUBE_H = 104
-        /** Height of a cube's picture: two rows at [Size.TALL] just fit; with more room they grow. */
-        private const val CUBE_DP_TALL = 36f
-        private const val CUBE_DP_XTALL = 62f
-        /** Taller still (a full-screen widget): the same two rows, cubes and lines bigger. */
-        private const val XTALL_MIN_HEIGHT_DP = 640
+        /** Height of a cube's picture: small where the rows just fit; with more room they grow. */
+        private const val CUBE_DP_SMALL = 36f
+        private const val CUBE_DP_BIG = 62f
+
+        /**
+         * The heights (dp) from which the blocks show: one row ([Size.HUGE]), two rows ([Size.TALL])
+         * and two rows with bigger cubes and lines ([Size.XTALL]). Worked out from what the large
+         * layout needs, its text growing with the phone's font size, so the five lines under each
+         * cube and the footer always fit: a launcher only gets a layout it has the height for.
+         * Measured on the emulator at font scale 1: everything above the blocks plus the footer
+         * takes ~375 dp, a row ~100 dp (36 dp cube, 5 lines of 9 sp, margin), 56 dp more for the
+         * bigger cubes and lines of two rows.
+         */
+        internal fun blockThresholds(fontScale: Float): Triple<Float, Float, Float> {
+            val fs = fontScale.coerceIn(0.8f, 2f)
+            val base = 290f * fs + 85f
+            val row = CUBE_DP_SMALL + 58f * fs + 6f
+            val huge = base + row
+            val tall = base + 2 * row
+            val xtall = tall + 2 * (CUBE_DP_BIG - CUBE_DP_SMALL) + 2 * 58f * fs * (10.5f / 9f - 1f) + 10f
+            return Triple(huge, tall, xtall)
+        }
         /** How long the slide of a new block takes, plus a margin: no second copy is written meanwhile. */
         private const val SLIDE_MS = 1_500L
 
@@ -165,6 +178,12 @@ class XbtWidget : AppWidgetProvider() {
                 intArrayOf(R.id.jimgb_0_0, R.id.jimgb_0_1, R.id.jimgb_0_2, R.id.jimgb_0_3, R.id.jimgb_0_4)),
             arrayOf(intArrayOf(R.id.jimga_1_0, R.id.jimga_1_1, R.id.jimga_1_2, R.id.jimga_1_3, R.id.jimga_1_4),
                 intArrayOf(R.id.jimgb_1_0, R.id.jimgb_1_1, R.id.jimgb_1_2, R.id.jimgb_1_3, R.id.jimgb_1_4)),
+        )
+        private val COL = arrayOf(
+            arrayOf(intArrayOf(R.id.jcola_0_0, R.id.jcola_0_1, R.id.jcola_0_2, R.id.jcola_0_3, R.id.jcola_0_4),
+                intArrayOf(R.id.jcolb_0_0, R.id.jcolb_0_1, R.id.jcolb_0_2, R.id.jcolb_0_3, R.id.jcolb_0_4)),
+            arrayOf(intArrayOf(R.id.jcola_1_0, R.id.jcola_1_1, R.id.jcola_1_2, R.id.jcola_1_3, R.id.jcola_1_4),
+                intArrayOf(R.id.jcolb_1_0, R.id.jcolb_1_1, R.id.jcolb_1_2, R.id.jcolb_1_3, R.id.jcolb_1_4)),
         )
         private val TXT = arrayOf(
             arrayOf(intArrayOf(R.id.jtxta_0_0, R.id.jtxta_0_1, R.id.jtxta_0_2, R.id.jtxta_0_3, R.id.jtxta_0_4),
@@ -188,23 +207,26 @@ class XbtWidget : AppWidgetProvider() {
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Android 12+: the launcher picks the layout from the widget's real size.
                 val jars = jarsStep(ctx, m)
+                val (hugeH, tallH, xtallH) = blockThresholds(ctx.resources.configuration.fontScale)
                 RemoteViews(mapOf(
                     SizeF(110f, 40f) to build(ctx, m, fiat, Size.SMALL),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), FULL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.FULL),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), LARGE_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.LARGE),
-                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), HUGE_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.HUGE, jars),
-                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), TALL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.TALL, jars),
-                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), XTALL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.XTALL, jars),
+                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), hugeH) to build(ctx, m, fiat, Size.HUGE, jars),
+                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), tallH) to build(ctx, m, fiat, Size.TALL, jars),
+                    SizeF(FULL_MIN_WIDTH_DP.toFloat(), xtallH) to build(ctx, m, fiat, Size.XTALL, jars),
                 ))
             } else {
                 val o = mgr.getAppWidgetOptions(id)
+                // In portrait a launcher lays the widget out minWidth wide and maxHeight high.
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110))
+                val (hugeH, tallH, xtallH) = blockThresholds(ctx.resources.configuration.fontScale)
                 val size = when {
                     w < FULL_MIN_WIDTH_DP || h < FULL_MIN_HEIGHT_DP -> Size.SMALL
-                    h >= XTALL_MIN_HEIGHT_DP -> Size.XTALL
-                    h >= TALL_MIN_HEIGHT_DP -> Size.TALL
-                    h >= HUGE_MIN_HEIGHT_DP -> Size.HUGE
+                    h >= xtallH -> Size.XTALL
+                    h >= tallH -> Size.TALL
+                    h >= hugeH -> Size.HUGE
                     h >= LARGE_MIN_HEIGHT_DP -> Size.LARGE
                     else -> Size.FULL
                 }
@@ -317,11 +339,13 @@ class XbtWidget : AppWidgetProvider() {
                     smallCube(step, b)?.let { v.setImageViewBitmap(img, it) }
                     // Android 12+: the cube's height per size (older ones keep the layout's).
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) v.setViewLayoutHeight(img,
-                        if (size == Size.TALL) CUBE_DP_TALL else CUBE_DP_XTALL, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                        if (big) CUBE_DP_BIG else CUBE_DP_SMALL, android.util.TypedValue.COMPLEX_UNIT_DIP)
                     val txt = TXT[k][r][i]
                     v.setTextViewTextSize(txt, android.util.TypedValue.COMPLEX_UNIT_SP, if (big) 10.5f else 9f)
                     v.setTextViewText(txt, if (b == null) "" else jarColumn(ctx, b, false, inBtc, nowS))
-                    if (b != null) blockLink(ctx, v, txt, 40 + k * 10 + r * ROW + i, b, blocks.first().height)
+                    // The whole column (cube and lines) opens the block: a tap on the cube alone used
+                    // to fall through to the widget's own tap, which opens the wallet.
+                    if (b != null) blockLink(ctx, v, COL[k][r][i], 40 + k * 10 + r * ROW + i, b, blocks.first().height)
                 }
             }
             if (step.slide) v.setDisplayedChild(R.id.jars_flipper, step.child)
