@@ -35,6 +35,26 @@ account. Apache-2.0, reproducible, and every line of cryptography is in this rep
 
 ---
 
+## Installing
+
+Get the APK from [Releases](https://github.com/Kilombino/kilowallet/releases), from our
+F-Droid repository ([fdroid.kilombino.com](https://fdroid.kilombino.com/), add it with the QR there) or from Zapstore. Updates from
+any of them install over each other: they are the same APK with the same signature.
+
+**Play Protect may say "Harmful app blocked".** On some phones Google's servers flag
+the app when it is installed from outside the Play Store, and Google doesn't say why. The
+check on the phone itself finds nothing harmful. The likely triggers are the built-in
+updater (it downloads the new APK from this repository's releases) and the bundled Tor
+client, both of which the wallet needs. Tap **More details → Install anyway**, or install
+through F-Droid or Zapstore. GrapheneOS and other phones without Play Protect don't show
+the warning.
+
+**Check what you install.** Each release lists the SHA-256 of the signed APK, and the
+APK is reproducible from the tagged source (see `README-REPRODUCIBLE.md`). The signing
+certificate never changes; its SHA-256 is
+`b8d7ad679fbfbe39f5640bce01d675347f52b27b7ae6f3731d2ad982c92ef135`
+(AppVerifier or `apksigner verify --print-certs` show it).
+
 ## What it does
 
 - **Watch or spend.** Import an xpub to watch read-only, or create a spending (hot)
