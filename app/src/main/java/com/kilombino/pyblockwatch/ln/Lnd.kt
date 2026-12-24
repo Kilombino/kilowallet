@@ -640,11 +640,16 @@ object Lnd {
      * that pay its own addresses, so one that pays elsewhere (a channel closed to the BTC
      * wallet) stays "unconfirmed" in LND for good; the explorer knows better.
      */
-    fun explorerConfirmations(txids: List<String>): Map<String, Int> {
+    fun explorerConfirmations(ctx: android.content.Context, txids: List<String>): Map<String, Int> {
         if (txids.isEmpty()) return emptyMap()
+        // The same way as the address lookups ([com.kilombino.pyblockwatch.chain.Tor.forLookup]):
+        // through Tor with the setting on, nothing at all if Tor is wanted and not there.
+        val proxy = runCatching { com.kilombino.pyblockwatch.chain.Tor.forLookup(ctx) }.getOrElse { return emptyMap() }
+        val timeout = if (proxy != null) 30_000 else 10_000
         fun get(path: String): String {
-            val c = (java.net.URL("https://mempool.kilombino.com/api$path").openConnection() as java.net.HttpURLConnection)
-                .apply { connectTimeout = 10_000; readTimeout = 10_000 }
+            val u = java.net.URL("https://mempool.kilombino.com/api$path")
+            val c = ((proxy?.let { u.openConnection(it) } ?: u.openConnection()) as java.net.HttpURLConnection)
+                .apply { connectTimeout = timeout; readTimeout = timeout }
             return try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
         }
         val tip = runCatching { get("/blocks/tip/height").trim().toInt() }.getOrNull() ?: return emptyMap()

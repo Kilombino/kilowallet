@@ -439,7 +439,7 @@ private fun FundSheet(accent: Color, onTx: (String) -> Unit) {
                 withContext(Dispatchers.IO) {
                     val list = Lnd.transactions()
                     // Those LND cannot follow (they pay elsewhere): ask the explorer.
-                    val ext = Lnd.explorerConfirmations(list.filter { it.confirmations == 0 }.map { it.txid })
+                    val ext = Lnd.explorerConfirmations(ctxF, list.filter { it.confirmations == 0 }.map { it.txid })
                     // A close paid to another address moves nothing in the node's wallet: show
                     // what left the channel, as a payment out.
                     val settled = runCatching { Lnd.closedSettled() }.getOrDefault(emptyMap())
@@ -636,11 +636,8 @@ private fun ReusableOffer(accent: Color) {
         err?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
         offer?.let { o ->
             Spacer(Modifier.height(8.dp))
-            val copier = rememberCopier()
-            // Offers have no checksum: upper case makes a denser QR code.
-            Column(Modifier.fillMaxWidth().clickable { copier.copy(o) }, horizontalAlignment = Alignment.CenterHorizontally) { QrImage(o.uppercase(), 240) }
-            Text(o.take(40) + "…", style = MaterialTheme.typography.bodySmall, color = TextSoft, modifier = Modifier.clickable { copier.copy(o) })
-            TextButton(onClick = { copier.copy(o) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
+            // Offers have no checksum: upper case makes a denser QR code. Checked before it is shown or copied.
+            PayCodeBlock(o, accent)
         }
     }
 }
@@ -696,10 +693,7 @@ private fun ReceiveLn(accent: Color, ready: Boolean) {
         err?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
         invoice?.let { inv ->
             Spacer(Modifier.height(8.dp))
-            val copier = rememberCopier()
-            Column(Modifier.fillMaxWidth().clickable { copier.copy(inv) }, horizontalAlignment = Alignment.CenterHorizontally) { QrImage(inv.uppercase(), 240) }
-            Text(inv.take(40) + "…", style = MaterialTheme.typography.bodySmall, color = TextSoft, modifier = Modifier.clickable { copier.copy(inv) })
-            TextButton(onClick = { copier.copy(inv) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
+            PayCodeBlock(inv, accent)
             Explain("Keep the app open until it is paid. Valid for one hour.")
         }
     }
@@ -755,6 +749,13 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                     val inv = text.removePrefix("lightning:")
                     // A BOLT 12 offer, alone or in a bitcoin: link (lno=…).
                     val offer = Regex("(?i)\\blno1[0-9a-z]+").find(inv)?.value
+                    // A damaged code says so here: LND's decode lets a broken offer through, and
+                    // only the payment then fails ("invalid incomplete group").
+                    val code = offer ?: inv
+                    com.kilombino.pyblockwatch.ln.PayCode.problem(code)?.let {
+                        msg = com.kilombino.pyblockwatch.ln.PayCode.payMessage(it, com.kilombino.pyblockwatch.ln.PayCode.kind(code)) to false
+                        return@launch
+                    }
                     if (offer != null) {
                         busy = true
                         runCatching { withContext(Dispatchers.IO) { Lnd.decodeOffer(offer.lowercase()) } }

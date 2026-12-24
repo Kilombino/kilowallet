@@ -500,11 +500,16 @@ private fun ArkReceiveSheet(
             }
             Spacer(Modifier.height(6.dp))
             val copier = rememberCopier()
-            if (!paid) androidx.compose.foundation.layout.Box(Modifier.clickable { copier.copy(text) }) { QrImage(if (label.contains("Lightning")) text.uppercase() else text, 230) }
+            // A Lightning invoice or offer that doesn't hold together is neither shown nor copied.
+            val broken = remember(text) { com.kilombino.pyblockwatch.ln.PayCode.problem(text) }
+            if (broken != null) Text(com.kilombino.pyblockwatch.ln.PayCode.copyMessage(broken, com.kilombino.pyblockwatch.ln.PayCode.kind(text)),
+                style = MaterialTheme.typography.bodySmall, color = Bad)
+            if (!paid && broken == null) androidx.compose.foundation.layout.Box(Modifier.clickable { copier.copy(text) }) { QrImage(if (label.contains("Lightning")) text.uppercase() else text, 230) }
             Spacer(Modifier.height(6.dp))
-            Text(text, style = MaterialTheme.typography.bodySmall, color = TextMain, modifier = Modifier.clickable { copier.copy(text) })
+            if (broken == null) Text(text, style = MaterialTheme.typography.bodySmall, color = TextMain, modifier = Modifier.clickable { copier.copy(text) })
+            copier.refused?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Bad) }
             Row {
-                TextButton(onClick = { copier.copy(text) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
+                if (broken == null) TextButton(onClick = { copier.copy(text) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
                 if (label.contains("BOLT12")) TextButton(onClick = {
                     run("Disabling the offer…" to { Ark.disableOffer(); "" }) { shown = null }
                 }) { Text("DISABLE", color = TextSoft) }
