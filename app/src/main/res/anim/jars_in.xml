@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A new block: the row comes in one jar (a fifth of its width) to the right of where it was. -->
+<!-- A new block: the row comes in one cube (a fifth of its width) to the right of where it was. -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:anim/decelerate_interpolator"
     android:shareInterpolator="true">

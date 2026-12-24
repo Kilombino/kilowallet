@@ -133,19 +133,19 @@ class XbtWidget : AppWidgetProvider() {
         private const val FULL_MIN_WIDTH_DP = 180
         private const val FULL_MIN_HEIGHT_DP = 100
         private const val LARGE_MIN_HEIGHT_DP = 250
-        /** Fully expanded: the large widget with the jars of the last blocks under it. */
+        /** Fully expanded: the large widget with the cubes of the last blocks under it. */
         private const val HUGE_MIN_HEIGHT_DP = 430
 
         private enum class Size { SMALL, FULL, LARGE, HUGE }
 
-        /** Jars in the row, the newest on the left. */
+        /** Cubes in the row, the newest on the left. */
         private const val JARS = 5
-        private const val JARS_W = 640
-        private const val JARS_H = 150
+        private const val JARS_W = 720
+        private const val JARS_H = 158
         /** How long the slide of a new block takes, plus a margin: no second copy is written meanwhile. */
         private const val SLIDE_MS = 1_500L
 
-        /** Which copy of the jars' row (0 or 1) shows, and for which newest block; per process and in prefs. */
+        /** Which copy of the cubes' row (0 or 1) shows, and for which newest block; per process and in prefs. */
         private const val PREFS = "xbt_widget"
         private const val KEY_CHILD = "jars_child"
         private const val KEY_TIP = "jars_tip"
@@ -194,7 +194,7 @@ class XbtWidget : AppWidgetProvider() {
         }
 
         /**
-         * What the jars' row does on this render. [slide]: a newer block than the one drawn, so the
+         * What the cubes' row does on this render. [slide]: a newer block than the one drawn, so the
          * new row goes into the hidden copy ([child]) and slides in. Otherwise both copies get the
          * same row and the shown one stays put: re-showing a ViewFlipper's child replays its
          * animation, and whichever copy a launcher shows after rebuilding the widget is right.
@@ -214,7 +214,7 @@ class XbtWidget : AppWidgetProvider() {
                 slidAt = System.currentTimeMillis()
             }
             if (drawn != tip) p.edit().putInt(KEY_CHILD, child).putLong(KEY_TIP, tip).apply()
-            val bmp = runCatching { JarArt.draw(blocks.take(JARS), JARS, JARS_W, JARS_H, m.blockWeightLimit ?: 800_000L) }.getOrNull()
+            val bmp = runCatching { CubeArt.draw(blocks.take(JARS), JARS, JARS_W, JARS_H, m.blockWeightLimit ?: 800_000L) }.getOrNull()
             return JarsStep(child, slide, bmp)
         }
 
@@ -227,7 +227,7 @@ class XbtWidget : AppWidgetProvider() {
             t.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             t.append("\n").append(WidgetFormat.shortPool(b.pool))
             t.append("\n")
-            if (b.grade != null) colored(t, WidgetFormat.gradeText(b.grade, b.sewagePct), JarArt.gradeColor(b.grade))
+            if (b.grade != null) colored(t, WidgetFormat.gradeText(b.grade, b.sewagePct), CubeArt.gradeColor(b.grade))
             else t.append("not graded")
             t.append("\n").append(String.format(Locale.US, "%.1f%% full", b.fullPct))
             t.append("\n").append(b.interval?.let { "+" + WidgetFormat.interval(it) } ?: "")
@@ -345,7 +345,7 @@ class XbtWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.block, m?.height?.let { String.format(Locale.US, "#%,d", it) } ?: "–")
             v.setTextViewText(R.id.updated, if (m == null) MarketFeed.SOURCE else {
                 val t = DateFormat.getTimeInstance(DateFormat.MEDIUM, Locale.US).format(Date(m.fetchedMs))
-                // Fully expanded, the jars' grades are credited here (cesspool.lol asks for it).
+                // Fully expanded, the cubes' grades are credited here (cesspool.lol asks for it).
                 MarketFeed.SOURCE + (if (size == Size.HUGE && m.recentBlocks != null) " · grades cesspool.lol" else "") +
                     " · " + (if (MarketFeed.isStale(m)) "⚠ last data $t" else "updated $t")
             })
@@ -357,7 +357,7 @@ class XbtWidget : AppWidgetProvider() {
                     val cut = fee.indexOf("clean")
                     if (cut < 0) ft.append(fee) else {
                         ft.append(fee.substring(0, cut))
-                        colored(ft, fee.substring(cut), JarArt.gradeColor("pristine"))
+                        colored(ft, fee.substring(cut), CubeArt.gradeColor("pristine"))
                     }
                     v.setTextViewText(R.id.fee, ft)
                     link(R.id.fee_row, "Fees, on the explorer", explorer)

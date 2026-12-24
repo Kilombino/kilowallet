@@ -268,3 +268,39 @@ private fun TxAdder(accent: Color, add: (String, Int) -> String?) {
     }
     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn) }
 }
+
+/**
+ * Settings → Widget: whether the BTC widget is on the home screen, and a button that asks the
+ * launcher to add it (AppWidgetManager.requestPinAppWidget); how to add it by hand when the
+ * launcher doesn't let apps do that.
+ */
+@Composable
+internal fun WidgetSettingsRow(accent: Color) {
+    val ctx = LocalContext.current
+    val mgr = remember { ctx.getSystemService(android.appwidget.AppWidgetManager::class.java) }
+    val component = remember { android.content.ComponentName(ctx, com.kilombino.pyblockwatch.widget.XbtWidget::class.java) }
+    var placed by remember { mutableStateOf(0) }
+    // Looked at again every few seconds: the launcher adds it after the app asked, or the user removes it.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            placed = runCatching { mgr?.getAppWidgetIds(component)?.size ?: 0 }.getOrDefault(0)
+            kotlinx.coroutines.delay(2_000)
+        }
+    }
+    val canPin = runCatching { mgr?.isRequestPinAppWidgetSupported == true }.getOrDefault(false)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Widget", style = MaterialTheme.typography.bodyMedium, color = TextMain)
+            Explain(when (placed) {
+                0 -> "Not on your home screen."
+                1 -> "On your home screen."
+                else -> "On your home screen {0} times.".replace("{0}", placed.toString())
+            })
+        }
+        if (canPin) TextButton(onClick = { runCatching { mgr?.requestPinAppWidget(component, null, null) } }) {
+            Text(if (placed == 0) "ADD" else "ADD ANOTHER", color = accent, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Explain("Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.")
+    if (!canPin) Explain("Your launcher does not let apps add widgets: long-press the home screen → Widgets → Kilowallet.")
+}

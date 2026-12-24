@@ -2869,5 +2869,10 @@
 "The block, on the explorer": "El bloc, a l'explorador",
 "The transaction, on the explorer": "La transacció, a l'explorador",
 "This block's sewage, on cesspool.lol": "Les aigües residuals d'aquest bloc, a cesspool.lol",
-"Fees, on the explorer": "Les comissions, a l'explorador"
+"Fees, on the explorer": "Les comissions, a l'explorador",
+"Not on your home screen.": "No és a la teva pantalla d'inici.",
+"On your home screen.": "És a la teva pantalla d'inici.",
+"On your home screen {0} times.": "És {0} vegades a la teva pantalla d'inici.",
+"ADD ANOTHER": "AFEGEIX-NE UN ALTRE",
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Estira'l a la mida màxima (mantén-lo premut i arrossega'n les vores) per veure els últims blocs i la comissió neta."
 }

@@ -2842,5 +2842,10 @@
 "The block, on the explorer": "该区块，在浏览器中",
 "The transaction, on the explorer": "该交易，在浏览器中",
 "This block's sewage, on cesspool.lol": "该区块的污水，在 cesspool.lol",
-"Fees, on the explorer": "手续费，在浏览器中"
+"Fees, on the explorer": "手续费，在浏览器中",
+"Not on your home screen.": "不在你的主屏幕上。",
+"On your home screen.": "已在你的主屏幕上。",
+"On your home screen {0} times.": "在你的主屏幕上 {0} 个。",
+"ADD ANOTHER": "再添加一个",
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "把它拉到最大尺寸（长按后拖动边缘）即可看到最近的区块和干净手续费。"
 }

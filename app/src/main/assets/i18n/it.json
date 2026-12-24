@@ -2853,5 +2853,10 @@
 "The block, on the explorer": "Il blocco, sull'explorer",
 "The transaction, on the explorer": "La transazione, sull'explorer",
 "This block's sewage, on cesspool.lol": "Le acque reflue di questo blocco, su cesspool.lol",
-"Fees, on the explorer": "Le commissioni, sull'explorer"
+"Fees, on the explorer": "Le commissioni, sull'explorer",
+"Not on your home screen.": "Non è nella tua schermata home.",
+"On your home screen.": "È nella tua schermata home.",
+"On your home screen {0} times.": "È {0} volte nella tua schermata home.",
+"ADD ANOTHER": "AGGIUNGINE UN ALTRO",
+"Stretch it to its largest size (long-press it, then drag its edges) to see the last blocks and the clean fee.": "Allargalo alla dimensione massima (tienilo premuto e trascina i bordi) per vedere gli ultimi blocchi e la commissione pulita."
 }

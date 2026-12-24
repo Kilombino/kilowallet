@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The row before the new block slides one jar to the right as it fades: its last jar leaves. -->
+<!-- The row before the new block slides one jar to the right as it fades: its last cube leaves. -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:anim/decelerate_interpolator"
     android:shareInterpolator="true">

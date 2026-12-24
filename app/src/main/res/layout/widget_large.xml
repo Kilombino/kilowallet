@@ -28,7 +28,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
-        <!-- Fully expanded, the converter moves up here to leave the room to the jars. -->
+        <!-- Fully expanded, the converter moves up here to leave the room to the blocks. -->
         <TextView
             android:id="@+id/convert_small"
             android:layout_width="wrap_content"
@@ -406,7 +406,7 @@
             android:textColor="@color/widget_ink"
             android:textSize="12sp" />
     </LinearLayout>
-    <!-- The last blocks as jars (fully expanded widget only). Two copies of the row: when a block
+    <!-- The last blocks as glass cubes (fully expanded widget only). Two copies of the row: when a block
          arrives the new one slides in over the old one (ViewFlipper animations). -->
     <LinearLayout
         android:id="@+id/jars_box"
