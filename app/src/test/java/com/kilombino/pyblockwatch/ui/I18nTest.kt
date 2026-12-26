@@ -591,4 +591,39 @@ class I18nTest {
         assertEquals("▾ 12 monedas", I18n.tr("▾ 12 coins"))
         I18n.lang.value = I18n.EN
     }
+
+    /** 1.8.0: RELEASE MY COIN and the JoinMarket tab's tabs, as the code builds them, in every language. */
+    @Test fun releaseAndJamTabsTexts() {
+        val shown = listOf(HELD_COIN_WARNING, HELD_COIN_PAY_WARNING, RELEASE_EXPLAINED, RELEASE_MANY_EXPLAINED, RELEASE_PAY_EXPLAINED,
+            "Held by a Kilojoin round", "held by a round you signed whose time is over: tap to free it and use it",
+            "held by a round you signed: it can be released from 14:05", "Use a coin held by a Kilojoin round?",
+            "That round can't be released yet.", "FREE IT AND USE IT", "KEEP IT HELD", "CONTINUE TO SEND",
+            "Releasing a coin held by a Kilojoin round: this sends it to a new address of your own. " +
+                "The round's transaction can then never go out; it ends here once this one is 6 blocks deep.",
+            "Your coin is on its way back",
+            "Once this transaction is 6 blocks deep the round can never go out, and it ends. Follow it in the coinjoin tab.",
+            "Releasing your coin: the transaction that moves it back to your wallet has 3 of 6 confirmations. At 6 the round can never go out, and it ends.",
+            "Releasing your coins: the transaction that moves them back to your wallet has 0 of 6 confirmations. At 6 the round can never go out, and it ends.",
+            "Your coin is safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. " +
+                "It is free once it confirms, or once a coin of the round is spent elsewhere.",
+            "You can release it yourself from 2026-12-27 09:30: an hour after the time to sign, in case the last signatures are on their way.",
+            "Release your coin?", "Release your coins?", "RELEASE MY COIN", "RELEASE MY COINS",
+            "MOVE MY COIN TO A NEW ADDRESS", "MOVE MY COINS TO A NEW ADDRESS",
+            "Signed · releasing your coin · 3/6", "Signed · releasing your coins · 0/6",
+            "ALL JARS", "5 JARS", "EARNINGS", "12 coins · tap one for its details", "⛏ mined reward",
+            "Blueberry · receive", "Apricot · change",
+            "No addresses looked at yet: pull down to refresh.", "5 used · 2 with balance · 3 unused",
+            "#3 · used · has balance", "#4 · used · empty now", "#5 · unused", "▸ 2 coins",
+            "Tap a jar to see its activity, coins and addresses above.", "Earns · Cherry")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+            // Names some languages keep as they are (JoinMarket's own word): there all the same.
+            val o = JSONObject(File(dir, "$l.json").readText())
+            listOf("BONDS", "fidelity bonds", "🔒 fidelity bond").forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k)) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Firmado · liberando tu moneda · 3/6", I18n.tr("Signed · releasing your coin · 3/6"))
+        assertEquals("LIBERAR MI MONEDA", I18n.tr("RELEASE MY COIN"))
+    }
 }
