@@ -35,6 +35,14 @@ class LnOtherChainTest {
         assertEquals("bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr", at("m/86'/0'/0'/0", ScriptType.P2TR, 0))
         assertEquals("bc1p3qkhfews2uk44qtvauqyr2ttdsw7svhkl9nkm9s9c3x4ax5h60wqwruhk7", at("m/86'/0'/0'/1", ScriptType.P2TR, 0))
         assertEquals("37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf", at("m/49'/0'/0'/0", ScriptType.P2SH_P2WPKH, 0))
+        // what LND itself reports for these words (regtest node made from LnSeed.masterXprv): its accounts and first addresses
+        val lm = LnOtherChain.master(seed)
+        assertEquals("09a8c2216acf3ffe3955e1063b1ddf2ec0bf6b2fea479ddea5a3f1af5b8c2ea4", LnOtherChain.key(lm, "m/86'/0'/0'/0", ScriptType.P2TR, 0).script.copyOfRange(2, 34).joinToString("") { "%02x".format(it) })
+        assertEquals("8605cd38e2d2084fd528fc895cd462bcaa5c4833", LnOtherChain.key(lm, "m/84'/0'/0'/0", ScriptType.P2WPKH, 0).script.copyOfRange(2, 22).joinToString("") { "%02x".format(it) })
+        assertEquals("c85f5660d581e6e04132b15fe74fe8b85f6bf1b5", LnOtherChain.key(lm, "m/49'/0'/0'/0", ScriptType.P2SH_P2WPKH, 0).script.copyOfRange(2, 22).joinToString("") { "%02x".format(it) })
+        // BIP-49 change is P2WPKH in btcwallet (LND lists that account as HYBRID_NESTED_WITNESS_PUBKEY_HASH)
+        assertEquals(ScriptType.P2WPKH, LnOtherChain.BRANCHES.single { it.first == "m/49'/0'/0'/1" }.second)
+        assertEquals(ScriptType.P2SH_P2WPKH, LnOtherChain.BRANCHES.single { it.first == "m/49'/0'/0'/0" }.second)
         assertEquals(LnOtherChain.BRANCHES.map { it.first }.toSet(),
             setOf("m/84'/0'/0'/0", "m/84'/0'/0'/1", "m/49'/0'/0'/0", "m/49'/0'/0'/1", "m/86'/0'/0'/0", "m/86'/0'/0'/1"))
     }
@@ -108,7 +116,7 @@ class LnOtherChainTest {
     @Test fun sweepIsSignedTheSha256Way() {
         val m = LnOtherChain.master(seed)
         val keys = listOf(LnOtherChain.key(m, "m/86'/0'/0'/0", ScriptType.P2TR, 1), LnOtherChain.key(m, "m/84'/0'/0'/0", ScriptType.P2WPKH, 4),
-            LnOtherChain.key(m, "m/49'/0'/0'/1", ScriptType.P2SH_P2WPKH, 0))
+            LnOtherChain.key(m, "m/49'/0'/0'/0", ScriptType.P2SH_P2WPKH, 0))
         val coins = keys.mapIndexed { i, k -> LnOtherChain.Coin(k, "%064x".format(i + 7), i, 40_000L + i, 900_000) }
         val to = Address.decodeToScriptPubKey("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
         val fee = LnOtherChain.fee(coins, to, 2.0)

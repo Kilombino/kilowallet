@@ -13,7 +13,8 @@ import com.kilombino.pyblockwatch.crypto.TxParse
  * SIGHASH_DEFAULT; never the unified opt-in, which that chain does not know).
  *
  * LND's on-chain wallet (btcwallet, coin type 0) uses its default accounts: BIP-84 (p2wkh), BIP-49 (np2wkh)
- * and BIP-86 (p2tr, what FUND hands out), each with receive (0) and change (1) branches. The node's BTC
+ * and BIP-86 (p2tr, what FUND hands out), each with receive (0) and change (1) branches; BIP-49's change
+ * branch holds P2WPKH, not nested segwit (btcwallet's "BIP0049Plus" scope). The node's BTC
  * coins are never touched: nothing here talks to LND, and a SHA-256 coin whose outpoint also exists on BTC
  * (its funding transaction was replayed there) is left out, so the sweep could never be replayed onto the
  * node's own coins.
@@ -23,7 +24,8 @@ object LnOtherChain {
     val BRANCHES: List<Pair<String, ScriptType>> = listOf(
         "m/86'/0'/0'/0" to ScriptType.P2TR, "m/86'/0'/0'/1" to ScriptType.P2TR,
         "m/84'/0'/0'/0" to ScriptType.P2WPKH, "m/84'/0'/0'/1" to ScriptType.P2WPKH,
-        "m/49'/0'/0'/0" to ScriptType.P2SH_P2WPKH, "m/49'/0'/0'/1" to ScriptType.P2SH_P2WPKH,
+        // btcwallet's BIP-49 "plus" scope: nested segwit to receive, but plain P2WPKH for its change
+        "m/49'/0'/0'/0" to ScriptType.P2SH_P2WPKH, "m/49'/0'/0'/1" to ScriptType.P2WPKH,
     )
 
     /** One address of the node: its path and type, and the key that spends it. */
