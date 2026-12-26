@@ -124,6 +124,34 @@ object Tor {
     }
 
     /** Hook Tor into the node and Electrum connections: started the first time a .onion is used. */
+    /** Whether the user has ever set "Connect to the server through Tor" (here or in settings). */
+    fun electrumTorChosen(ctx: Context): Boolean =
+        ctx.applicationContext.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).contains(ELECTRUM_TOR)
+
+    /** The switch in "One person, one node" before it is touched (as Android's Tor). */
+    fun reminderDefault(available: Boolean, chosen: Boolean, current: Boolean): Boolean = available && (!chosen || current)
+
+    /** How a lookup at the explorer goes out ([lookupRoute]). */
+    enum class Route { DIRECT, TOR, START_TOR, NONE }
+
+    /** Lightning's lookups at mempool.kilombino.com follow the Electrum server's Tor setting, as on Android. */
+    fun lookupRoute(throughTor: Boolean, available: Boolean, running: Boolean): Route = when {
+        running -> Route.TOR
+        !throughTor -> Route.DIRECT
+        available -> Route.START_TOR
+        else -> Route.NONE
+    }
+
+    /** The proxy for such a lookup: null to go direct; throws when Tor is wanted and not up. Not on the main thread. */
+    fun forLookup(ctx: Context): java.net.Proxy? = when (lookupRoute(com.kilombino.pyblockwatch.chain.ElectrumClient.throughTor, available, running)) {
+        Route.DIRECT -> null
+        Route.TOR -> proxy(0) ?: throw java.io.IOException(NOT_UP)
+        Route.START_TOR -> { start(ctx); proxy() ?: throw java.io.IOException(NOT_UP) }
+        Route.NONE -> throw java.io.IOException(NOT_UP)
+    }
+
+    private const val NOT_UP = "Connecting through Tor is on, but Tor is not running on this computer (or did not start): nothing was sent without it."
+
     fun install(ctx: Context) {
         val app = ctx.applicationContext
         available = java.io.File(app.applicationInfo.nativeLibraryDir, "libtor.so").exists()

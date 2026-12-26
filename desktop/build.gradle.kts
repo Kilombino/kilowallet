@@ -28,8 +28,8 @@ val engineFiles = when (hostOs) {
 }
 
 /** The desktop app's own version (its betas are numbered apart from Android's). */
-val desktopVersion = "0.1.0-beta34"
-val desktopCode = 31
+val desktopVersion = "0.1.0-beta35"
+val desktopCode = 32
 
 /**
  * 🤖 ROBLO (the Roblosats client tab, roblo-client/CLIENT): on in this beta line, like Android's
@@ -85,6 +85,8 @@ val writeBuildConfig by tasks.registering {
                 |    const val ROBLO_CLIENT_SHA256: String = "$clientSha"
                 |    /** A client built for the regtest lab (debug builds only): it may reach nothing but the lab. */
                 |    const val ROBLO_LAB: Boolean = ${robloLabZip != null}
+                |    /** The widget's market feed, which the price notifications read too (Android's MARKET_API). */
+                |    const val MARKET_API: String = "https://mempool.kilombino.com/api/v1/blake2b/widget"
                 |}
                 |""".trimMargin())
         }
@@ -135,7 +137,6 @@ val jcefApi by tasks.registering(Jar::class) {
 val sharedSources by tasks.registering(Sync::class) {
     from("../app/src/main/java") {
         exclude(
-            "com/kilombino/pyblockwatch/widget/**",
             "com/kilombino/pyblockwatch/ui/QrScanner.kt",
             // No share sheet or FileProvider on the desktop: copy, save to a file, clear (src/main/kotlin).
             "com/kilombino/pyblockwatch/ui/DiagnosticsPanel.kt",
@@ -152,6 +153,8 @@ val sharedSources by tasks.registering(Sync::class) {
             // The payment chimes: Android's SoundPool there, Java Sound here (desktop ui/PaymentSound).
             "com/kilombino/pyblockwatch/ui/PaymentSound.kt",
         )
+        // The home-screen widget, less its plain-text formatting (the price and block notifications use it).
+        exclude { it.path.startsWith("com/kilombino/pyblockwatch/widget/") && it.name != "WidgetFormat.kt" }
         // The screens' Text is the app's translating one; on the desktop it also says "computer"
         // for "phone" and "password" for "fingerprint" (desktop i18n.Text, over the same tables).
         filter { line ->
@@ -168,7 +171,9 @@ sourceSets {
     // The Android app's own unit tests, run on the desktop JVM too (with the native engines loaded).
     test {
         // Less the widget's, which the desktop does not have, and Arti's (the desktop runs tor, its own Tor.kt).
-        kotlin { srcDir("../app/src/test/java"); exclude("com/kilombino/pyblockwatch/widget/**", "com/kilombino/pyblockwatch/chain/TorStateTest.kt") }
+        kotlin { srcDir("../app/src/test/java"); exclude("com/kilombino/pyblockwatch/widget/**", "com/kilombino/pyblockwatch/chain/TorStateTest.kt",
+            // Reads the phone's tables by a path relative to the app module (the desktop runs from desktop/).
+            "com/kilombino/pyblockwatch/ui/I18nPayCodeTorTest.kt") }
         resources { srcDir("../app/src/test/resources") }
     }
 }
