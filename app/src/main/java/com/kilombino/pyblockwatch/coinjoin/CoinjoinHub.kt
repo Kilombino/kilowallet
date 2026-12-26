@@ -214,6 +214,51 @@ object CoinjoinHub {
         }
     }
 
+    /** A coin of ours held by a v6 round we signed past its time ([PoolSession.State.holdOver]), not freed yet. */
+    class Held(val key: String, val releasableFrom: Long, val pay: Boolean)
+
+    /**
+     * Coins held by a signed round past its time, outpoint → its round: still out of a normal send's automatic
+     * choice ([lockedOutpoints]), but coin control offers them with a warning, and from [Held.releasableFrom] on
+     * the user may take them back ([release]). Only ever this wallet's own coins: the other members' are theirs.
+     */
+    fun heldOutpoints(ctx: Context, now: Long = System.currentTimeMillis() / 1000): Map<String, Held> {
+        load(ctx)
+        val app = ctx.applicationContext
+        return synchronized(this) {
+            sessions.values.map { it.state }.filter { !it.inHistory && it.holdOver(now) && it.freedAt == 0L }
+                .flatMap { st ->
+                    val h = Held(st.key, st.releasableFrom, runCatching { Destination.of(app, st.key) == Destination.Kind.PAY }.getOrDefault(false))
+                    st.seat.coins.map { it.outpoint to h }
+                }.toMap()
+        }
+    }
+
+    /**
+     * Frees the held round [key] by hand ([PoolSession.release]), past its grace: its coins are then the user's to
+     * move. Blocking (the session's lock): never on the main thread.
+     */
+    fun release(ctx: Context, key: String): Boolean {
+        load(ctx)
+        return session(key)?.let { runCatching { it.release() }.getOrDefault(false) } ?: false
+    }
+
+    /**
+     * This wallet's transaction [txid] just spent [outpoints]: a freed round holding one of them shows "releasing"
+     * until that spend is 6 deep ([PoolSession.noteRelease]). Off the main thread.
+     */
+    fun noteSpent(ctx: Context, outpoints: Collection<String>, txid: String) {
+        if (outpoints.isEmpty()) return
+        load(ctx)
+        val set = outpoints.toSet()
+        val ss = synchronized(this) {
+            sessions.values.filter { s -> s.state.freedAt > 0 && s.state.phase == PoolSession.Phase.SIGNING &&
+                s.state.seat.coins.any { it.outpoint in set } }
+        }
+        if (ss.isEmpty()) return
+        Thread { ss.forEach { runCatching { it.noteRelease(txid) } } }.start()
+    }
+
     /** Give up the seats [keys] (their coin was just spent): the others are told, off the main thread. */
     fun leavePools(ctx: Context, keys: Collection<String>) {
         if (keys.isEmpty()) return

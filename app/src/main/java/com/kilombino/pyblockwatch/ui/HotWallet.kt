@@ -32,6 +32,7 @@ import androidx.compose.material3.SwitchDefaults
 import com.kilombino.pyblockwatch.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -501,6 +502,12 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
     var feeRate by remember { mutableStateOf("2") }
     var coinControl by remember { mutableStateOf(false) }
     val selectedOutpoints = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    // RELEASE MY COIN: the held Kilojoin round whose coins this send moves home, and MAX kept in step with the fee.
+    var releasing by remember { mutableStateOf<String?>(null) }
+    var sweep by remember { mutableStateOf(false) }
+    // A held coin tapped in coin control: asked about before it is freed and ticked.
+    var askHeld by remember { mutableStateOf<HeldUtxo?>(null) }
+    val sheetScope = rememberCoroutineScope()
     // More recipients in the same transaction (BTC only): address and amount per row.
     val extraTo = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val extraAmount = remember { androidx.compose.runtime.mutableStateListOf<String>() }
@@ -517,8 +524,34 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
         val d = com.kilombino.pyblockwatch.coinjoin.CoinjoinPayment.backToSend.value ?: return@LaunchedEffect
         com.kilombino.pyblockwatch.coinjoin.CoinjoinPayment.backToSend.value = null
         to = d.to; amount = d.amount; feeRate = d.feeRate; coinControl = d.coinControl
+        releasing = d.release; sweep = d.sweep
         selectedOutpoints.clear(); selectedOutpoints.addAll(d.selected)
         extraTo.clear(); extraTo.addAll(d.extraTo); extraAmount.clear(); extraAmount.addAll(d.extraAmount)
+    }
+    // Sending all of the ticked coins (a release): the amount follows the fee rate and the coins as they load.
+    LaunchedEffect(sweep, feeRate, state.utxos, selectedOutpoints.toList()) {
+        if (!sweep) return@LaunchedEffect
+        val sel = (state.utxos ?: return@LaunchedEffect).filter { "${it.txid}:${it.vout}" in selectedOutpoints }
+        if (sel.isNotEmpty()) amount = vm.maxSendable(feeRate.toDoubleOrNull() ?: 1.0, sel).toString()
+    }
+    askHeld?.let { h ->
+        val ctx = LocalContext.current
+        KwAlertDialog(
+            onDismissRequest = { askHeld = null },
+            title = { Text("Use a coin held by a Kilojoin round?") },
+            text = { Text(if (h.pay) HELD_COIN_PAY_WARNING else HELD_COIN_WARNING, style = MaterialTheme.typography.bodySmall) },
+            confirmButton = { TextButton(onClick = {
+                askHeld = null
+                val op = "${h.utxo.txid}:${h.utxo.vout}"
+                sheetScope.launch {
+                    if (vm.releaseHeld(listOf(h.key))) { if (op !in selectedOutpoints) selectedOutpoints.add(op) }
+                    else android.widget.Toast.makeText(ctx, com.kilombino.pyblockwatch.ui.i18n.I18n.tr("That round can't be released yet."),
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            }) { Text("FREE IT AND USE IT", color = Warn) } },
+            dismissButton = { TextButton(onClick = { askHeld = null }) { Text("KEEP IT HELD", color = TextSoft) } },
+            containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
+        )
     }
     // Each payment gets its own offer to save the destination.
     val sent = state.sendPhase is SendPhase.Sent
@@ -563,9 +596,26 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
+        if (releasing != null && state.sendPhase !is SendPhase.Sent) {
+            Text("Releasing a coin held by a Kilojoin round: this sends it to a new address of your own. " +
+                "The round's transaction can then never go out; it ends here once this one is 6 blocks deep.",
+                color = Warn, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+        }
 
         when (val phase = state.sendPhase) {
-            is SendPhase.Sent -> {
+            is SendPhase.Sent -> if (releasing != null) {
+                PaymentDone("Your coin is on its way back", "Once this transaction is 6 blocks deep the round can never go out, and it ends. " +
+                    "Follow it in the coinjoin tab.", accent)
+                Spacer(Modifier.height(6.dp))
+                Text(phase.txid, color = TextSoft, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { vm.resetSend(); onClose() },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
+                    shape = PillShape, modifier = Modifier.fillMaxWidth()) {
+                    Text("DONE", style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
                 // A payment to yourself (an exact coin, a consolidation) is not a contact.
                 // Checking every derived address is slow (pure-Kotlin EC math): once, off the main thread.
                 val own by produceState<Boolean?>(null, phase.txid) {
@@ -742,7 +792,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = amount, onValueChange = { amount = it.filter(Char::isDigit) },
+                        value = amount, onValueChange = { amount = it.filter(Char::isDigit); sweep = false },
                         label = { Text("amount (sats)", style = MaterialTheme.typography.bodySmall) },
                         textStyle = MaterialTheme.typography.bodySmall, singleLine = true,
                         modifier = Modifier.weight(2f),
@@ -867,6 +917,8 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                 }
                             }
                         }
+                        // Coins a signed Kilojoin round still holds: never picked on their own, but there to take back.
+                        HeldCoinsList(state.heldUtxos, state.selected) { askHeld = it }
                         if (selectedOutpoints.isNotEmpty()) {
                             val selSum = utxos.filter { "${it.txid}:${it.vout}" in selectedOutpoints }.sumOf { it.value }
                             Text("selected: ${BalanceUnit.amount(selSum, state.selected)}", color = accent,

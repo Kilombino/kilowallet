@@ -160,6 +160,17 @@ data class ChainState(
     val usedAddresses: Int get() = rows.size
 }
 
+/** A coin held by a signed Kilojoin round ([com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.heldOutpoints]). */
+data class HeldUtxo(
+    val utxo: com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo,
+    /** The round's seat key. */
+    val key: String,
+    /** When it may be moved (epoch seconds): an hour after the round's time to sign ended. */
+    val from: Long,
+    /** The round was a payment through a pool: moving the coin means that payment is never made. */
+    val pay: Boolean,
+)
+
 data class UiState(
     val xpub: String? = null,
     val label: String = "",
@@ -187,6 +198,11 @@ data class UiState(
     // The chain the cached [utxos] were gathered for; null when none. Guards against a stale
     // in-flight fetch repopulating the coin picker with another chain's coins.
     val utxosChain: Chain? = null,
+    /**
+     * Coins held by a Kilojoin round this wallet signed past its time (BTC): out of [utxos] and of any automatic
+     * choice, listed apart in coin control with a warning, and movable from [HeldUtxo.from] on ([releaseHeld]).
+     */
+    val heldUtxos: List<HeldUtxo> = emptyList(),
     /** "simple", "advanced", or null when the user has not chosen yet. */
     val uiMode: String? = null,
     /** "USD" or "EUR". */
@@ -1683,10 +1699,11 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val endpoint = store.endpoint(chain)
                 val pin = store.pinnedFingerprint(endpoint)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     scanner.gatherUtxos(cs.rows.filter { it.isUsed }, endpoint, pin)
-                }.let { notInCoinjoin(chain, it) }
-            }.onSuccess { u -> applyUtxos(chain, u.sortedByDescending { x -> x.value }) }
+                }
+                notInCoinjoin(chain, all) to heldIn(chain, all)
+            }.onSuccess { (u, h) -> applyUtxos(chain, u.sortedByDescending { x -> x.value }, h) }
              .onFailure { applyUtxos(chain, emptyList()) }
         }
     }
@@ -1696,9 +1713,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * re-run for the chain now selected. The reload a chain switch triggers is otherwise swallowed
      * by the [UiState.utxosLoading] guard while a fetch is still outstanding.
      */
-    private fun applyUtxos(chain: Chain, coins: List<com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo>) {
+    private fun applyUtxos(chain: Chain, coins: List<com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo>,
+                           held: List<HeldUtxo> = emptyList()) {
         _state.update {
-            if (it.selected == chain) it.copy(utxos = coins, utxosChain = chain, utxosLoading = false)
+            if (it.selected == chain) it.copy(utxos = coins, utxosChain = chain, utxosLoading = false, heldUtxos = held)
             else it.copy(utxosLoading = false)
         }
         if (_state.value.selected != chain) loadUtxos()
@@ -2280,6 +2298,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     groupSats(draft.amount) + if (draft.chain == Chain.BLAKE2B) " sats" else " poolsats")
                 // A coin of a waiting pool went: give up that seat, so the pool doesn't wait on it.
                 com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.leavePools(getApplication(), draft.leavesPools)
+                // A coin of a freed Kilojoin round went (released, or paid with): that round shows "releasing" until 6 deep.
+                if (chain == Chain.BLAKE2B) com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.noteSpent(getApplication(),
+                    draft.inputs.map { "${it.txid}:${it.vout}" }, txid)
                 // A cancelled payment that made a perfect coin: the coin is gone, and its pool with it.
                 if (draft.cancels) draft.replaces?.let { com.kilombino.pyblockwatch.coinjoin.PerfectCoin.cancel(getApplication(), it) }
                 exact?.let { (i, tag, value) -> exactKey?.let { k -> runCatching { expectPerfectCoin(txid, draft, i, tag, value, k, exactBranch) } } }
@@ -2495,6 +2516,37 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------ coinjoin
+
+    /** Of [u], the coins a signed Kilojoin round holds past its time (BTC only), with their round. */
+    private fun heldIn(chain: Chain, u: List<Scanner.SpendableUtxo>): List<HeldUtxo> {
+        if (chain != Chain.BLAKE2B || !_state.value.isHot) return emptyList()
+        val held = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.heldOutpoints(getApplication()) }.getOrDefault(emptyMap())
+        if (held.isEmpty()) return emptyList()
+        return u.mapNotNull { c -> held["${c.txid}:${c.vout}"]?.let { h -> HeldUtxo(c, h.key, h.releasableFrom, h.pay) } }
+            .sortedByDescending { it.utxo.value }
+    }
+
+    /**
+     * RELEASE MY COIN, or a held coin ticked in coin control: frees the rounds [keys] by hand (each past its grace),
+     * then reads the coins again, so the freed ones are among the spendable. False when one could not be freed yet.
+     */
+    suspend fun releaseHeld(keys: Collection<String>): Boolean {
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            keys.distinct().map { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.release(getApplication(), it) }.all { it }
+        }
+        if (_state.value.selected == Chain.BLAKE2B) { _state.update { it.copy(utxos = null) }; loadUtxos() }
+        return ok
+    }
+
+    /**
+     * A new address of this wallet for a released round's coins, of the round's type (bc1q or bc1p, so the move
+     * looks like the coin's own kind of spend); never an address another round holds. Null without a hot wallet.
+     */
+    fun releaseAddress(script: ScriptType): String? {
+        if (!_state.value.isHot) return null
+        val tag = if (script == ScriptType.P2TR && _state.value.taprootXpub != null) ScriptType.P2TR else null
+        return receiveAddress(nextUnused(0, tag), tag)?.first
+    }
 
     /** Coins waiting in a coinjoin round are not offered to a normal send. */
     private fun notInCoinjoin(chain: Chain, u: List<Scanner.SpendableUtxo>): List<Scanner.SpendableUtxo> {
