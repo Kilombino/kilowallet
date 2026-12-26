@@ -92,11 +92,11 @@ A keystore is only needed to *sign*. The unsigned APK is what you compare.
 
 ## 5. Verified result
 
-Version **1.7.9** (versionCode 277), built from the tag `v1.7.9`:
+Version **1.8.0** (versionCode 279), built from the tag `v1.8.0`:
 
 ```
 app-release-unsigned.apk
-SHA-256  61d032668193bae5ac7bc012b8b5feb1a7d0ba2cef6206f60c242e05f910e80e
+SHA-256  0d98443e476f1d217b04f8d384157213b26c450d7bf82a7a9481d39e84b2fed5
 ```
 
 Each release's notes give its own SHA-256, and the tag holds the engine pins it was built with.
@@ -152,15 +152,15 @@ what every future version must keep:
 b8d7ad679fbfbe39f5640bce01d675347f52b27b7ae6f3731d2ad982c92ef135
 ```
 
-The signed v1.7.9 APK you download has SHA-256
-`e73166c6698d934b9f5c033e4171f04df3b7d3fcd8246a226b80687d579559ae`; the reproducible
-unsigned build (§5) is `61d0326…`, and `apksigcopier` (§6) confirms the signed APK is
+The signed v1.8.0 APK you download has SHA-256
+`be9a97e86b0fc22e2e3807235fe34c705e7cfe6a8fbe1d47c65a622724a9d4aa`; the reproducible
+unsigned build (§5) is `0d98443…`, and `apksigcopier` (§6) confirms the signed APK is
 exactly that build plus this signature. It is signed with `--alignment-preserved`, so the
 signed file is the unsigned build plus only a signature block — no re-zipping — which is
 what lets a verifier's `apksigcopier copy` reproduce it byte for byte. The certificate is
 unchanged from 0.1.0 — the v3 lineage means the key is the same across versions.
 Distributed via
-[GitHub Releases](https://github.com/Kilombino/kilowallet/releases/tag/v1.7.9),
+[GitHub Releases](https://github.com/Kilombino/kilowallet/releases/tag/v1.8.0),
 Zapstore and [fdroid.kilombino.com](https://fdroid.kilombino.com).
 
 ## 8. The Ark engine
