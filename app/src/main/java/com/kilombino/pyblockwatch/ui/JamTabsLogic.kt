@@ -66,7 +66,7 @@ object JamTabsLogic {
         return rows.map { r ->
             val head = when {
                 r.chainIndex == JoinMarket.BOND_BRANCH -> "fidelity bonds"
-                else -> (if (jar == null) (JoinMarket.JARS.getOrNull(r.jar ?: 0) ?: "") + " · " else "") +
+                else -> (if (jar == null) JoinMarket.jarName(r.jar ?: 0) + " · " else "") +
                     if (r.chainIndex == 0) "receive" else "change"
             }
             Entry(r, head)

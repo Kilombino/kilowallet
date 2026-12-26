@@ -37,6 +37,12 @@ object JoinMarket {
     /** JoinMarket's names for mixdepths 0–4. */
     val JARS = listOf("Apricot", "Blueberry", "Cherry", "Date", "Elderberry")
 
+    /**
+     * Jar [jar]'s name for a line that goes through the translator: JoinMarket's own names are proper names, never
+     * translated in any language (Jam shows them as they are), even where a word is the same ("Date").
+     */
+    fun jarName(jar: Int?): String = JARS.getOrNull(jar ?: -1)?.let { com.kilombino.pyblockwatch.ui.i18n.I18n.keep(it) } ?: ""
+
     /** The branch JoinMarket keeps fidelity-bond keys on (mixdepth 0 only). */
     const val BOND_BRANCH = 2
 

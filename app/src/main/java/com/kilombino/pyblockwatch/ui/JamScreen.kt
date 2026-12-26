@@ -208,7 +208,7 @@ internal fun CoinDialog(c: JamLedger.Coin, accent: Color, explorer: String, vm: 
         extra = {
             Text(street(groupSats(c.value) + " sats") + " · output ${c.vout}", style = MaterialTheme.typography.bodyMedium, color = TextMain)
             if (c.bond) Text("🔒 Fidelity bond", style = MaterialTheme.typography.bodySmall, color = accent)
-            else c.jar?.let { j -> Text("${JoinMarket.JARS.getOrNull(j) ?: ""} · jar #$j · " + if (c.chainIndex == 0) "receive" else "change",
+            else c.jar?.let { j -> Text("${JoinMarket.jarName(j)} · jar #$j · " + if (c.chainIndex == 0) "receive" else "change",
                 style = MaterialTheme.typography.bodySmall, color = TextSoft) }
             androidx.compose.foundation.text.selection.SelectionContainer {
                 Column {
@@ -239,7 +239,7 @@ private fun EarnsLine(e: JamLedger.Earnings) {
 internal fun EarnsContent(js: JamUi, jar: Int?, accent: Color, explorer: String, vm: WalletViewModel) {
     val e = JamTabsLogic.earnings(js, jar)
     Column {
-        SectionLabel(if (jar == null) "Earns" else "Earns · ${JoinMarket.JARS[jar]}", accent)
+        SectionLabel(if (jar == null) "Earns" else "Earns · ${JoinMarket.jarName(jar)}", accent)
         Spacer(Modifier.height(6.dp))
         if (e.count == 0) {
             Text("-", style = MaterialTheme.typography.headlineMedium, color = TextFaint)

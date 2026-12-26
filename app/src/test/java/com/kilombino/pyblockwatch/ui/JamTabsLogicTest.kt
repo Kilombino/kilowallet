@@ -85,7 +85,7 @@ class JamTabsLogicTest {
         val every = JamTabsLogic.addresses(js, null)
         assertEquals("bc1qbond", every.last().row.address)
         assertEquals("fidelity bonds", every.last().heading)
-        assertEquals("Blueberry · receive", every.first { it.row.address == "bc1qa1" }.heading)
+        assertEquals(JoinMarket.jarName(1) + " · receive", every.first { it.row.address == "bc1qa1" }.heading)
         // used · with balance · unused
         assertEquals(Triple(2, 1, 1), JamTabsLogic.addressSummary(one))
     }

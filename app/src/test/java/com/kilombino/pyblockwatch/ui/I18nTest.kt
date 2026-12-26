@@ -626,4 +626,29 @@ class I18nTest {
         assertEquals("Firmado · liberando tu moneda · 3/6", I18n.tr("Signed · releasing your coin · 3/6"))
         assertEquals("LIBERAR MI MONEDA", I18n.tr("RELEASE MY COIN"))
     }
+
+    /**
+     * JoinMarket's jar names are proper names: never translated, in any language, wherever the app builds them into
+     * a line ("Date · receive", "Earns · Date", "Date · jar #3 · change", a heading), though "Date" is also a word
+     * the app translates elsewhere (Ark's movement details).
+     */
+    @Test fun jarNamesAreNeverTranslated() {
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            com.kilombino.pyblockwatch.data.JoinMarket.JARS.forEachIndexed { j, name ->
+                val kept = com.kilombino.pyblockwatch.data.JoinMarket.jarName(j)
+                for (line in listOf("$kept · receive", "$kept · change", "Earns · $kept", "$kept · jar #$j · change",
+                        "m/84'/0'/$j'/0/2  ·  $kept · receive", kept, "$kept · 🔒 fidelity bond")) {
+                    val out = I18n.tr(line)
+                    assertTrue("$l: \"$line\" -> \"$out\"", out.contains(kept))
+                    // The name shows as it is: the marks around it draw as nothing.
+                    assertEquals(name, out.substring(out.indexOf(kept) + 1, out.indexOf(kept) + 1 + name.length))
+                }
+            }
+        }
+        // The same word where it is a word still goes through the table.
+        I18n.lang.value = I18n.ES
+        assertEquals("Fecha", I18n.tr("Date"))
+        assertEquals("Date · recibir", I18n.tr(com.kilombino.pyblockwatch.data.JoinMarket.jarName(3) + " · receive").replace("\u2068", "").replace("\u2069", ""))
+    }
 }

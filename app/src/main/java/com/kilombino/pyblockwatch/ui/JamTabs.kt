@@ -89,7 +89,7 @@ private fun jamConf(c: JamLedger.Coin) = if (c.pending) "in mempool · 0 conf" e
 
 /** Where a coin sits: its jar and branch, or the fidelity bond. */
 private fun jamWhere(c: JamLedger.Coin): String = if (c.bond) "🔒 fidelity bond"
-    else (JoinMarket.JARS.getOrNull(c.jar ?: 0) ?: "") + " · " + if (c.chainIndex == 0) "receive" else "change"
+    else JoinMarket.jarName(c.jar ?: 0) + " · " + if (c.chainIndex == 0) "receive" else "change"
 
 @Composable
 private fun JamCoinsTab(js: JamUi, coins: List<JamLedger.Coin>, accent: Color, onOpen: (JamLedger.Coin) -> Unit) {
