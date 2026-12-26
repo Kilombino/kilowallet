@@ -46,5 +46,20 @@
  "Choose a picture": "Tria una imatge",
  "only idle sleep is blocked: the system refused to block sleep": "només es bloqueja la suspensió per inactivitat: el sistema no ha deixat bloquejar la suspensió",
  "the system refused it": "el sistema l'ha rebutjat",
- "systemd-inhibit is not installed": "systemd-inhibit no està instal·lat"
+ "systemd-inhibit is not installed": "systemd-inhibit no està instal·lat",
+ "A new version is out:": "Ha sortit una versió nova:",
+ "COPIED": "COPIAT",
+ "COPY": "COPIA",
+ "Check for updates": "Cerca actualitzacions",
+ "Check it (must say OK)": "Comprova'l (ha de dir OK)",
+ "Checking for updates…": "Cercant actualitzacions…",
+ "Could not reach GitHub to check. Try again later.": "No s'ha pogut consultar GitHub. Torna-ho a provar més tard.",
+ "Download it and the signed sums": "Descarrega l'arxiu i les sumes signades",
+ "Install it (close Kilowallet first)": "Instal·la'l (tanca Kilowallet abans)",
+ "Its signature was checked with the release key. In a terminal:": "La seva signatura s'ha comprovat amb la clau de les versions. En un terminal:",
+ "Make it runnable and start it (close this one first)": "Fes-lo executable i obre'l (tanca aquest abans)",
+ "OPEN THE RELEASE PAGE": "OBRE LA PÀGINA DE LA VERSIÓ",
+ "SHA-256 of the file (signed):": "SHA-256 de l'arxiu (signat):",
+ "You have the latest version:": "Tens l'última versió:",
+ "this one:": "aquesta:"
 }

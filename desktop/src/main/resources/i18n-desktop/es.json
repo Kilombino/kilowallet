@@ -46,5 +46,20 @@
  "Choose a picture": "Elige una imagen",
  "only idle sleep is blocked: the system refused to block sleep": "solo se bloquea la suspensión por inactividad: el sistema no ha dejado bloquear la suspensión",
  "the system refused it": "el sistema lo ha rechazado",
- "systemd-inhibit is not installed": "systemd-inhibit no está instalado"
+ "systemd-inhibit is not installed": "systemd-inhibit no está instalado",
+ "A new version is out:": "Ha salido una versión nueva:",
+ "COPIED": "COPIADO",
+ "COPY": "COPIAR",
+ "Check for updates": "Buscar actualizaciones",
+ "Check it (must say OK)": "Compruébalo (debe decir OK)",
+ "Checking for updates…": "Buscando actualizaciones…",
+ "Could not reach GitHub to check. Try again later.": "No se pudo consultar GitHub. Prueba más tarde.",
+ "Download it and the signed sums": "Descarga el archivo y las sumas firmadas",
+ "Install it (close Kilowallet first)": "Instálalo (cierra Kilowallet antes)",
+ "Its signature was checked with the release key. In a terminal:": "Su firma se comprobó con la clave de las versiones. En un terminal:",
+ "Make it runnable and start it (close this one first)": "Hazlo ejecutable y ábrelo (cierra este antes)",
+ "OPEN THE RELEASE PAGE": "ABRIR LA PÁGINA DE LA VERSIÓN",
+ "SHA-256 of the file (signed):": "SHA-256 del archivo (firmado):",
+ "You have the latest version:": "Tienes la última versión:",
+ "this one:": "esta:"
 }

@@ -35,5 +35,20 @@
  "Desktop beta for macOS": "Bêta de bureau pour macOS",
  "Lock": "Verrouiller",
  "Lock after 15 minutes without use (Lightning, coinjoin on its own and Ark renewals wait until you unlock)": "Verrouiller après 15 minutes sans utilisation (Lightning, le coinjoin tout seul et les renouvellements Ark attendent que tu déverrouilles)",
- "Wait before trying again:": "Attends avant de réessayer :"
+ "Wait before trying again:": "Attends avant de réessayer :",
+ "A new version is out:": "Une nouvelle version est sortie :",
+ "COPIED": "COPIÉ",
+ "COPY": "COPIER",
+ "Check for updates": "Rechercher des mises à jour",
+ "Check it (must say OK)": "Vérifiez-le (doit afficher OK)",
+ "Checking for updates…": "Recherche de mises à jour…",
+ "Could not reach GitHub to check. Try again later.": "Impossible de joindre GitHub. Réessayez plus tard.",
+ "Download it and the signed sums": "Téléchargez le fichier et les sommes signées",
+ "Install it (close Kilowallet first)": "Installez-le (fermez Kilowallet avant)",
+ "Its signature was checked with the release key. In a terminal:": "Sa signature a été vérifiée avec la clé des versions. Dans un terminal :",
+ "Make it runnable and start it (close this one first)": "Rendez-le exécutable et lancez-le (fermez celui-ci avant)",
+ "OPEN THE RELEASE PAGE": "OUVRIR LA PAGE DE LA VERSION",
+ "SHA-256 of the file (signed):": "SHA-256 du fichier (signé) :",
+ "You have the latest version:": "Vous avez la dernière version :",
+ "this one:": "celle-ci :"
 }

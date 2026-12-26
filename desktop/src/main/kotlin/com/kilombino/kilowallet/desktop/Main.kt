@@ -6,6 +6,7 @@ import android.content.DesktopIntents
 import android.widget.DesktopToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -275,7 +276,9 @@ private fun UnlockScreen(onUnlocked: () -> Unit) {
             error = Tr.t("Wrong password.", "Contraseña incorrecta.") + if (w > 0) " " + Tr.t("Wait before trying again:", "Espera antes de volver a probar:") + " $w s" else ""
         }
     }
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Scrolls when the update commands make it taller than the window; centred otherwise.
+    BoxWithConstraints(Modifier.fillMaxSize()) { val minH = maxHeight
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = minH).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Kilowallet", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(6.dp))
         Text(Tr.t("Desktop beta for ${Platform.displayName}", ""), color = Color(0xFFE0A100))
@@ -313,6 +316,8 @@ private fun UnlockScreen(onUnlocked: () -> Unit) {
                 "Bloquear tras 15 minutos sin usar (Lightning, el coinjoin solo y las renovaciones de Ark esperan a que desbloquees)"),
                 color = Color(0xFFAAAAAA), fontSize = 12.sp)
         }
+        // A new version can be fetched without unlocking (the wallet is not read for it).
+        if (!first) { Spacer(Modifier.height(8.dp)); LockUpdateCheck() }
         Spacer(Modifier.height(18.dp))
         // The app's language setting, the same one its settings change: the system's by default.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -325,6 +330,7 @@ private fun UnlockScreen(onUnlocked: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

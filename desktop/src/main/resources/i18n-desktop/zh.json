@@ -35,5 +35,20 @@
  "Desktop beta for macOS": "macOS 桌面测试版",
  "Lock": "锁定",
  "Lock after 15 minutes without use (Lightning, coinjoin on its own and Ark renewals wait until you unlock)": "闲置 15 分钟后锁定（Lightning、自动 coinjoin 和 Ark 续期会等你解锁）",
- "Wait before trying again:": "请稍候再试："
+ "Wait before trying again:": "请稍候再试：",
+ "A new version is out:": "新版本已发布：",
+ "COPIED": "已复制",
+ "COPY": "复制",
+ "Check for updates": "检查更新",
+ "Check it (must say OK)": "校验（应显示 OK）",
+ "Checking for updates…": "正在检查更新…",
+ "Could not reach GitHub to check. Try again later.": "无法连接 GitHub 检查，请稍后再试。",
+ "Download it and the signed sums": "下载文件和已签名的校验和",
+ "Install it (close Kilowallet first)": "安装（先关闭 Kilowallet）",
+ "Its signature was checked with the release key. In a terminal:": "其签名已用发布密钥验证。在终端中：",
+ "Make it runnable and start it (close this one first)": "设为可执行并启动（先关闭当前程序）",
+ "OPEN THE RELEASE PAGE": "打开版本页面",
+ "SHA-256 of the file (signed):": "文件的 SHA-256（已签名）：",
+ "You have the latest version:": "你已是最新版本：",
+ "this one:": "当前："
 }
