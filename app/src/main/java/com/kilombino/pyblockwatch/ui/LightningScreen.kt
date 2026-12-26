@@ -298,7 +298,7 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
     }
 
     when (sheet) {
-        LnSheet.Fund -> FundSheet(accent) { showTx = "On-chain transaction" to it }
+        LnSheet.Fund -> FundSheet(vm, accent) { showTx = "On-chain transaction" to it }
         LnSheet.Open -> OpenSheet(accent, b?.onchainConfirmed ?: 0, onTx = { showTx = "Funding transaction" to it }) { sheet = LnSheet.None }
         LnSheet.Receive -> {
             ReceiveLn(accent, i.syncedChain && s.channels.any { it.active })
@@ -421,7 +421,8 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
 }
 
 @Composable
-private fun FundSheet(accent: Color, onTx: (String) -> Unit) {
+private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit) {
+    var recover by remember { mutableStateOf(false) }
     val ctxF = LocalContext.current
     val clip = LocalClipboardManager.current
     var addr by remember { mutableStateOf<String?>(null) }
@@ -498,6 +499,9 @@ private fun FundSheet(accent: Color, onTx: (String) -> Unit) {
         Spacer(Modifier.height(6.dp))
         Explain("Channels are opened from the node's own on-chain coins. Send to this address from the BTC tab (or anywhere), then open a channel once it confirms.")
         Spacer(Modifier.height(8.dp))
+        // Kilombino TG 19397: only BTC reaches the node; coins from the other chain wait at the same address there.
+        WarnBox(FUND_ONLY_BTC)
+        Spacer(Modifier.height(8.dp))
         addr?.let { a ->
             val copier = rememberCopier()
             Column(Modifier.fillMaxWidth().clickable { copier.copy(a) }, horizontalAlignment = Alignment.CenterHorizontally) { QrImage("bitcoin:$a", 200) }
@@ -506,7 +510,11 @@ private fun FundSheet(accent: Color, onTx: (String) -> Unit) {
             TextButton(onClick = { copier.copy(a) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
         }
         err?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
+        TextButton(onClick = { recover = !recover }) {
+            Text("↩ Recover coins sent from the other chain", color = accent, style = MaterialTheme.typography.bodySmall)
+        }
     }
+    if (recover) LnRecoverSheet(vm, accent) { recover = false }
     lists()
 }
 

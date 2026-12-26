@@ -651,4 +651,26 @@ class I18nTest {
         assertEquals("Fecha", I18n.tr("Date"))
         assertEquals("Date · recibir", I18n.tr(com.kilombino.pyblockwatch.data.JoinMarket.jarName(3) + " · receive").replace("\u2068", "").replace("\u2069", ""))
     }
+
+    /** 1.8.0: recovering coins sent from the other chain to the Lightning node, and the BTC-only warnings, in every language. */
+    @Test fun otherChainRecoveryTexts() {
+        val shown = listOf(FUND_ONLY_BTC, RECEIVE_ONLY_BTC, "Recover coins sent from the other chain", "↩ Recover coins sent from the other chain",
+            "Move the coins on the other chain (SHA-256)", "ALLOW LOOKING AT THE OTHER CHAIN", "LOOK FOR COINS", "LOOK AGAIN",
+            "looking at the node's addresses…", "checked 40 addresses, 3 used…", "signing for the other chain…",
+            "Sent on the other chain (SHA-256)", "Checked 186 addresses of the node, 26 used.",
+            "2 coins still unconfirmed on the other chain: look again once they confirm.",
+            "1 coins also exist on Bitcoin BLAKE2b (BTC): they are the node's and are left alone.",
+            "Nothing to recover: no confirmed coins on the other chain (SHA-256) at the node's addresses.",
+            "57 000 sats · 2 coins on the other chain (SHA-256)", "Check before signing", "To", "the other chain (SHA-256)",
+            "2 coins at the Lightning node's addresses", "SIGN AND SEND", "Where to",
+            "My wallet on the other chain (SHA-256) in Kilowallet", "Another address (paste or scan)", "address on the other chain (SHA-256)",
+            "📷 SCAN", "Not a valid mainnet address (bc1…, 1… or 3…).", "Enter an address.", "fee 312 sats",
+            "312 sats · 2 sat/vB · replaceable", "That is one of the node's own addresses: pick another.",
+            "The coins (500 sats) do not cover the fee (900 sats).")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+        }
+        I18n.lang.value = I18n.ES
+    }
 }

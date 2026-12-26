@@ -171,6 +171,15 @@ data class HeldUtxo(
     val pay: Boolean,
 )
 
+/** "Recover coins sent from the other chain" in the Lightning screen ([WalletViewModel.lnRecoverScan]). */
+sealed class LnRecoverPhase {
+    object Idle : LnRecoverPhase()
+    data class Busy(val step: String) : LnRecoverPhase()
+    data class Review(val found: com.kilombino.pyblockwatch.ln.LnOtherChain.Found) : LnRecoverPhase()
+    data class Sent(val txid: String) : LnRecoverPhase()
+    data class Failed(val message: String) : LnRecoverPhase()
+}
+
 data class UiState(
     val xpub: String? = null,
     val label: String = "",
@@ -1299,6 +1308,81 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 _sweep.value = SweepPhase.Sent(txid, draft.chain)
                 scan(draft.chain)
             }.onFailure { e -> _sweep.value = SweepPhase.Failed(e.message ?: "The broadcast failed.") }
+        }
+    }
+
+    // ------------------------------------------------------------------ Lightning: coins sent from the other chain
+
+    private val _lnRecover = MutableStateFlow<LnRecoverPhase>(LnRecoverPhase.Idle)
+    val lnRecover: StateFlow<LnRecoverPhase> = _lnRecover.asStateFlow()
+    fun resetLnRecover() { _lnRecover.value = LnRecoverPhase.Idle }
+
+    /** Consent to ask SHA-256 servers (as the other other-chain lookups need), without switching the wallet's chain. */
+    fun allowOtherChainLookups() { store.spamchainAccepted = true }
+
+    /**
+     * Looks on the other chain (SHA-256) for coins at the Lightning node's own addresses (FUND and its change),
+     * with the keys from the wallet's words ([decryptCipher] authorised). Only with consent: SHA-256 servers
+     * learn the addresses asked about. Nothing is signed here.
+     */
+    fun lnRecoverScan(decryptCipher: javax.crypto.Cipher, gap: Int = 30) {
+        _lnRecover.value = LnRecoverPhase.Busy("looking at the node's addresses…")
+        viewModelScope.launch {
+            runCatching {
+                require(store.spamchainAccepted) { "Looking at the other chain needs your consent first." }
+                val master = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val secret = seedVault.revealSecret(decryptCipher)
+                    com.kilombino.pyblockwatch.ln.LnOtherChain.master(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
+                }
+                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val xbt = client(Chain.BLAKE2B); val sha = client(Chain.SHA256)
+                    try {
+                        xbt.connect(); sha.connect()
+                        com.kilombino.pyblockwatch.ln.LnOtherChain.scan(master, object : com.kilombino.pyblockwatch.ln.LnOtherChain.Chains {
+                            override fun used(scriptHash: String) = sha.history(scriptHash).isNotEmpty() || xbt.history(scriptHash).isNotEmpty()
+                            override fun shaUnspent(scriptHash: String) = sha.listUnspent(scriptHash).map { Triple(it.txid, it.vout, it.value to it.height) }
+                            override fun shaTx(txid: String) = com.kilombino.pyblockwatch.crypto.TxParse.parse(sha.transaction(txid))
+                            override fun onBtc(txid: String) = runCatching { xbt.transaction(txid) }.isSuccess
+                        }, gap.coerceIn(10, 500)) { _lnRecover.value = LnRecoverPhase.Busy(it) }
+                    } finally { xbt.close(); sha.close() }
+                }
+                found
+            }.onSuccess { _lnRecover.value = LnRecoverPhase.Review(it) }
+             .onFailure { _lnRecover.value = LnRecoverPhase.Failed(it.message ?: "Could not look at the other chain.") }
+        }
+    }
+
+    /** The default destination: this wallet's next receive address, which is the wallet's on the SHA-256 chain too. */
+    fun lnRecoverDefaultAddress(): String? = if (_state.value.isHot || seedVault.hasSeed()) receiveAddress(nextReceiveIndex())?.first else null
+
+    /** The fee of the reviewed sweep to [to] at [rate] sat/vB; null when the address does not read. */
+    fun lnRecoverFee(to: String, rate: Double): Long? {
+        val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return null
+        if (f.coins.isEmpty()) return null
+        return runCatching {
+            com.kilombino.pyblockwatch.ln.LnOtherChain.fee(f.coins, com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim()), rate)
+        }.getOrNull()
+    }
+
+    /** Signs the sweep for SHA-256 and broadcasts it there (only there). */
+    fun lnRecoverConfirm(to: String, rate: Double) {
+        val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return
+        viewModelScope.launch {
+            runCatching {
+                val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
+                requireSpendableDestination(toScript, "The address")
+                require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
+                _lnRecover.value = LnRecoverPhase.Busy("signing for the other chain…")
+                val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
+                    ln.build(f.coins, toScript, ln.fee(f.coins, toScript, rate))
+                }
+                val endpoint = store.endpoint(Chain.SHA256)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    scanner.broadcast(signed.rawHex, endpoint, store.pinnedFingerprint(endpoint))
+                }
+            }.onSuccess { _lnRecover.value = LnRecoverPhase.Sent(it) }
+             .onFailure { e -> _lnRecover.value = LnRecoverPhase.Failed(e.message ?: "The broadcast failed.") }
         }
     }
 

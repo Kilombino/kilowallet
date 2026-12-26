@@ -1352,6 +1352,8 @@ fun ReceiveSheet(vm: WalletViewModel, accent: Color, onPick: ((address: String, 
                 Text("unused · $path" + (if (pos >= 0) " · ${pos + 1} of ${unused.size}" else ""),
                     style = MaterialTheme.typography.bodySmall, color = TextFaint)
             }
+            // Which chain this address takes (Kilombino TG 19397): coins from the other chain stay on that chain.
+            if (st.selected == com.kilombino.pyblockwatch.chain.Chain.BLAKE2B) { Spacer(Modifier.height(8.dp)); WarnBox(RECEIVE_ONLY_BTC) }
             Spacer(Modifier.height(8.dp))
             // How much to ask for, in sats or in the chosen currency (optional).
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
