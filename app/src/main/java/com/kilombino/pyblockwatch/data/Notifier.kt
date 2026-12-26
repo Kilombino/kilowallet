@@ -32,6 +32,100 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
         m.createNotificationChannel(
             NotificationChannel(CHANNEL_PAYMENTS, "Payments", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) }
         )
+        // Settings → Notifications. Every block has two channels of its own, quiet and with sound:
+        // Android keeps a channel's importance as first created, so the choice can't be one channel.
+        m.createNotificationChannel(
+            NotificationChannel(CHANNEL_CHAIN, "Price and chain alerts", NotificationManager.IMPORTANCE_HIGH)
+        )
+        m.createNotificationChannel(
+            NotificationChannel(CHANNEL_BLOCKS_QUIET, "Every block (quiet)", NotificationManager.IMPORTANCE_LOW)
+        )
+        m.createNotificationChannel(
+            NotificationChannel(CHANNEL_BLOCKS_SOUND, "Every block (with sound)", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+    }
+
+    // ---------------------------------------------------------------- Settings → Notifications
+
+    /** A tap asks first, then opens [url] (the explorer), as the widget's taps do. */
+    private fun asksToOpen(code: Int, what: String, url: String): PendingIntent = PendingIntent.getActivity(context, code,
+        android.content.Intent(context, com.kilombino.pyblockwatch.widget.WidgetOpenActivity::class.java)
+            .putExtra(com.kilombino.pyblockwatch.widget.WidgetOpenActivity.EXTRA_TARGET, com.kilombino.pyblockwatch.widget.WidgetOpenActivity.TARGET_URL)
+            .putExtra(com.kilombino.pyblockwatch.widget.WidgetOpenActivity.EXTRA_WHAT, what)
+            .putExtra(com.kilombino.pyblockwatch.widget.WidgetOpenActivity.EXTRA_URL, url)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun postAlert(id: Int, title: String, text: String, channel: String, tap: PendingIntent) {
+        ensureChannels()
+        val shownTitle = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(title), "BTC")
+        val shownText = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text), "BTC")
+        val n = Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(shownTitle)
+            .setContentText(shownText)
+            .setStyle(Notification.BigTextStyle().bigText(shownText))
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+            .build()
+        manager().notify(id, n)
+    }
+
+    private fun explorer() = Store(context).explorer(Chain.BLAKE2B)
+
+    private fun priceText(unit: String, v: Double): String = when (unit) {
+        ChainAlerts.POOLSATS -> String.format(java.util.Locale.US, "%,d Poolsats", Math.round(v))
+        else -> Fiat.format(v, unit)
+    }
+
+    fun priceAlert(a: ChainAlerts.PriceAlert, now: Double) =
+        postAlert(("price:" + a.id).hashCode(),
+            (if (a.above) "BTC above " else "BTC below ") + priceText(a.unit, a.value),
+            "Now " + priceText(a.unit, now) + " · " + MarketFeed.SOURCE, CHANNEL_CHAIN, OpenTab.pending(context, OpenTab.BTC))
+
+    fun heightReached(height: Long, tip: Long) =
+        postAlert(("height:$height").hashCode(), String.format(java.util.Locale.US, "Block %,d reached", height),
+            if (tip > height) String.format(java.util.Locale.US, "The chain is at block %,d.", tip) else "It was just mined.",
+            CHANNEL_CHAIN, asksToOpen(("height:$height").hashCode(), "The block, on the explorer", "${explorer()}/block/$height"))
+
+    fun difficultyChanged(old: Double, now: Double, pct: Double, height: Long) =
+        postAlert(("difficulty:$height").hashCode(), "Difficulty " + com.kilombino.pyblockwatch.widget.WidgetFormat.pct(pct),
+            com.kilombino.pyblockwatch.widget.WidgetFormat.difficulty(old) + " → " + com.kilombino.pyblockwatch.widget.WidgetFormat.difficulty(now) +
+                String.format(java.util.Locale.US, " at block %,d", height),
+            CHANNEL_CHAIN, asksToOpen(("difficulty:$height").hashCode(), "Hashrate and difficulty, on the explorer",
+                "${explorer()}/graphs/mining/hashrate-difficulty"))
+
+    /** [count] blocks since the last one notified (more than one after the phone slept). */
+    fun newBlock(height: Long, count: Int, details: String, sound: Boolean, test: Boolean = false) {
+        val title = (if (test) "Test · " else "") + (if (count > 1) String.format(java.util.Locale.US, "%d new blocks, up to %,d", count, height)
+            else String.format(java.util.Locale.US, "New block %,d", height))
+        // One notification for blocks, replaced by the next: a day of blocks doesn't pile up 144 of them.
+        postAlert(NEW_BLOCK_ID, title, details.ifEmpty { "Bitcoin" }, if (sound) CHANNEL_BLOCKS_SOUND else CHANNEL_BLOCKS_QUIET,
+            asksToOpen(NEW_BLOCK_ID, "The block, on the explorer", "${explorer()}/block/$height"))
+    }
+
+    fun txConfirmed(w: ChainAlerts.TxWatch, confs: Int, height: Long) =
+        postAlert(("txconf:" + w.txid).hashCode(),
+            if (confs == 1) "Transaction confirmed" else "Transaction confirmed $confs times",
+            (if (w.label.isNotBlank()) w.label + " · " else "") + w.txid.take(8) + "…" + w.txid.takeLast(8) +
+                String.format(java.util.Locale.US, " · block %,d", height),
+            CHANNEL_CHAIN, asksToOpen(("txconf:" + w.txid).hashCode(), "The transaction, on the explorer", "${explorer()}/tx/${w.txid}"))
+
+    /** [delta]: what the transaction did to the address (null when it could not be worked out). */
+    fun addressMoved(a: ChainAlerts.AddressWatch, txid: String, delta: Long?, confirmed: Boolean) {
+        val who = a.label.ifBlank { a.address.take(10) + "…" + a.address.takeLast(6) }
+        val title = when {
+            delta == null -> "Address activity · $who"
+            delta >= 0 -> "Address received · $who"
+            else -> "Address sent · $who"
+        }
+        val amount = when {
+            delta == null -> "New transaction"
+            delta >= 0 -> "+${sats(delta)} sats"
+            else -> "−${sats(-delta)} sats"
+        }
+        postAlert(("addr:" + a.address + txid).hashCode(), title, amount + " · " + (if (confirmed) "confirmed" else "0 conf"),
+            CHANNEL_CHAIN, asksToOpen(("addr:" + a.address + txid).hashCode(), "The transaction, on the explorer", "${explorer()}/tx/$txid"))
     }
 
     /** Tapped, a payment's notification opens the wallet it is about (the other one after the fingerprint). */
@@ -266,6 +360,10 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
         const val CHANNEL_ONGOING = "watch_ongoing"
         const val CHANNEL_ALERTS = "watch_alerts_v2"
         const val CHANNEL_PAYMENTS = "payments_chime_v1"
+        const val CHANNEL_CHAIN = "chain_alerts_v1"
+        const val CHANNEL_BLOCKS_QUIET = "new_block_quiet_v1"
+        const val CHANNEL_BLOCKS_SOUND = "new_block_sound_v1"
+        private const val NEW_BLOCK_ID = 0x0b10c
     }
 }
 

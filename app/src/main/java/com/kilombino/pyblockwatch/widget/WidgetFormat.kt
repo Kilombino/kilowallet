@@ -45,4 +45,76 @@ internal object WidgetFormat {
         blocks == 1L -> "Next in 1 block"
         else -> String.format(Locale.US, "Next in %,d blocks", blocks)
     }
+
+    /** "FOUL 1.6%" (the grade in capitals and the block's sewage share); "PRISTINE" alone. */
+    fun gradeText(grade: String, sewagePct: Double?): String {
+        val g = grade.uppercase(Locale.US)
+        if (grade == "pristine" || sewagePct == null) return g
+        return g + " " + (if (sewagePct < 0.1 && sewagePct > 0) "<0.1%" else String.format(Locale.US, "%.1f%%", sewagePct))
+    }
+
+    /** Time between two blocks: "45 s", "12 min", "1 h 05", "2 d 3 h"; "–" when negative (clock skew). */
+    fun interval(s: Long): String = when {
+        s < 0 -> "–"
+        s < 60 -> "$s s"
+        s < 3600 -> "${s / 60} min"
+        s < 86_400 -> String.format(Locale.US, "%d h %02d", s / 3600, (s % 3600) / 60)
+        else -> "${s / 86_400} d ${(s % 86_400) / 3600} h"
+    }
+
+    /** A fee rate: "0.99", "1.2", "15" (sat/vB, without the unit). */
+    fun feeRate(v: Double): String = when {
+        v < 1 -> String.format(Locale.US, "%.2f", v)
+        v < 10 -> String.format(Locale.US, "%.1f", v).removeSuffix(".0")
+        else -> String.format(Locale.US, "%.0f", v)
+    }
+
+    /**
+     * The widget's fee row: what it takes to get into our spam-free next block, and how many
+     * transactions that block holds: "1 sat/vB · fits 222 txs". While it has room for every clean
+     * transaction, the minimum relay fee is enough, so that is the value shown.
+     */
+    fun feeRow(clean: Double?, cleanFull: Boolean?, minRelay: Double?, txs: Long?): String? {
+        val v = (if (cleanFull == false) minRelay ?: clean else clean) ?: return null
+        val fee = feeRate(v) + " sat/vB"
+        return if (txs == null) fee else fee + " · " + String.format(Locale.US, "fits %,d txs", txs)
+    }
+
+    /** How long ago a block was mined: "just now", "7 min ago", "2 h ago", "3 d ago". */
+    fun ago(seconds: Long): String = when {
+        seconds < 60 -> "just now"
+        seconds < 3600 -> "${seconds / 60} min ago"
+        seconds < 86_400 -> "${seconds / 3600} h ago"
+        else -> "${seconds / 86_400} d ago"
+    }
+
+    /**
+     * A block's fees in the unit the balance shows: sats rounded to thousands ("237k sats",
+     * "1.24M sats", "850 sats"), or BTC ("0.00237 BTC").
+     */
+    fun fees(sats: Long, inBtc: Boolean): String {
+        if (inBtc) {
+            val btc = sats / 100_000_000.0
+            return (if (btc >= 0.1) String.format(Locale.US, "%.4f", btc) else String.format(Locale.US, "%.5f", btc)) + " BTC"
+        }
+        return when {
+            sats < 1_000 -> "$sats sats"
+            sats < 999_500 -> "${Math.round(sats / 1000.0)}k sats"
+            else -> String.format(Locale.US, "%.2fM sats", sats / 1_000_000.0)
+        }
+    }
+
+    /** A pool's name short enough for a jar's column: "DATUM miner via Lazarus" -> "DATUM miner…". */
+    fun shortPool(name: String?, max: Int = 11): String {
+        val n = name?.trim().orEmpty()
+        if (n.isEmpty()) return "unknown"
+        return if (n.length <= max) n else n.take(max - 1).trimEnd() + "…"
+    }
+
+    /** How high a jar is filled (0..1, weight out of [limit]) and how much of the jar is sewage. */
+    fun jarLevels(weight: Long, sewagePct: Double?, limit: Long): Pair<Float, Float> {
+        val full = (weight.toDouble() / limit.coerceAtLeast(1)).coerceIn(0.0, 1.0).toFloat()
+        val sewage = ((sewagePct ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat() * full
+        return full to sewage
+    }
 }

@@ -16,6 +16,8 @@ object JamLedger {
         val txid: String, val vout: Int, val value: Long,
         val address: String, val path: String, val jar: Int?, val chainIndex: Int,
         val confirmations: Int, val pending: Boolean,
+        /** A mined reward (its transaction is a coinbase): spendable only once mature, as in the other wallets' MINED. */
+        val coinbase: Boolean = false,
     ) {
         /** Sitting at a fidelity bond's timelocked address. */
         val bond: Boolean get() = chainIndex == JoinMarket.BOND_BRANCH
@@ -37,7 +39,8 @@ object JamLedger {
             tx.outputs.mapIndexedNotNull { vout, o ->
                 val row = byScript[Address.electrumScriptHash(o.scriptPubKey)] ?: return@mapIndexedNotNull null
                 if ((t.txid to vout) in spent) return@mapIndexedNotNull null
-                Coin(t.txid, vout, o.value, row.address, row.path, row.jar, row.chainIndex, t.confirmations, t.pending)
+                Coin(t.txid, vout, o.value, row.address, row.path, row.jar, row.chainIndex, t.confirmations, t.pending,
+                    Scanner.isCoinbase(tx))
             }
         }.sortedByDescending { it.value }
         return Coins(coins, parsed.size == txs.size)

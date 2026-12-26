@@ -160,6 +160,26 @@ data class ChainState(
     val usedAddresses: Int get() = rows.size
 }
 
+/** A coin held by a signed Kilojoin round ([com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.heldOutpoints]). */
+data class HeldUtxo(
+    val utxo: com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo,
+    /** The round's seat key. */
+    val key: String,
+    /** When it may be moved (epoch seconds): an hour after the round's time to sign ended. */
+    val from: Long,
+    /** The round was a payment through a pool: moving the coin means that payment is never made. */
+    val pay: Boolean,
+)
+
+/** "Recover coins sent from the other chain" in the Lightning screen ([WalletViewModel.lnRecoverScan]). */
+sealed class LnRecoverPhase {
+    object Idle : LnRecoverPhase()
+    data class Busy(val step: String) : LnRecoverPhase()
+    data class Review(val found: com.kilombino.pyblockwatch.ln.LnOtherChain.Found) : LnRecoverPhase()
+    data class Sent(val txid: String) : LnRecoverPhase()
+    data class Failed(val message: String) : LnRecoverPhase()
+}
+
 data class UiState(
     val xpub: String? = null,
     val label: String = "",
@@ -187,6 +207,11 @@ data class UiState(
     // The chain the cached [utxos] were gathered for; null when none. Guards against a stale
     // in-flight fetch repopulating the coin picker with another chain's coins.
     val utxosChain: Chain? = null,
+    /**
+     * Coins held by a Kilojoin round this wallet signed past its time (BTC): out of [utxos] and of any automatic
+     * choice, listed apart in coin control with a warning, and movable from [HeldUtxo.from] on ([releaseHeld]).
+     */
+    val heldUtxos: List<HeldUtxo> = emptyList(),
     /** "simple", "advanced", or null when the user has not chosen yet. */
     val uiMode: String? = null,
     /** "USD" or "EUR". */
@@ -1286,6 +1311,81 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ Lightning: coins sent from the other chain
+
+    private val _lnRecover = MutableStateFlow<LnRecoverPhase>(LnRecoverPhase.Idle)
+    val lnRecover: StateFlow<LnRecoverPhase> = _lnRecover.asStateFlow()
+    fun resetLnRecover() { _lnRecover.value = LnRecoverPhase.Idle }
+
+    /** Consent to ask SHA-256 servers (as the other other-chain lookups need), without switching the wallet's chain. */
+    fun allowOtherChainLookups() { store.spamchainAccepted = true }
+
+    /**
+     * Looks on the other chain (SHA-256) for coins at the Lightning node's own addresses (FUND and its change),
+     * with the keys from the wallet's words ([decryptCipher] authorised). Only with consent: SHA-256 servers
+     * learn the addresses asked about. Nothing is signed here.
+     */
+    fun lnRecoverScan(decryptCipher: javax.crypto.Cipher, gap: Int = 30) {
+        _lnRecover.value = LnRecoverPhase.Busy("looking at the node's addresses…")
+        viewModelScope.launch {
+            runCatching {
+                require(store.spamchainAccepted) { "Looking at the other chain needs your consent first." }
+                val master = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val secret = seedVault.revealSecret(decryptCipher)
+                    com.kilombino.pyblockwatch.ln.LnOtherChain.master(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
+                }
+                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val xbt = client(Chain.BLAKE2B); val sha = client(Chain.SHA256)
+                    try {
+                        xbt.connect(); sha.connect()
+                        com.kilombino.pyblockwatch.ln.LnOtherChain.scan(master, object : com.kilombino.pyblockwatch.ln.LnOtherChain.Chains {
+                            override fun used(scriptHash: String) = sha.history(scriptHash).isNotEmpty() || xbt.history(scriptHash).isNotEmpty()
+                            override fun shaUnspent(scriptHash: String) = sha.listUnspent(scriptHash).map { Triple(it.txid, it.vout, it.value to it.height) }
+                            override fun shaTx(txid: String) = com.kilombino.pyblockwatch.crypto.TxParse.parse(sha.transaction(txid))
+                            override fun onBtc(txid: String) = runCatching { xbt.transaction(txid) }.isSuccess
+                        }, gap.coerceIn(10, 500)) { _lnRecover.value = LnRecoverPhase.Busy(it) }
+                    } finally { xbt.close(); sha.close() }
+                }
+                found
+            }.onSuccess { _lnRecover.value = LnRecoverPhase.Review(it) }
+             .onFailure { _lnRecover.value = LnRecoverPhase.Failed(it.message ?: "Could not look at the other chain.") }
+        }
+    }
+
+    /** The default destination: this wallet's next receive address, which is the wallet's on the SHA-256 chain too. */
+    fun lnRecoverDefaultAddress(): String? = if (_state.value.isHot || seedVault.hasSeed()) receiveAddress(nextReceiveIndex())?.first else null
+
+    /** The fee of the reviewed sweep to [to] at [rate] sat/vB; null when the address does not read. */
+    fun lnRecoverFee(to: String, rate: Double): Long? {
+        val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return null
+        if (f.coins.isEmpty()) return null
+        return runCatching {
+            com.kilombino.pyblockwatch.ln.LnOtherChain.fee(f.coins, com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim()), rate)
+        }.getOrNull()
+    }
+
+    /** Signs the sweep for SHA-256 and broadcasts it there (only there). */
+    fun lnRecoverConfirm(to: String, rate: Double) {
+        val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return
+        viewModelScope.launch {
+            runCatching {
+                val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
+                requireSpendableDestination(toScript, "The address")
+                require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
+                _lnRecover.value = LnRecoverPhase.Busy("signing for the other chain…")
+                val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
+                    ln.build(f.coins, toScript, ln.fee(f.coins, toScript, rate))
+                }
+                val endpoint = store.endpoint(Chain.SHA256)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    scanner.broadcast(signed.rawHex, endpoint, store.pinnedFingerprint(endpoint))
+                }
+            }.onSuccess { _lnRecover.value = LnRecoverPhase.Sent(it) }
+             .onFailure { e -> _lnRecover.value = LnRecoverPhase.Failed(e.message ?: "The broadcast failed.") }
+        }
+    }
+
     // ------------------------------------------------------------------ rescue a pre-fork LND wallet
 
     private val _rescue = MutableStateFlow<RescuePhase>(RescuePhase.Idle)
@@ -1683,10 +1783,11 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val endpoint = store.endpoint(chain)
                 val pin = store.pinnedFingerprint(endpoint)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     scanner.gatherUtxos(cs.rows.filter { it.isUsed }, endpoint, pin)
-                }.let { notInCoinjoin(chain, it) }
-            }.onSuccess { u -> applyUtxos(chain, u.sortedByDescending { x -> x.value }) }
+                }
+                notInCoinjoin(chain, all) to heldIn(chain, all)
+            }.onSuccess { (u, h) -> applyUtxos(chain, u.sortedByDescending { x -> x.value }, h) }
              .onFailure { applyUtxos(chain, emptyList()) }
         }
     }
@@ -1696,9 +1797,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * re-run for the chain now selected. The reload a chain switch triggers is otherwise swallowed
      * by the [UiState.utxosLoading] guard while a fetch is still outstanding.
      */
-    private fun applyUtxos(chain: Chain, coins: List<com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo>) {
+    private fun applyUtxos(chain: Chain, coins: List<com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo>,
+                           held: List<HeldUtxo> = emptyList()) {
         _state.update {
-            if (it.selected == chain) it.copy(utxos = coins, utxosChain = chain, utxosLoading = false)
+            if (it.selected == chain) it.copy(utxos = coins, utxosChain = chain, utxosLoading = false, heldUtxos = held)
             else it.copy(utxosLoading = false)
         }
         if (_state.value.selected != chain) loadUtxos()
@@ -2280,6 +2382,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     groupSats(draft.amount) + if (draft.chain == Chain.BLAKE2B) " sats" else " poolsats")
                 // A coin of a waiting pool went: give up that seat, so the pool doesn't wait on it.
                 com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.leavePools(getApplication(), draft.leavesPools)
+                // A coin of a freed Kilojoin round went (released, or paid with): that round shows "releasing" until 6 deep.
+                if (chain == Chain.BLAKE2B) com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.noteSpent(getApplication(),
+                    draft.inputs.map { "${it.txid}:${it.vout}" }, txid)
                 // A cancelled payment that made a perfect coin: the coin is gone, and its pool with it.
                 if (draft.cancels) draft.replaces?.let { com.kilombino.pyblockwatch.coinjoin.PerfectCoin.cancel(getApplication(), it) }
                 exact?.let { (i, tag, value) -> exactKey?.let { k -> runCatching { expectPerfectCoin(txid, draft, i, tag, value, k, exactBranch) } } }
@@ -2495,6 +2600,37 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------ coinjoin
+
+    /** Of [u], the coins a signed Kilojoin round holds past its time (BTC only), with their round. */
+    private fun heldIn(chain: Chain, u: List<Scanner.SpendableUtxo>): List<HeldUtxo> {
+        if (chain != Chain.BLAKE2B || !_state.value.isHot) return emptyList()
+        val held = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.heldOutpoints(getApplication()) }.getOrDefault(emptyMap())
+        if (held.isEmpty()) return emptyList()
+        return u.mapNotNull { c -> held["${c.txid}:${c.vout}"]?.let { h -> HeldUtxo(c, h.key, h.releasableFrom, h.pay) } }
+            .sortedByDescending { it.utxo.value }
+    }
+
+    /**
+     * RELEASE MY COIN, or a held coin ticked in coin control: frees the rounds [keys] by hand (each past its grace),
+     * then reads the coins again, so the freed ones are among the spendable. False when one could not be freed yet.
+     */
+    suspend fun releaseHeld(keys: Collection<String>): Boolean {
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            keys.distinct().map { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.release(getApplication(), it) }.all { it }
+        }
+        if (_state.value.selected == Chain.BLAKE2B) { _state.update { it.copy(utxos = null) }; loadUtxos() }
+        return ok
+    }
+
+    /**
+     * A new address of this wallet for a released round's coins, of the round's type (bc1q or bc1p, so the move
+     * looks like the coin's own kind of spend); never an address another round holds. Null without a hot wallet.
+     */
+    fun releaseAddress(script: ScriptType): String? {
+        if (!_state.value.isHot) return null
+        val tag = if (script == ScriptType.P2TR && _state.value.taprootXpub != null) ScriptType.P2TR else null
+        return receiveAddress(nextUnused(0, tag), tag)?.first
+    }
 
     /** Coins waiting in a coinjoin round are not offered to a normal send. */
     private fun notInCoinjoin(chain: Chain, u: List<Scanner.SpendableUtxo>): List<Scanner.SpendableUtxo> {

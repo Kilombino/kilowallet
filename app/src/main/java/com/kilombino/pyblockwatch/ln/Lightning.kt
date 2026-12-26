@@ -186,7 +186,7 @@ object Lightning {
     /** The same look from the background watcher, whatever the last one was. */
     fun checkIncomingNow(ctx: Context) { lastIncoming = 0L; checkIncoming(ctx.applicationContext) }
 
-    private fun checkIncoming(app: Context) {
+    @Synchronized private fun checkIncoming(app: Context) {
         val now = System.currentTimeMillis()
         if (now - lastIncoming < 60_000) return
         lastIncoming = now
@@ -198,13 +198,18 @@ object Lightning {
         val first = !p.getBoolean("in_init", false)
         val pending = ArrayList<Lnd.ChainTx>()
         val notifier = com.kilombino.pyblockwatch.data.Notifier(app)
+        // Through Tor with "Connect to the server through Tor" (started if it isn't up), or when it
+        // is up anyway: the explorer would otherwise see this phone's address next to the node's
+        // on-chain addresses. Tor wanted and not there: no lookup at all, nothing goes direct.
+        val proxy = runCatching { com.kilombino.pyblockwatch.chain.Tor.forLookup(app) }
+            .onFailure { com.kilombino.pyblockwatch.data.DiagLog.w("ln", "incoming check skipped: ${it.message}") }
+            .getOrElse { return }
+        val timeout = if (proxy != null) 30_000 else 10_000
         for (a in addrs) {
             val arr = runCatching {
-                // Through Tor when it is already on: the explorer would otherwise see this phone's
-                // address next to the node's on-chain addresses.
                 val u = java.net.URL("https://mempool.kilombino.com/api/address/$a/txs")
-                val c = ((com.kilombino.pyblockwatch.chain.Tor.proxyIfRunning()?.let { u.openConnection(it) } ?: u.openConnection()) as java.net.HttpURLConnection)
-                    .apply { connectTimeout = 10_000; readTimeout = 10_000 }
+                val c = ((proxy?.let { u.openConnection(it) } ?: u.openConnection()) as java.net.HttpURLConnection)
+                    .apply { connectTimeout = timeout; readTimeout = timeout }
                 try { org.json.JSONArray(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
             }.getOrNull() ?: continue
             for (i in 0 until arr.length()) {
@@ -419,7 +424,8 @@ object Lightning {
 
     private suspend fun refreshHere() {
         if (!Lnd.running) return
-        appCtx?.let { runCatching { checkIncoming(it) } }
+        // On its own: through Tor it may first wait for Tor to start, and the screen shouldn't.
+        appCtx?.let { app -> scope.launch { runCatching { checkIncoming(app) } } }
         runCatching {
             val info = Lnd.info()
             link(info.peers)

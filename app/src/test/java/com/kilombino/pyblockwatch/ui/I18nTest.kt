@@ -592,4 +592,130 @@ class I18nTest {
         assertEquals("▾ 12 monedas", I18n.tr("▾ 12 coins"))
         I18n.lang.value = I18n.EN
     }
+
+    /** 1.8.0: RELEASE MY COIN and the JoinMarket tab's tabs, as the code builds them, in every language. */
+    @Test fun releaseAndJamTabsTexts() {
+        val shown = listOf(HELD_COIN_WARNING, HELD_COIN_PAY_WARNING, RELEASE_EXPLAINED, RELEASE_MANY_EXPLAINED, RELEASE_PAY_EXPLAINED,
+            "Held by a Kilojoin round", "held by a round you signed whose time is over: tap to free it and use it",
+            "held by a round you signed: it can be released from 14:05", "Use a coin held by a Kilojoin round?",
+            "That round can't be released yet.", "FREE IT AND USE IT", "KEEP IT HELD", "CONTINUE TO SEND",
+            "Releasing a coin held by a Kilojoin round: this sends it to a new address of your own. " +
+                "The round's transaction can then never go out; it ends here once this one is 6 blocks deep.",
+            "Your coin is on its way back",
+            "Once this transaction is 6 blocks deep the round can never go out, and it ends. Follow it in the coinjoin tab.",
+            "Releasing your coin: the transaction that moves it back to your wallet has 3 of 6 confirmations. At 6 the round can never go out, and it ends.",
+            "Releasing your coins: the transaction that moves them back to your wallet has 0 of 6 confirmations. At 6 the round can never go out, and it ends.",
+            "Your coin is safe in your wallet, but held: the round's transaction can still go out if the missing signatures arrive. " +
+                "It is free once it confirms, or once a coin of the round is spent elsewhere.",
+            "You can release it yourself from 2026-12-27 09:30: an hour after the time to sign, in case the last signatures are on their way.",
+            "Release your coin?", "Release your coins?", "RELEASE MY COIN", "RELEASE MY COINS",
+            "MOVE MY COIN TO A NEW ADDRESS", "MOVE MY COINS TO A NEW ADDRESS",
+            "Signed · releasing your coin · 3/6", "Signed · releasing your coins · 0/6",
+            "ALL JARS", "5 JARS", "EARNINGS", "12 coins · tap one for its details", "⛏ mined reward",
+            "Blueberry · receive", "Apricot · change",
+            "No addresses looked at yet: pull down to refresh.", "5 used · 2 with balance · 3 unused",
+            "#3 · used · has balance", "#4 · used · empty now", "#5 · unused", "▸ 2 coins",
+            "Tap a jar to see its activity, coins and addresses above.", "Earns · Cherry")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+            // Names some languages keep as they are (JoinMarket's own word): there all the same.
+            val o = JSONObject(File(dir, "$l.json").readText())
+            listOf("BONDS", "fidelity bonds", "🔒 fidelity bond").forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k)) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Firmado · liberando tu moneda · 3/6", I18n.tr("Signed · releasing your coin · 3/6"))
+        assertEquals("LIBERAR MI MONEDA", I18n.tr("RELEASE MY COIN"))
+    }
+
+    /**
+     * JoinMarket's jar names are proper names: never translated, in any language, wherever the app builds them into
+     * a line ("Date · receive", "Earns · Date", "Date · jar #3 · change", a heading), though "Date" is also a word
+     * the app translates elsewhere (Ark's movement details).
+     */
+    @Test fun jarNamesAreNeverTranslated() {
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            com.kilombino.pyblockwatch.data.JoinMarket.JARS.forEachIndexed { j, name ->
+                val kept = com.kilombino.pyblockwatch.data.JoinMarket.jarName(j)
+                for (line in listOf("$kept · receive", "$kept · change", "Earns · $kept", "$kept · jar #$j · change",
+                        "m/84'/0'/$j'/0/2  ·  $kept · receive", kept, "$kept · 🔒 fidelity bond")) {
+                    val out = I18n.tr(line)
+                    assertTrue("$l: \"$line\" -> \"$out\"", out.contains(kept))
+                    // The name shows as it is: the marks around it draw as nothing.
+                    assertEquals(name, out.substring(out.indexOf(kept) + 1, out.indexOf(kept) + 1 + name.length))
+                }
+            }
+        }
+        // The same word where it is a word still goes through the table.
+        I18n.lang.value = I18n.ES
+        assertEquals("Fecha", I18n.tr("Date"))
+        assertEquals("Date · recibir", I18n.tr(com.kilombino.pyblockwatch.data.JoinMarket.jarName(3) + " · receive").replace("\u2068", "").replace("\u2069", ""))
+    }
+
+    /** 1.8.0: recovering coins sent from the other chain to the Lightning node, and the BTC-only warnings, in every language. */
+    @Test fun otherChainRecoveryTexts() {
+        val shown = listOf(FUND_ONLY_BTC, RECEIVE_ONLY_BTC, "Recover coins sent from the other chain", "↩ Recover coins sent from the other chain",
+            "Move the coins on the other chain (SHA-256)", "ALLOW LOOKING AT THE OTHER CHAIN", "LOOK FOR COINS", "LOOK AGAIN",
+            "looking at the node's addresses…", "checked 40 addresses, 3 used…", "signing for the other chain…",
+            "Sent on the other chain (SHA-256)", "Checked 186 addresses of the node, 26 used.",
+            "2 coins still unconfirmed on the other chain: look again once they confirm.",
+            "1 coins also exist on Bitcoin BLAKE2b (BTC): they are the node's and are left alone.",
+            "Nothing to recover: no confirmed coins on the other chain (SHA-256) at the node's addresses.",
+            "57 000 sats · 2 coins on the other chain (SHA-256)", "Check before signing", "To", "the other chain (SHA-256)",
+            "2 coins at the Lightning node's addresses", "SIGN AND SEND", "Where to",
+            "My wallet on the other chain (SHA-256) in Kilowallet", "Another address (paste or scan)", "address on the other chain (SHA-256)",
+            "📷 SCAN", "Not a valid mainnet address (bc1…, 1… or 3…).", "Enter an address.", "fee 312 sats",
+            "312 sats · 2 sat/vB · replaceable", "That is one of the node's own addresses: pick another.",
+            "The coins (500 sats) do not cover the fee (900 sats).")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+        }
+        I18n.lang.value = I18n.ES
+    }
+
+    /** 1.8.0: "How to connect your own node" (Umbrel, StartOS), every text in every language. */
+    @Test fun nodeGuideTexts() {
+        val keys = listOf(
+            "How to connect your own node",
+            "📖 How to connect your own node (Umbrel, StartOS)",
+            "One person, one node: with your own node, nobody else sees your addresses. Kilowallet talks to the Electrum server of your Bitcoin BLAKE2b (BTC) node (simplest), or to the node itself by RPC.",
+            "First: the node and its Electrum server",
+            "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.",
+            "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "Install Fulcrum for it and wait until it has indexed the whole chain.",
+            "At home (same Wi-Fi)",
+            "Open Fulcrum's app on the Umbrel and tap Connect: copy the local host and port (umbrel.local or the node's IP, port 50001).",
+            "Open Fulcrum › Interfaces › Electrum: copy the .local address with its SSL port (or use the node's IP).",
+            "In Kilowallet: Settings › Your node. Paste it (host:port, or the whole ssl://… or tcp://… line) or scan the QR, then tap CONNECT.",
+            "It only works while the phone is on the same Wi-Fi as the node.",
+            "Away from home (recommended: Tor)",
+            "On the same Connect page, copy the Tor address: the server's .onion and its port (50001).",
+            "In Fulcrum › Interfaces › Electrum, copy the Tor address: the .onion with port 50001.",
+            "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. Turn on \"Connect to the server through Tor\" in the same settings: Kilowallet has its own Tor (arm64 phones), so no Orbot is needed.",
+            "Never open ports on your router for this: Tor reaches the node from anywhere without it.",
+            "It worked when it says ✓ Connected to your Electrum server: the wallet then looks at everything again from your node. The line \"Now:\" shows which server is in use.",
+            "Without an Electrum server: the node's RPC",
+            "Bitcoin Knots app › Connect › RPC: host, port 8332, user and password. Paste the address in the same field and fill in the user and password below it, or use the node's RPC section of the settings. No extra app, but the node's wallet must be on.",
+            "Bitcoin Knots › Interfaces › RPC (https://….local:8332 at home, http://….onion:8332 from anywhere); user and password from Actions › Generate RPC User Credentials. The node's wallet must be on.",
+            "If it doesn't connect",
+            "\"not on BLAKE2b\" or the wrong chain",
+            "That server follows the other chain (SHA-256). Use the Electrum server of your Bitcoin BLAKE2b node.",
+            "A .onion doesn't answer",
+            "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.",
+            "SSL or not",
+            "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (50001 on Umbrel and on a .onion). A mix-up shows as a closed or broken connection.",
+            "umbrel.local or .local doesn't open",
+            "The phone must be on the same Wi-Fi as the node. If the name still doesn't work, use the node's IP address, or its .onion.",
+            "It connects but shows nothing",
+            "The Electrum server is still indexing: it answers in full only once it has caught up with the chain.",
+            "copy this",
+            "✓ Connected to your Electrum server")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+    }
 }

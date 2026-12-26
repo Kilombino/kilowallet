@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import com.kilombino.pyblockwatch.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,10 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.kilombino.pyblockwatch.chain.Chain
+import com.kilombino.pyblockwatch.chain.Tor
 
 /**
  * Host and port of the user's own Electrum server, saved as the chain's node (the same
@@ -58,6 +62,12 @@ private fun OwnNodeFields(vm: WalletViewModel, chain: Chain, onSaved: () -> Unit
  */
 @Composable
 fun OwnNodeReminder(vm: WalletViewModel, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    // The same setting as in settings ("Connect to the server through Tor"), on by default here
+    // until the user has chosen: saved when they pick Kilombino's server.
+    var viaTor by remember {
+        mutableStateOf(Tor.reminderDefault(Tor.available, Tor.electrumTorChosen(ctx), com.kilombino.pyblockwatch.chain.ElectrumClient.throughTor))
+    }
     KwAlertDialog(
         // Nothing connects until a choice is made: tapping outside does not count as one.
         onDismissRequest = {},
@@ -71,13 +81,27 @@ fun OwnNodeReminder(vm: WalletViewModel, onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall)
                 // One field for whatever the node shows (Fulcrum or the node's RPC), as first in settings.
                 YourNodePanel(vm, Purple, onChanged = { if (vm.hasOwnNode(Chain.BLAKE2B) || vm.useRpc()) onClose() })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Connect to the server through Tor", style = MaterialTheme.typography.bodyMedium, color = TextMain)
+                        Explain(if (!Tor.available)
+                            "Tor runs on ARM phones (arm64) only: on this one a .onion server can't be reached, and this stays off."
+                            else "On by default with Kilombino's server: it never sees this phone's address, and neither do " +
+                                "Lightning's lookups at mempool.kilombino.com. Slower; if Tor doesn't start, nothing is sent " +
+                                "without it. The same switch as in settings.")
+                    }
+                    Switch(checked = viaTor, enabled = Tor.available, onCheckedChange = { viaTor = it }, colors = switchColors(Purple))
+                }
                 Text("Until you choose, the wallet does not connect anywhere.",
                     style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 Text("Once your node is saved this reminder stops. You can change it any time in settings. " +
                     "Notifications keep working either way.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
             }
         },
-        confirmButton = { TextButton(onClick = { vm.consentBtc(); onClose() }) {
+        confirmButton = { TextButton(onClick = {
+            Tor.setElectrumThroughTor(ctx, viaTor && Tor.available)
+            vm.consentBtc(); onClose()
+        }) {
             Text("USE ${Chain.BLAKE2B.defaultHost.uppercase()} FOR NOW", color = TextSoft) } },
         containerColor = PanelBg, titleContentColor = Purple, textContentColor = TextSoft,
     )

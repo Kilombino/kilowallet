@@ -35,7 +35,19 @@ import kotlinx.coroutines.launch
 class WatchService : Service() {
 
     private var job: Job? = null
+    private var liveJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
+
+    /**
+     * The live Electrum connection for Settings → Notifications and the widget's jars
+     * ([ChainLive]), while this watcher runs and something wants it.
+     */
+    private fun ensureLive() {
+        val store = Store(this)
+        val wanted = { store.notificationsEnabled && store.refreshBackgroundMinutes > 0 && ChainAlerts.wantsLive(this) }
+        if (!wanted() || liveJob?.isActive == true) return
+        liveJob = scope.launch { ChainLive.run(this@WatchService, this, wanted) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -49,6 +61,7 @@ class WatchService : Service() {
             startForeground(ONGOING_ID, ongoingNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(ONGOING_ID, ongoingNotification())
         if (job?.isActive != true) job = scope.launch { loop() }
+        runCatching { ensureLive() }
         return START_STICKY
     }
 
@@ -64,6 +77,7 @@ class WatchService : Service() {
         val scanner = Scanner()
         while (scope.isActive) {
             if (!store.notificationsEnabled || store.refreshBackgroundMinutes <= 0) { stopSelf(); return }
+            runCatching { ensureLive() }
 
             // Both wallets are watched: the hot one and, if set up, the separate watch-only one.
             // The watch-only one's notifications say so in their title.
@@ -135,7 +149,9 @@ class WatchService : Service() {
             }
             // Home-screen widget: piggy-backs on this loop instead of pulling in WorkManager.
             // MarketFeed only calls the server when its own schedule allows it.
-            if (com.kilombino.pyblockwatch.widget.XbtWidget.hasWidgets(this@WatchService)) {
+            // Price alerts ask the same feed (and only as often as it allows).
+            if (com.kilombino.pyblockwatch.widget.XbtWidget.hasWidgets(this@WatchService) ||
+                ChainAlerts.config(this@WatchService).prices.isNotEmpty()) {
                 runCatching {
                     MarketFeed.refresh(this@WatchService)
                     com.kilombino.pyblockwatch.widget.XbtWidget.renderAll(this@WatchService)
@@ -206,6 +222,13 @@ class WatchService : Service() {
         const val JAM_PREFIX = "JoinMarket · "
         /** The watch-only wallet's notifications say so in their title. */
         const val WATCH_PREFIX = "Watch-only · "
+        /** Settings changed what the watcher should follow: it looks again now (the app is on screen). */
+        fun poke(ctx: Context) {
+            val store = Store(ctx)
+            if (!store.notificationsEnabled || store.refreshBackgroundMinutes <= 0) return
+            runCatching { androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, WatchService::class.java)) }
+        }
+
         /** And the hot wallet's, so the two are never mistaken. */
         const val HOT_PREFIX = "Hot wallet · "
 

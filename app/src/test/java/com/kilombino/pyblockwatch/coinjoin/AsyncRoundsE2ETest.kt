@@ -534,8 +534,14 @@ class AsyncRoundsE2ETest {
         assertFalse(a.session.freed || b.session.freed)
         // Held after its time: nobody is waited on, so it no longer holds back the update prompt; still IN PROGRESS.
         assertFalse(a.st.busy(now())); assertFalse(a.st.inHistory)
+        // 1.8.0: not within the hour after the time to sign (the last signatures may be on their way).
+        assertFalse("not within the grace", a.st.releasable(now()) || a.session.release())
+        advance(PoolSession.RELEASE_GRACE)
+        Thread.sleep(2000)
+        assertTrue(a.st.releasable(now()))
         val sentBefore = chain.sent.size
         assertTrue(a.session.release())
+        assertFalse("freed: nothing more to release", a.st.releasable(now()))
         assertTrue(a.session.freed && a.st.freedAt > 0)
         assertFalse("per round, per wallet", b.session.freed)
         // Freed: out of IN PROGRESS and into HISTORY, though the session keeps watching it.
@@ -553,6 +559,84 @@ class AsyncRoundsE2ETest {
         repeat(PoolSession.DEPTH - 1) { chain.mine() }
         waitFor("resolved") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
         assertTrue(b.st.reason, b.st.reason.contains("spent elsewhere"))
+    }
+
+    /**
+     * RELEASE MY COIN (1.8.0): A and B signed, C never did, and the time to sign is over. Within the hour after it
+     * nothing can be released; then A frees its coin and moves it to an address of its own (a spend of the coin the
+     * round signed, here first in the mempool). A shows "releasing" with that spend's depth, 0 to 5 of 6, while the
+     * round stays held for both (B never asked anything); at 6 the round can never go out and ends for everyone.
+     * B's coin was never touched. What A saved keeps the release across a restart.
+     */
+    @Test fun releaseMyCoinMovesItAndTheRoundEndsSixDeep() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        a.sign(); b.sign()
+        waitFor("signed") { a.session.signed && b.session.signed }
+        assertFalse(a.st.releasable(now()))
+        advance(a.st.terms.signSeconds + 120)
+        Thread.sleep(3000)
+        assertEquals(Phase.ABORTED, c.st.phase)
+        assertTrue(a.session.holdOver && a.session.reserved)
+        assertFalse("not within the grace", a.st.releasable(now()) || a.session.release())
+        assertEquals(a.st.phaseDeadline + PoolSession.RELEASE_GRACE, a.st.releasableFrom)
+        advance(PoolSession.RELEASE_GRACE)
+        Thread.sleep(2000)
+        assertTrue(a.st.releasable(now()) && b.st.releasable(now()))
+        assertFalse("only a freed round notes a release", a.session.noteRelease("ab".repeat(32)))
+        assertTrue(a.session.release())
+        // A's own transaction moves its coin home: in the mempool first.
+        chain.spendElsewhere(a.st.seat.coin, a.key, mine = false)
+        assertTrue(a.session.noteRelease("ab".repeat(32)))
+        assertEquals("ab".repeat(32), a.st.releaseTxid)
+        waitFor("A releasing 0/6") { a.st.releasing && a.st.conflictConfs == 0 }
+        assertEquals(Phase.SIGNING, a.st.phase)
+        assertFalse("B asked nothing", b.session.freed || b.st.releasing)
+        assertTrue(chain.unspent(b.st.seat.coin))
+        repeat(PoolSession.DEPTH - 1) { chain.mine() }
+        waitFor("A releasing ${PoolSession.DEPTH - 1}/6") { a.st.conflictConfs == PoolSession.DEPTH - 1 }
+        assertTrue(a.st.releasing)
+        assertTrue("still held below 6", a.st.phase == Phase.SIGNING && b.st.phase == Phase.SIGNING && b.session.reserved)
+        // Kept: a new process from what was saved still shows it releasing.
+        a.restart()
+        assertTrue(a.st.releasing && a.session.freed)
+        chain.mine()
+        waitFor("resolved") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
+        assertTrue(a.st.reason, a.st.reason.contains("spent elsewhere"))
+        assertFalse("over: no more releasing", a.st.releasing)
+        assertTrue("B's coin was never touched", chain.unspent(b.st.seat.coin))
+        assertEquals(0, chain.sent.size)
+    }
+
+    /**
+     * The round's own transaction turns up first (C's lost signature, C back online, past the grace): the round
+     * goes on, nothing is releasable any more and RELEASE refuses; the coins left in the round, so no spend of them
+     * can follow. It confirms six deep as usual.
+     */
+    @Test fun theRoundsTransactionSeenFirstWinsOverARelease() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        val cOut = c.st.seat.coin.outpoint
+        relay.lose = { ev -> read(a, ev)?.let { it.optString("type") == "sig" && it.optString("outpoint") == cOut } ?: false }
+        c.sign()
+        c.stop()
+        a.sign(); b.sign()
+        advance(a.st.terms.signSeconds + PoolSession.RELEASE_GRACE + 120)
+        Thread.sleep(3000)
+        assertTrue("A may release now", a.st.releasable(now()))
+        relay.lose = { false }
+        c.restart()
+        waitFor("broadcast", 90) { chain.sent.isNotEmpty() }
+        waitFor("A sees it sent") { a.st.txid != null && a.st.phase == Phase.BROADCAST }
+        assertFalse("nothing to release once it went out", a.st.releasable(now()) || a.session.release())
+        assertFalse(a.session.freed || a.st.releasing)
+        assertFalse("A's coin is in the round's transaction", chain.unspent(a.st.seat.coin))
+        repeat(PoolSession.DEPTH) { chain.mine() }
+        waitFor("confirmed") { a.st.phase == Phase.CONFIRMED && b.st.phase == Phase.CONFIRMED }
     }
 
     /**
@@ -595,7 +679,7 @@ class AsyncRoundsE2ETest {
         c.sign()
         c.stop()
         a.sign(); b.sign()
-        advance(a.st.terms.signSeconds + 3600)
+        advance(a.st.terms.signSeconds + PoolSession.RELEASE_GRACE + 120)
         Thread.sleep(3000)
         assertTrue(a.session.holdOver)
         assertTrue(a.session.release())

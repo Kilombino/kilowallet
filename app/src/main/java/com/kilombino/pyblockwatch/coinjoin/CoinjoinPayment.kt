@@ -39,6 +39,10 @@ object CoinjoinPayment {
     class Draft(
         val to: String, val amount: String, val feeRate: String, val coinControl: Boolean, val selected: List<String>,
         val extraTo: List<String>, val extraAmount: List<String>,
+        /** RELEASE MY COIN: the held round (seat key) whose coins this send moves back to the wallet; null otherwise. */
+        val release: String? = null,
+        /** Send all of [selected], the fee taken from them (MAX), and again whenever the fee rate changes. */
+        val sweep: Boolean = false,
     )
 
     /** BACK from a payment's pool sheet: SEND opens again with this, then it goes back to null. */

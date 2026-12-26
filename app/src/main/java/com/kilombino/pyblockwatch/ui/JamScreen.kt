@@ -60,8 +60,8 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
     var showSettings by remember { mutableStateOf(false) }
     var reimport by remember { mutableStateOf(false) }
     var askForget by remember { mutableStateOf(false) }
-    // Jars can be open together: each shows its coins, and their movements interleave in one card below.
-    var openJars by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // The jar the tabs show (null: all of them), picked above the tabs or in 5 JARS.
+    var jar by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     val explorer = vm.explorerFor(Chain.BLAKE2B)
     // A coin tapped (in a jar, or a bond's): its details, copy the txid, the explorer.
     var coinOpen by remember { mutableStateOf<JamLedger.Coin?>(null) }
@@ -185,43 +185,13 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
                 style = MaterialTheme.typography.bodySmall, color = TextSoft)
         }
 
-        // The five jars.
-        Panel(accent = accent) {
-            SectionLabel("Jars", accent)
-            Spacer(Modifier.height(6.dp))
-            JoinMarket.JARS.forEachIndexed { jar, name ->
-                Row(Modifier.fillMaxWidth().clickable { openJars = if (jar in openJars) openJars - jar else openJars + jar }.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (jar in openJars) "▾" else "▸", color = TextFaint, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        // JoinMarket's own names for the jars: never translated (Jam shows them as they are).
-                        androidx.compose.material3.Text(name, style = MaterialTheme.typography.bodyLarge, color = TextMain)
-                        Text("jar #$jar · m/84'/0'/$jar'", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-                    }
-                    Text(street(groupSats(js.jarTotal(jar)) + " sats"), style = MaterialTheme.typography.bodyMedium,
-                        color = if (js.jarTotal(jar) > 0) TextMain else TextFaint)
-                }
-                // Open: only its coins (each opens its details). Its movements go to the card below.
-                if (jar in openJars) Column(Modifier.padding(start = 20.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    JarCoins(js, jar) { coinOpen = it }
-                }
-            }
-        }
+        // As the hot wallet (1.8.0): ACTIVITY · COINS · MINED · ADDRESSES for the jar picked (or all of them)…
+        JamWalletTabs(js, vm, accent, jar, onJar = { jar = it }) { coinOpen = it }
 
-        // The movements of the open jars, in a card of their own, interleaved in the wallet's order.
-        if (openJars.isNotEmpty()) Panel(accent = accent) {
-            val names = openJars.sorted().joinToString(", ") { JoinMarket.JARS[it] }
-            SectionLabel("Movements · $names", accent)
-            Spacer(Modifier.height(6.dp))
-            val moves = js.jarsMoves(openJars)
-            if (moves.isEmpty()) Text("No movements yet.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-            else MovementList(moves, accent, explorer, vm, isHot = false, balance = openJars.sumOf { js.jarTotal(it) })
-        }
-
-        EarnsCard(js, accent, explorer, vm)
-
-        BondsCard(js, jvm, accent) { coinOpen = it }
+        // …and at the bottom 5 JARS · EARNINGS · BONDS.
+        JamBottomTabs(js, accent, jar, onJar = { jar = it },
+            earnings = { EarnsContent(js, jar, accent, explorer, vm) },
+            bonds = { BondsContent(js, jvm, accent) { coinOpen = it } })
         BondSpendDialog(jvm, accent)
 
         Spacer(Modifier.height(30.dp))
@@ -229,36 +199,16 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
     }
 }
 
-/** A jar's coins, largest first: amount and depth, the address and its path; tap for the details. */
-@Composable
-private fun JarCoins(js: JamUi, jar: Int, onOpen: (JamLedger.Coin) -> Unit) {
-    val coins = js.jarCoins(jar)
-    if (coins.isEmpty()) Text("No coins in this jar.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-    coins.forEach { c ->
-        Row(Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(street(groupSats(c.value) + " sats"), style = MaterialTheme.typography.bodyMedium, color = TextMain)
-                Text("${shortAddress(c.address)}  ·  ${c.path}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
-            }
-            Text(if (c.pending) "in mempool · 0 conf" else "${c.confirmations} conf",
-                style = MaterialTheme.typography.bodySmall, color = if (c.pending) Warn else TextSoft)
-        }
-    }
-    // Some transaction was not at hand: the list may be short (or keep a coin already spent).
-    if (!js.coins.complete || coins.sumOf { it.value } != js.jarTotal(jar))
-        Text("Not every transaction is at hand yet: pull down to refresh.", style = MaterialTheme.typography.bodySmall, color = Warn)
-}
-
 /** A coin's details, the watch-only wallet's way: the txid to copy, the explorer, and what the coin is. */
 @Composable
-private fun CoinDialog(c: JamLedger.Coin, accent: Color, explorer: String, vm: WalletViewModel, onClose: () -> Unit) {
+internal fun CoinDialog(c: JamLedger.Coin, accent: Color, explorer: String, vm: WalletViewModel, onClose: () -> Unit) {
     TxDetailDialog(c.txid, accent, explorer,
         status = if (c.pending) "in mempool · 0 confirmations" else "confirmations: ${c.confirmations}",
         onSpeedUp = null, onClose = onClose, vm = vm, chain = Chain.BLAKE2B, pending = c.pending,
         extra = {
             Text(street(groupSats(c.value) + " sats") + " · output ${c.vout}", style = MaterialTheme.typography.bodyMedium, color = TextMain)
             if (c.bond) Text("🔒 Fidelity bond", style = MaterialTheme.typography.bodySmall, color = accent)
-            else c.jar?.let { j -> Text("${JoinMarket.JARS.getOrNull(j) ?: ""} · jar #$j · " + if (c.chainIndex == 0) "receive" else "change",
+            else c.jar?.let { j -> Text("${JoinMarket.jarName(j)} · jar #$j · " + if (c.chainIndex == 0) "receive" else "change",
                 style = MaterialTheme.typography.bodySmall, color = TextSoft) }
             androidx.compose.foundation.text.selection.SelectionContainer {
                 Column {
@@ -282,18 +232,18 @@ private fun EarnsLine(e: JamLedger.Earnings) {
 }
 
 /**
- * Earns: what the wallet earned as a maker, worked out from its own transactions (Jam is not
- * asked: this wallet only watches). "-" when it never was a maker. Each CoinJoin opens its details.
+ * EARNINGS: what the wallet (or the picked [jar]) earned as a maker, worked out from its own transactions (Jam is
+ * not asked: this wallet only watches). "-" when it never was a maker. Each CoinJoin opens its details.
  */
 @Composable
-private fun EarnsCard(js: JamUi, accent: Color, explorer: String, vm: WalletViewModel) {
-    val e = js.earnings
-    Panel(accent = accent) {
-        SectionLabel("Earns", accent)
+internal fun EarnsContent(js: JamUi, jar: Int?, accent: Color, explorer: String, vm: WalletViewModel) {
+    val e = JamTabsLogic.earnings(js, jar)
+    Column {
+        SectionLabel(if (jar == null) "Earns" else "Earns · ${JoinMarket.jarName(jar)}", accent)
         Spacer(Modifier.height(6.dp))
         if (e.count == 0) {
             Text("-", style = MaterialTheme.typography.headlineMedium, color = TextFaint)
-            return@Panel
+            return@Column
         }
         Text(street("+" + groupSats(e.total) + " sats"), style = MaterialTheme.typography.headlineMedium, color = Good)
         Text(if (e.count == 1) "1 CoinJoin as a maker" else "${e.count} CoinJoins as a maker",
@@ -305,15 +255,15 @@ private fun EarnsCard(js: JamUi, accent: Color, explorer: String, vm: WalletView
     }
 }
 
-/** Every bond of the export: amount, unlock date and what to do about it. */
+/** BONDS: every bond of the export: amount, locktime (unlock date) and what to do about it. */
 @Composable
-private fun BondsCard(js: JamUi, jvm: JamViewModel, accent: Color, onOpenCoin: (JamLedger.Coin) -> Unit) {
-    Panel(accent = accent) {
+internal fun BondsContent(js: JamUi, jvm: JamViewModel, accent: Color, onOpenCoin: (JamLedger.Coin) -> Unit) {
+    Column {
         SectionLabel("Fidelity bonds", accent)
         Spacer(Modifier.height(6.dp))
         if (js.export?.bonds.isNullOrEmpty()) {
             Explain("No fidelity bonds in this export. Bonds are created in Jam (Earn); import the export again afterwards.")
-            return@Panel
+            return@Column
         }
         val now = System.currentTimeMillis() / 1000
         val states = js.bonds.associateBy { it.bond.timenumber }

@@ -397,16 +397,48 @@ fun switchColors(accent: Color) = androidx.compose.material3.SwitchDefaults.colo
 
 /**
  * Copying with a word back: [copy] puts the text on the clipboard and [copied] stays true for
- * two seconds, so a COPY button (or a tapped address) can say "COPIED ✓".
+ * two seconds, so a COPY button (or a tapped address) can say "COPIED ✓". A Lightning invoice or
+ * offer that doesn't hold together ([com.kilombino.pyblockwatch.ln.PayCode]) is not copied:
+ * [refused] says why instead.
  */
-class Copier(val copied: Boolean, val copy: (String) -> Unit)
+class Copier(val copied: Boolean, val refused: String? = null, val copy: (String) -> Unit)
 
 @Composable
 fun rememberCopier(): Copier {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0L) }
+    var refused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(copied) { if (copied > 0) { kotlinx.coroutines.delay(2_000); copied = 0 } }
-    return Copier(copied > 0) { t -> clip.setText(androidx.compose.ui.text.AnnotatedString(t)); copied = System.currentTimeMillis() }
+    return Copier(copied > 0, refused) { t ->
+        val exact = com.kilombino.pyblockwatch.ln.PayCode.forClipboard(t)
+        if (exact == null) {
+            val code = com.kilombino.pyblockwatch.ln.PayCode
+            refused = code.problem(t)?.let { code.copyMessage(it, code.kind(t)) }
+        } else {
+            // The string itself, as plain text: no spans, nothing added or taken away.
+            clip.setText(androidx.compose.ui.text.AnnotatedString(exact)); copied = System.currentTimeMillis(); refused = null
+        }
+    }
+}
+
+/**
+ * A Lightning invoice or offer of this wallet's to hand over: its QR (upper case: a denser code;
+ * scanners read it back in lower case), its start, and COPY. A tap on any of them copies [code]
+ * exactly. A damaged one is shown as such, without its QR, and never copied.
+ */
+@Composable
+fun PayCodeBlock(code: String, accent: Color, qrSize: Int = 240) {
+    val problem = androidx.compose.runtime.remember(code) { com.kilombino.pyblockwatch.ln.PayCode.problem(code) }
+    if (problem != null) {
+        Text(com.kilombino.pyblockwatch.ln.PayCode.copyMessage(problem, com.kilombino.pyblockwatch.ln.PayCode.kind(code)),
+            style = MaterialTheme.typography.bodySmall, color = Bad)
+        return
+    }
+    val copier = rememberCopier()
+    Column(Modifier.fillMaxWidth().clickable { copier.copy(code) }, horizontalAlignment = Alignment.CenterHorizontally) { QrImage(code.uppercase(), qrSize) }
+    Text(code.take(40) + "…", style = MaterialTheme.typography.bodySmall, color = TextSoft, modifier = Modifier.clickable { copier.copy(code) })
+    androidx.compose.material3.TextButton(onClick = { copier.copy(code) }) { Text(if (copier.copied) "COPIED ✓" else "COPY", color = if (copier.copied) Good else accent) }
+    copier.refused?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Bad) }
 }
 
 /**

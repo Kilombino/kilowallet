@@ -180,6 +180,46 @@ object Tor {
         ElectrumClient.throughTor = on
     }
 
+    /** Whether the user has ever set "Connect to the server through Tor" (here or in settings). */
+    fun electrumTorChosen(ctx: Context): Boolean =
+        ctx.applicationContext.getSharedPreferences("pyblockwatch", Context.MODE_PRIVATE).contains(ELECTRUM_TOR)
+
+    /**
+     * The switch in "One person, one node" before it is touched: on when Tor can run, unless the
+     * user already chose (then what they chose; the dialog comes back at each start).
+     */
+    fun reminderDefault(available: Boolean, chosen: Boolean, current: Boolean): Boolean = available && (!chosen || current)
+
+    /** How a lookup at the explorer goes out ([lookupRoute]). */
+    enum class Route { DIRECT, TOR, START_TOR, NONE }
+
+    /**
+     * The way for Lightning's lookups at mempool.kilombino.com (the node's on-chain addresses,
+     * its transactions), the same setting as the Electrum server's ("Connect to the server
+     * through Tor"): on, Tor is started if it isn't up and nothing is sent without it; off, they
+     * go through Tor only when it is up anyway.
+     */
+    fun lookupRoute(throughTor: Boolean, available: Boolean, running: Boolean): Route = when {
+        running -> Route.TOR
+        !throughTor -> Route.DIRECT
+        available -> Route.START_TOR
+        else -> Route.NONE
+    }
+
+    /**
+     * The proxy for such a lookup: null to go direct. Throws when the setting wants Tor and it
+     * can't run or didn't come up, so nothing leaves without it. May wait for Tor: not on the
+     * main thread.
+     */
+    fun forLookup(ctx: Context): java.net.Proxy? = when (lookupRoute(ElectrumClient.throughTor, available, running)) {
+        Route.DIRECT -> null
+        Route.TOR -> proxy(0) ?: throw java.io.IOException(NOT_UP)
+        Route.START_TOR -> { start(ctx); proxy() ?: throw java.io.IOException(NOT_UP) }
+        Route.NONE -> throw java.io.IOException(NOT_UP)
+    }
+
+    private const val NOT_UP = "Connecting through Tor is on, but Tor is not running on this phone (or did not start): nothing was sent without it."
+
     /** Hook Tor into the node connections: started the first time a .onion is used. */
     fun install(ctx: Context) {
         val app = ctx.applicationContext

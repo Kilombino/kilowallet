@@ -28,9 +28,10 @@ class WidgetOpenActivity : ComponentActivity() {
         val target = intent.getStringExtra(EXTRA_TARGET) ?: TARGET_APP
         val url = intent.getStringExtra(EXTRA_URL)
         val what = intent.getStringExtra(EXTRA_WHAT) ?: ""
+        val askTitle = intent.getStringExtra(EXTRA_TITLE)
         val (title, body) = when (target) {
             TARGET_CONVERTER -> "Open the converter?" to "The BTC, sats, Poolcoins, EUR and USD converter, over the home screen."
-            TARGET_URL -> "Open this page?" to "$what\n\n$url"
+            TARGET_URL -> (askTitle ?: "Open this page?") to "$what\n\n$url"
             else -> "Open Kilowallet?" to "The wallet app."
         }
         setContent {
@@ -63,6 +64,8 @@ class WidgetOpenActivity : ComponentActivity() {
         const val EXTRA_TARGET = "target"
         const val EXTRA_URL = "url"
         const val EXTRA_WHAT = "what"
+        /** The question, when "Open this page?" says too little (a block: which page of cesspool.lol). */
+        const val EXTRA_TITLE = "title"
         const val TARGET_APP = "app"
         const val TARGET_CONVERTER = "converter"
         const val TARGET_URL = "url"
