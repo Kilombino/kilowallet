@@ -20,5 +20,10 @@
             android:name=".ui.JamPreviewActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- 1.8.0: recovering coins sent from the other chain to the Lightning node; FUND's warning; the node guide. -->
+        <activity
+            android:name=".ui.LnRecoverPreviewActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

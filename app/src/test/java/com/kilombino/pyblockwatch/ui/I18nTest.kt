@@ -673,4 +673,48 @@ class I18nTest {
         }
         I18n.lang.value = I18n.ES
     }
+
+    /** 1.8.0: "How to connect your own node" (Umbrel, StartOS), every text in every language. */
+    @Test fun nodeGuideTexts() {
+        val keys = listOf(
+            "How to connect your own node",
+            "📖 How to connect your own node (Umbrel, StartOS)",
+            "One person, one node: with your own node, nobody else sees your addresses. Kilowallet talks to the Electrum server of your Bitcoin BLAKE2b (BTC) node (simplest), or to the node itself by RPC.",
+            "First: the node and its Electrum server",
+            "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.",
+            "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "Install Fulcrum for it and wait until it has indexed the whole chain.",
+            "At home (same Wi-Fi)",
+            "Open Fulcrum's app on the Umbrel and tap Connect: copy the local host and port (umbrel.local or the node's IP, port 50001).",
+            "Open Fulcrum › Interfaces › Electrum: copy the .local address with its SSL port (or use the node's IP).",
+            "In Kilowallet: Settings › Your node. Paste it (host:port, or the whole ssl://… or tcp://… line) or scan the QR, then tap CONNECT.",
+            "It only works while the phone is on the same Wi-Fi as the node.",
+            "Away from home (recommended: Tor)",
+            "On the same Connect page, copy the Tor address: the server's .onion and its port (50001).",
+            "In Fulcrum › Interfaces › Electrum, copy the Tor address: the .onion with port 50001.",
+            "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. Turn on \"Connect to the server through Tor\" in the same settings: Kilowallet has its own Tor (arm64 phones), so no Orbot is needed.",
+            "Never open ports on your router for this: Tor reaches the node from anywhere without it.",
+            "It worked when it says ✓ Connected to your Electrum server: the wallet then looks at everything again from your node. The line \"Now:\" shows which server is in use.",
+            "Without an Electrum server: the node's RPC",
+            "Bitcoin Knots app › Connect › RPC: host, port 8332, user and password. Paste the address in the same field and fill in the user and password below it, or use the node's RPC section of the settings. No extra app, but the node's wallet must be on.",
+            "Bitcoin Knots › Interfaces › RPC (https://….local:8332 at home, http://….onion:8332 from anywhere); user and password from Actions › Generate RPC User Credentials. The node's wallet must be on.",
+            "If it doesn't connect",
+            "\"not on BLAKE2b\" or the wrong chain",
+            "That server follows the other chain (SHA-256). Use the Electrum server of your Bitcoin BLAKE2b node.",
+            "A .onion doesn't answer",
+            "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.",
+            "SSL or not",
+            "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (50001 on Umbrel and on a .onion). A mix-up shows as a closed or broken connection.",
+            "umbrel.local or .local doesn't open",
+            "The phone must be on the same Wi-Fi as the node. If the name still doesn't work, use the node's IP address, or its .onion.",
+            "It connects but shows nothing",
+            "The Electrum server is still indexing: it answers in full only once it has caught up with the chain.",
+            "copy this",
+            "✓ Connected to your Electrum server")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+    }
 }

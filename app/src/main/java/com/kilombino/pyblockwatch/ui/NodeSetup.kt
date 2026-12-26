@@ -128,6 +128,10 @@ fun YourNodePanel(vm: WalletViewModel, accent: Color, onChanged: () -> Unit = {}
         OutlinedTextField(value = address, onValueChange = { address = it; msg = null; ok = false },
             label = { Text("node address (ssl://, tcp://, http(s)://, host:port)", style = MaterialTheme.typography.bodySmall) },
             textStyle = MaterialTheme.typography.bodySmall, singleLine = true, modifier = Modifier.fillMaxWidth())
+        // Where the address comes from, step by step (Umbrel, StartOS), and what to do when it doesn't connect.
+        Text("📖 How to connect your own node (Umbrel, StartOS)", color = accent, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.clickable { guide = true }.padding(vertical = 4.dp))
+        if (guide) NodeGuideDialog(accent) { guide = false }
         when {
             parsed == null -> {}
             p == null -> Text(parsed.exceptionOrNull()?.message ?: "", style = MaterialTheme.typography.bodySmall, color = Warn)
@@ -170,20 +174,6 @@ fun YourNodePanel(vm: WalletViewModel, accent: Color, onChanged: () -> Unit = {}
         if (vpnActive(ctx)) Text("A VPN is on (Orbot or another). Kilowallet doesn't need it: it has its own Tor for .onion addresses, " +
             "and Tor inside Tor (Orbot's VPN with a .onion) often fails. If the node doesn't answer, try with it off.",
             style = MaterialTheme.typography.bodySmall, color = Warn)
-        Text((if (guide) "▾" else "▸") + " Where do I copy the address?", color = accent, style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.clickable { guide = !guide }.padding(vertical = 4.dp))
-        if (guide) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("StartOS", style = MaterialTheme.typography.bodySmall, color = TextMain)
-            Explain("• Fulcrum: open it › Interfaces › Electrum. At home, the .local address with its SSL port; from anywhere, the .onion " +
-                "address (port 50001). Copy it as it is, or scan its QR.")
-            Explain("• Bitcoin Knots by RPC: open it › Interfaces › RPC (https://….local:8332 at home, http://….onion:8332 from anywhere). " +
-                "User and password: the Actions tab › Generate RPC User Credentials. The node's wallet must be on (its Config).")
-            Text("Umbrel", style = MaterialTheme.typography.bodySmall, color = TextMain)
-            Explain("• Fulcrum or Electrs: open the app › Connect. Copy the address and port shown (umbrel.local:50001 at home, " +
-                "the .onion with port 50001 from anywhere), or scan its QR.")
-            Explain("• Bitcoin Knots by RPC: open the app › Connect › RPC: host, port 8332, user and password (also as a QR).")
-            Explain("Tip: Fulcrum is simpler (no password) and quicker to start; RPC needs no extra app.")
-        }
         Spacer(Modifier.height(4.dp))
     }
     toTrust?.let { (c, fp) ->
