@@ -3037,5 +3037,6 @@
 "1 BTC": "1 BTC",
 "Prices from {0}, updated {1}. Poolcoins and Poolsats are the units of ": "Preise von {0}, aktualisiert {1}. Poolcoins und Poolsats sind die Einheiten von ",
 "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).": "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
-"The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "Der Umrechner für BTC, sats, Poolcoins, Poolsats, EUR und USD, über dem Startbildschirm."
+"The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "Der Umrechner für BTC, sats, Poolcoins, Poolsats, EUR und USD, über dem Startbildschirm.",
+"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Noch nicht: Das Netz misst die Entsperrzeit des Bonds am Median der letzten 11 Blöcke, der etwa eine Stunde hinter der Uhr liegt. Es wurde nichts gesendet; versuche SENDEN in einer Weile erneut."
 }
