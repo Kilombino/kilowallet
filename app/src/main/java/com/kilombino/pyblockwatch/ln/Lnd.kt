@@ -39,6 +39,10 @@ object Lnd {
     @Volatile var running = false
         private set
 
+    /** Which run of the node this is: changes each time it starts or stops (a payment approved on one run stays there). */
+    @Volatile var runId = 0L
+        private set
+
     /**
      * "mainnet", or "regtest" in a debug build pointed at the Roblosats regtest lab (a file
      * "lnd-regtest-lab" in the app's files, written by adb: run-as … touch files/lnd-regtest-lab).
@@ -145,7 +149,7 @@ object Lnd {
         suspendCancellableCoroutine<Unit> { cont ->
             Lndmobile.start("--lnddir=${d.absolutePath} --configfile=${File(d, "lnd.conf").absolutePath}", object : Callback {
                 override fun onError(e: Exception) { com.kilombino.pyblockwatch.data.DiagLog.e("lnd", "start failed", e); if (cont.isActive) cont.resumeWithException(e) }
-                override fun onResponse(b: ByteArray?) { running = true; com.kilombino.pyblockwatch.data.DiagLog.i("lnd", "started"); if (cont.isActive) cont.resume(Unit) }
+                override fun onResponse(b: ByteArray?) { running = true; runId++; com.kilombino.pyblockwatch.data.DiagLog.i("lnd", "started"); if (cont.isActive) cont.resume(Unit) }
             })
         }
     }
@@ -158,7 +162,7 @@ object Lnd {
     }
 
     /** The node stopped on its own (it logs why): the next [start] starts it again. */
-    fun markStopped() { if (running) com.kilombino.pyblockwatch.data.DiagLog.w("lnd", "stopped on its own"); running = false }
+    fun markStopped() { if (running) com.kilombino.pyblockwatch.data.DiagLog.w("lnd", "stopped on its own"); running = false; runId++ }
 
     /**
      * How far the chain sync has got while LND does not answer yet (its RPC only opens once
@@ -187,7 +191,7 @@ object Lnd {
     suspend fun stop() {
         if (!running) return
         runCatching { call { Lndmobile.stopDaemon(ByteArray(0), it) } }
-        running = false; stoppedThisRun = true
+        running = false; runId++; stoppedThisRun = true
         com.kilombino.pyblockwatch.data.DiagLog.i("lnd", "stopped")
     }
 
@@ -472,29 +476,31 @@ object Lnd {
      * preimage, or throws with why it failed.
      */
     suspend fun payOffer(offer: String, feeLimitSats: Long, timeoutSeconds: Int = 60, amountSats: Long? = null,
-                         expectMsat: Long = 0): String {
-        // PayOfferRequest: offer=1, amount_msat=3, timeout_seconds=6 (each for the invoice and the
-        // payment), fee_limit_msat=7.
+                         expectMsat: Long = 0, approved: () -> Boolean): String {
+        // The node run this payment was approved on: a stop or a restart of the node in between
+        // (a new run) means the delayed retry is not sent.
+        val run = runId
+        val ours = { running && runId == run && approved() }
+        // PayOfferRequest: offer=1, invoice=2, amount_msat=3, timeout_seconds=6 (each for the
+        // invoice and the payment), fee_limit_msat=7.
         val b = Pb().string(1, offer.trim()).int(6, timeoutSeconds).int(7, feeLimitSats * 1000)
         amountSats?.let { b.int(3, it * 1000) }
-        val first = runCatching { payOfferOnce(b.build(), timeoutSeconds) }
-        val e = first.exceptionOrNull() ?: return first.getOrThrow()
         // No route right after the phone reconnects: the channel isn't active yet on this side. The
         // invoice was already fetched; pay that one again once, a little later (LND names it in
-        // the reason: "retry with this invoice, not the offer: lni1…").
-        val invoice = PayReview.retryInvoice(e.message ?: "")
-        if (invoice == null || "no_route" !in (e.message ?: "")) throw e
-        // That invoice is paid as it is, with no offer beside it: it must ask for no more than
-        // what was accepted for the offer ([expectMsat]).
-        PayReview.retryMismatch(expectMsat, bolt12InvoiceMsat(invoice))?.let { throw LndError("Not paid: $it.") }
-        kotlinx.coroutines.delay(15_000)
-        return payOfferOnce(Pb().string(2, invoice).int(6, timeoutSeconds).int(7, feeLimitSats * 1000).build(), timeoutSeconds)
+        // the reason: "retry with this invoice, not the offer: lni1…"). That invoice is paid as
+        // it is, with no offer beside it: it must ask for no more than what was accepted
+        // ([expectMsat]), and only while the same node run and the same approval hold.
+        return OfferRetry.run(b.build(),
+            retry = { inv -> Pb().string(2, inv).int(6, timeoutSeconds).int(7, feeLimitSats * 1000).build() },
+            approved = ours,
+            submit = { req -> payOfferOnce(req, timeoutSeconds) },
+            checkInvoice = { inv -> PayReview.retryMismatch(expectMsat, bolt12InvoiceMsat(inv))?.let { throw LndError(it) } })
     }
 
     /** The amount a BOLT 12 invoice (lni1…) asks for, in millisatoshis (DecodeBolt12: invoice=7, InvoiceInfo amount_msat=2). */
     private suspend fun bolt12InvoiceMsat(invoice: String): Long {
         val m = call { Lndmobile.offersDecodeBolt12(Pb().string(1, invoice.trim()).build(), it) }
-        if (m.string(1) != "invoice") throw LndError("Not paid: the offer's invoice could not be read.")
+        if (m.string(1) != "invoice") throw LndError(PayReview.RETRY_NO_AMOUNT)
         return m.msg(7).long(2)
     }
 
@@ -553,6 +559,8 @@ object Lnd {
     fun payError(e: Throwable): String {
         val raw = e.message ?: "failed"
         return when {
+            // The wallet's own refusals (PayReview) already say it, whole.
+            raw in PayReview.MESSAGES -> raw
             "option_blake2b" in raw -> SHA256_INVOICE
             // LND keeps a payment it could not end yet (a part of it is held somewhere on the way).
             "in transition" in raw || "AlreadyExists" in raw ->

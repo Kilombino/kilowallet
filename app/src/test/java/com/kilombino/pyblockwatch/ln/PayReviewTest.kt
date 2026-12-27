@@ -92,4 +92,48 @@ class PayReviewTest {
         g.invalidate()
         assertFalse(g.current(second))
     }
+
+    @Test fun anExpiredInvoiceIsNotPaid() {
+        // Created at 1 700 000 000, good for an hour.
+        assertNull(PayReview.expired(shown, 1_700_000_000 + 3_000))
+        // Within the last 10 s it is too late to reach the payee.
+        assertEquals(PayReview.EXPIRED, PayReview.expired(shown, 1_700_000_000 + 3_595))
+        assertEquals(PayReview.EXPIRED, PayReview.expired(shown, 1_700_000_000 + 4_000))
+        // An offer: expiry is its absolute end; 0 is none.
+        val offer = shown.copy(hash = "", offer = "lno1qqqq", timestamp = 0, expiry = 0)
+        assertNull(PayReview.expired(offer, 2_000_000_000))
+        assertNotNull(PayReview.expired(offer.copy(expiry = 1_800_000_000), 1_900_000_000))
+        assertNull(PayReview.expired(offer.copy(expiry = 1_800_000_000), 1_700_000_000))
+    }
+
+    @Test fun aReviewPaysOnce() {
+        val r = PayReview("lnbc10u1…", shown, "")
+        assertTrue(r.claim())
+        assertFalse(r.claim())
+        // A new READ of the same code is a new review: its own single use.
+        assertTrue(PayReview("lnbc10u1…", shown, "").claim())
+    }
+
+    @Test fun theRefusalsAreShownAsTheyAre() {
+        for (m in PayReview.MESSAGES) assertEquals(m, Lnd.payError(LndError(m)))
+        assertNotNull(PayReview.mismatch(shown, shown.copy(hash = hashB))?.takeIf { it in PayReview.MESSAGES })
+        assertNotNull(PayReview.nodeMismatch("02aa", "03bb")?.takeIf { it in PayReview.MESSAGES })
+    }
+
+    @Test fun anInvoiceForAFractionOfASatIsNotOffered() {
+        assertNull(PayReview.amountProblem(shown))
+        assertNull(PayReview.amountProblem(shown.copy(sats = 0, msat = 0)))
+        assertEquals(PayReview.FRACTION, PayReview.amountProblem(shown.copy(msat = 1_000_500)))
+        // An offer's amount is shown rounded up and checked again by the node: not refused here.
+        assertNull(PayReview.amountProblem(shown.copy(offer = "lno1qq", msat = 1_000_500, sats = 1_001)))
+    }
+
+    @Test fun anOfferIsReadWhole() {
+        assertEquals("lno1qqabc", PayReview.offerIn("lno1qqabc"))
+        assertEquals("lno1qqabcdef", PayReview.offerIn("LNO1QQABC+DEF"))
+        // Split over lines: '+', then whitespace.
+        assertEquals("lno1qqabcdefgh", PayReview.offerIn("lno1qqabc+\n def+  gh"))
+        assertEquals("lno1qqabc", PayReview.offerIn("bitcoin:?lno=lno1qqabc&sp=sp1xyz"))
+        assertNull(PayReview.offerIn("lnbc10u1pxyz"))
+    }
 }
