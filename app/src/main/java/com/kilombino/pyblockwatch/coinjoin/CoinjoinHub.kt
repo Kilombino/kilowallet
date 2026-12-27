@@ -181,6 +181,12 @@ object CoinjoinHub {
         return synchronized(this) { sessions.values.map { it.state } }.any { it.busy(now) }
     }
 
+    /** Whether the automatic update notice should wait: a round needing the user now, its window still open ([PoolSession.State.holdsUpdate]). */
+    fun holdsUpdate(): Boolean {
+        val now = System.currentTimeMillis() / 1000
+        return synchronized(this) { sessions.values.map { it.state } }.any { it.holdsUpdate(now) }
+    }
+
     /** True while some pool still needs this phone online. */
     fun hasActive(ctx: Context): Boolean {
         load(ctx)

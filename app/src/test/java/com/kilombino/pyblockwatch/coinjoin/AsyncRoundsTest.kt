@@ -99,4 +99,37 @@ class AsyncRoundsTest {
             listOf(BigInteger.valueOf(5)), listOf("m/0"), listOf(script(6)), script(7), creatorSecret = v5.creatorSecret, blindPriv = v5.blindPriv)
         assertFalse(s5.toJson().has("vote_n"))
     }
+
+    /**
+     * Kilombino TG 17122: the automatic update notice waited while CoinjoinHub.inRound(), and a round left behind (held
+     * after an abort or the end of the signing, released, or its window long over) kept it waiting for good.
+     * [PoolSession.State.holdsUpdate] waits only for a round whose window is still open.
+     */
+    @Test fun onlyAnOpenWindowHoldsBackTheUpdateNotice() {
+        val np = PoolSession.newPool(10_000, 1.0, 5, 2, v3 = true, async = true)
+        val coin = CoinjoinTx.Coin("ab".repeat(32), 1, 30_000, pub(5))
+        fun st() = PoolSession.newState(np.terms, true, np.secret, listOf(coin),
+            listOf(BigInteger.valueOf(5)), listOf("m/0"), listOf(script(6)), script(7), creatorSecret = np.creatorSecret, blindPriv = np.blindPriv)
+        val now = 1_000_000L
+        // Voting, closing and signing within their window: wait.
+        st().apply { phase = PoolSession.Phase.VOTING; voteDeadline = now + 30 }.let { assertTrue(it.holdsUpdate(now)) }
+        st().apply { phase = PoolSession.Phase.CLOSING; phaseDeadline = now + 30 }.let { assertTrue(it.holdsUpdate(now)) }
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now + 30 }.let { assertTrue(it.holdsUpdate(now)) }
+        // Waiting for people: never.
+        st().apply { phase = PoolSession.Phase.OPEN }.let { assertFalse(it.holdsUpdate(now)) }
+        // Windows long over (the session never moved on: app killed, pool gone): no longer.
+        st().apply { phase = PoolSession.Phase.VOTING; voteDeadline = now - 3600 }.let { assertFalse(it.holdsUpdate(now)) }
+        st().apply { phase = PoolSession.Phase.CLOSING; phaseDeadline = now - 3600 }.let { assertFalse(it.holdsUpdate(now)) }
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now - 3600 }.let { assertFalse(it.holdsUpdate(now)) }
+        // Held after its time, all our inputs signed (reserved): no.
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now - 10; sigs[coin.outpoint] = "30" }.let {
+            assertTrue(it.holdOver(now)); assertFalse(it.holdsUpdate(now)) }
+        // Held after an abort while still in its window (called off by its creator): no.
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now + 300; reason = "creator left"; sigs[coin.outpoint] = "30" }.let {
+            assertFalse(it.holdsUpdate(now)) }
+        // Called off before we signed: it can't finish either.
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now + 300; reason = "creator left" }.let { assertFalse(it.holdsUpdate(now)) }
+        // Released by hand: no.
+        st().apply { phase = PoolSession.Phase.SIGNING; phaseDeadline = now + 300; freedAt = now - 5 }.let { assertFalse(it.holdsUpdate(now)) }
+    }
 }
