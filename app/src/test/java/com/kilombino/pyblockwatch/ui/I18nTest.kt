@@ -775,4 +775,16 @@ class I18nTest {
         }
         I18n.lang.value = I18n.ES
     }
+
+    /** 1.8.1 (TG 19608): a coin stuck in a pool, spent to unlock it, in every language. */
+    @Test fun stuckCoinTexts() {
+        val shown = listOf("Stuck in a pool", "Coin stuck in a pool — spend it to unlock it", "Coin stuck in a pool — available after 14:05",
+            "Spend a coin stuck in a pool?", "SPEND IT", HELD_COIN_WARNING, HELD_COIN_PAY_WARNING)
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Moneda atascada en un pool — gástala para desbloquearla", I18n.tr("Coin stuck in a pool — spend it to unlock it"))
+    }
 }

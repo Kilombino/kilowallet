@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,8 @@ private class HeldCoins(
     val flat: List<Pair<AddressRow, Scanner.SpendableUtxo>>,
     /** "txid:vout" of the coins that came out of a coinjoin, and of those seated in a pool still waiting for people. */
     val mixed: Set<String>, val seated: Set<String>,
+    /** 1.8.1: coins stuck in a pool (a signed round past its time), "txid:vout" → their round. */
+    val stuck: Map<String, com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.Held> = emptyMap(),
 )
 
 /** One address of ADDRESSES, with its text worked out ([reserved]: a skipped one a coinjoin round holds). */
@@ -91,7 +94,8 @@ internal fun WalletTabs(state: UiState, vm: WalletViewModel, chain: Chain, accen
             val btc = chain == Chain.BLAKE2B
             HeldCoins(by, pairs.sortedBy { order["${it.second.txid}:${it.second.vout}"] ?: 0 },
                 if (btc) runCatching { vm.mixedOutpoints(pairs.map { it.second }) }.getOrDefault(emptySet()) else emptySet(),
-                if (btc) runCatching { vm.seatedInWaitingPools() }.getOrDefault(emptySet()) else emptySet())
+                if (btc) runCatching { vm.seatedInWaitingPools() }.getOrDefault(emptySet()) else emptySet(),
+                if (btc) runCatching { vm.stuckCoins() }.getOrDefault(emptyMap()) else emptyMap())
         }
     }
     // Mined rewards still locked (the balance card looks them up too; asked again only when something changed).
@@ -214,6 +218,7 @@ private fun CoinMarks(u: Scanner.SpendableUtxo, held: HeldCoins, im: Scanner.Imm
     val op = "${u.txid}:${u.vout}"
     if (op in held.mixed) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
     if (op in held.seated) Text("in a pool waiting for people: sending it leaves that pool", style = MaterialTheme.typography.bodySmall, color = Warn)
+    held.stuck[op]?.let { Text(stuckLine(it.releasableFrom), style = MaterialTheme.typography.bodySmall, color = Warn) }
     im?.of(u)?.let { Text(immatureLine(im, it), style = MaterialTheme.typography.bodySmall, color = Warn) }
 }
 
@@ -227,6 +232,9 @@ private fun AddressDialog(vm: WalletViewModel, chain: Chain, address: String, st
                 Text(street(BalanceUnit.amount(u.value, chain)) + " · " + confText(WalletTabsLogic.confirmations(u.height, tip)) +
                     " · ${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                 if (held != null) CoinMarks(u, held, im)
+                // A coin stuck in a pool is spent from here (1.8.1): asked once, then SEND opens with it ticked.
+                val st = held?.stuck?.get("${u.txid}:${u.vout}")
+                if (st != null && System.currentTimeMillis() / 1000 >= st.releasableFrom) StuckSpendButton(vm, u, st)
             }
         }
     }
@@ -489,4 +497,27 @@ private fun entryState(e: AddressEntry, chain: Chain, short: Boolean = false): S
     e.slot.kind == Kind.FUNDED -> if (short) "used · has balance" else "used · " + street(BalanceUnit.amount(e.slot.balance, chain))
     e.slot.kind == Kind.USED -> "used · empty now"
     else -> "unused"
+}
+
+/** SPEND IT under a coin stuck in a pool: the warning, then the round freed and SEND opened with only that coin ticked. */
+@Composable
+private fun StuckSpendButton(vm: WalletViewModel, u: Scanner.SpendableUtxo, st: com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.Held) {
+    var ask by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (ask) StuckCoinDialog(st.pay, onDismiss = { ask = false }) {
+        ask = false
+        scope.launch {
+            if (!vm.releaseHeld(listOf(st.key))) {
+                android.widget.Toast.makeText(ctx, com.kilombino.pyblockwatch.ui.i18n.I18n.tr("That round can't be released yet."),
+                    android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            com.kilombino.pyblockwatch.coinjoin.CoinjoinPayment.backToSend.value = com.kilombino.pyblockwatch.coinjoin.CoinjoinPayment.Draft(
+                "", "", "2", true, listOf("${u.txid}:${u.vout}"), emptyList(), emptyList())
+        }
+    }
+    androidx.compose.material3.TextButton(onClick = { ask = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+        Text("SPEND IT", color = Warn, style = MaterialTheme.typography.labelMedium)
+    }
 }

@@ -536,22 +536,15 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
     }
     askHeld?.let { h ->
         val ctx = LocalContext.current
-        KwAlertDialog(
-            onDismissRequest = { askHeld = null },
-            title = { Text("Use a coin held by a Kilojoin round?") },
-            text = { Text(if (h.pay) HELD_COIN_PAY_WARNING else HELD_COIN_WARNING, style = MaterialTheme.typography.bodySmall) },
-            confirmButton = { TextButton(onClick = {
-                askHeld = null
-                val op = "${h.utxo.txid}:${h.utxo.vout}"
-                sheetScope.launch {
-                    if (vm.releaseHeld(listOf(h.key))) { if (op !in selectedOutpoints) selectedOutpoints.add(op) }
-                    else android.widget.Toast.makeText(ctx, com.kilombino.pyblockwatch.ui.i18n.I18n.tr("That round can't be released yet."),
-                        android.widget.Toast.LENGTH_LONG).show()
-                }
-            }) { Text("FREE IT AND USE IT", color = Warn) } },
-            dismissButton = { TextButton(onClick = { askHeld = null }) { Text("KEEP IT HELD", color = TextSoft) } },
-            containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
-        )
+        StuckCoinDialog(h.pay, onDismiss = { askHeld = null }) {
+            askHeld = null
+            val op = "${h.utxo.txid}:${h.utxo.vout}"
+            sheetScope.launch {
+                if (vm.releaseHeld(listOf(h.key))) { if (op !in selectedOutpoints) selectedOutpoints.add(op) }
+                else android.widget.Toast.makeText(ctx, com.kilombino.pyblockwatch.ui.i18n.I18n.tr("That round can't be released yet."),
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     // Each payment gets its own offer to save the destination.
     val sent = state.sendPhase is SendPhase.Sent

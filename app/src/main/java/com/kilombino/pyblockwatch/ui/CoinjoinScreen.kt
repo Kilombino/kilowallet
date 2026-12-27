@@ -84,7 +84,7 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
     var creating by remember { mutableStateOf(false) }
     // 0 JOIN, 1 IN PROGRESS, 2 HISTORY: a round going opens on IN PROGRESS.
     var tab by androidx.compose.runtime.saveable.rememberSaveable {
-        mutableStateOf(com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList ?: if (CoinjoinHub.states.value.any { !it.inHistory } ||
+        mutableStateOf(com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList ?: if (CoinjoinHub.states.value.any { !it.inHistory && !it.spendSeen } ||
             com.kilombino.pyblockwatch.coinjoin.PerfectCoin.hasWaiting(ctx)) 1 else 0)
     }
     androidx.compose.runtime.SideEffect { com.kilombino.pyblockwatch.data.OpenTab.shownCoinjoinList = tab }
@@ -186,8 +186,9 @@ fun CoinjoinScreen(vm: WalletViewModel, accent: Color) {
     }
 
     // A round freed by hand (FREE MY COIN) is over for the user: HISTORY, though it is still watched in the background.
-    val active = mine.filter { !it.inHistory }
-    val finished = mine.filter { it.inHistory }
+    // 1.8.1: a held round whose coin was spent (seen in the mempool is enough) leaves the tab at once (State.spendSeen).
+    val active = mine.filter { !it.inHistory && !it.spendSeen }
+    val finished = mine.filter { it.inHistory && !it.spendSeen }
 
     // ---- join / create sheets
     joining?.let { t ->

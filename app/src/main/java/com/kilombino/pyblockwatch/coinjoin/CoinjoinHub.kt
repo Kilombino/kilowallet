@@ -232,7 +232,7 @@ object CoinjoinHub {
         load(ctx)
         val app = ctx.applicationContext
         return synchronized(this) {
-            sessions.values.map { it.state }.filter { !it.inHistory && it.holdOver(now) && it.freedAt == 0L }
+            sessions.values.map { it.state }.filter { !it.inHistory && it.holdOver(now) && it.freedAt == 0L && !it.spendSeen }
                 .flatMap { st ->
                     val h = Held(st.key, st.releasableFrom, runCatching { Destination.of(app, st.key) == Destination.Kind.PAY }.getOrDefault(false))
                     st.seat.coins.map { it.outpoint to h }

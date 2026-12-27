@@ -16,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.math.BigInteger
 import java.net.HttpURLConnection
@@ -58,6 +59,8 @@ class AsyncRoundsE2ETest {
         fun conflictDepth(c: CoinjoinTx.Coin, except: String): Int?
         /** Who broadcast, and what (the raw transactions taken). */
         val sent: List<Pair<String, String>>
+        /** The spend of [spendElsewhere] vanished: the coin is unspent again (the chain in memory only). */
+        fun dropSpendElsewhere(c: CoinjoinTx.Coin): Unit = throw UnsupportedOperationException()
     }
 
     private inner class MemChain : Chain {
@@ -70,6 +73,7 @@ class AsyncRoundsE2ETest {
         override fun spendElsewhere(c: CoinjoinTx.Coin, key: BigInteger, mine: Boolean) = this.c.spendElsewhere(c.outpoint, if (mine) 1 else 0)
         override fun conflictDepth(c: CoinjoinTx.Coin, except: String) = this.c.conflictDepth(c.outpoint, except)
         override val sent: List<Pair<String, String>> get() = c.broadcasts
+        override fun dropSpendElsewhere(c: CoinjoinTx.Coin) = this.c.dropSpendElsewhere(c.outpoint)
     }
 
     /** A BLAKE2b regtest node (Knots with -testactivationheight=blake2b@…): it checks every signature. */
@@ -559,6 +563,65 @@ class AsyncRoundsE2ETest {
         repeat(PoolSession.DEPTH - 1) { chain.mine() }
         waitFor("resolved") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
         assertTrue(b.st.reason, b.st.reason.contains("spent elsewhere"))
+    }
+
+    /**
+     * A coin stuck in a pool (1.8.1, TG 19608): A and B signed, C never did. Not within the hour after the time to sign;
+     * then A spends its coin from coin control, which frees it (no transaction of its own) and pays with it: as soon as
+     * that payment is seen, in the mempool, the round leaves the Pools tab (spendSeen) and no longer holds back the update
+     * notice; it ends for everyone once the payment is 6 deep. B's coin is never touched.
+     */
+    @Test fun aStuckCoinSpentLeavesThePoolsTabAtOnce() {
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        a.sign(); b.sign()
+        waitFor("signed") { a.session.signed && b.session.signed }
+        advance(a.st.terms.signSeconds + 120)
+        Thread.sleep(3000)
+        assertTrue(a.session.holdOver)
+        assertFalse(a.st.holdsUpdate(now()))
+        assertFalse("not within the hour of grace", a.session.release())
+        advance(PoolSession.RELEASE_GRACE)
+        Thread.sleep(2000)
+        val sentBefore = chain.sent.size
+        assertTrue("ticked in coin control: freed", a.session.release())
+        assertEquals("no transaction of its own", sentBefore, chain.sent.size)
+        assertFalse(a.st.spendSeen)
+        // The payment with it, in the mempool: the round is out of the Pools tab right away.
+        chain.spendElsewhere(a.st.seat.coin, a.key, mine = false)
+        assertTrue(a.session.noteRelease("cd".repeat(32)))
+        assertTrue(a.st.spendSeen); assertFalse(a.st.holdsUpdate(now()))
+        assertFalse(b.session.freed); assertTrue(chain.unspent(b.st.seat.coin))
+        repeat(PoolSession.DEPTH) { chain.mine() }
+        waitFor("ended") { a.st.phase == Phase.ABORTED && b.st.phase == Phase.ABORTED }
+        assertFalse(a.st.spendSeen)
+    }
+
+    /**
+     * Any spend of a held round's coin hides the round, ours or not, freed or not (another phone with the same words);
+     * if that spend vanishes (replaced away, dropped from the mempool) the round shows again, held as before, and the
+     * coin is stuck again; nothing else changes.
+     */
+    @Test fun aSpendSeenHidesAHeldRoundAndItsVanishingShowsItAgain() {
+        assumeTrue(chain is MemChain)
+        val (a, b, c) = threeInAPool()
+        b.session.requestClose(); waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        a.session.vote(true); c.session.vote(true)
+        allSigning(a, b, c)
+        a.sign(); b.sign()
+        waitFor("signed") { a.session.signed && b.session.signed }
+        advance(a.st.terms.signSeconds + 120)
+        Thread.sleep(3000)
+        assertTrue(a.session.holdOver && !a.session.freed)
+        chain.spendElsewhere(a.st.seat.coin, a.key, mine = false)
+        waitFor("seen by A and B") { a.st.spendSeen && b.st.spendSeen }
+        assertEquals(Phase.SIGNING, a.st.phase)
+        chain.dropSpendElsewhere(a.st.seat.coin)
+        waitFor("shown again") { !a.st.spendSeen && !b.st.spendSeen }
+        assertTrue(a.session.holdOver && a.session.reserved)
+        assertTrue(chain.unspent(a.st.seat.coin))
     }
 
     /**

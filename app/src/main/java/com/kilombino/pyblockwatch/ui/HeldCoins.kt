@@ -16,17 +16,37 @@ import androidx.compose.ui.unit.dp
 import com.kilombino.pyblockwatch.chain.Chain
 import com.kilombino.pyblockwatch.ui.i18n.Text
 
-/** What ticking a held coin in coin control means, said before it is freed (whole sentences, as translated). */
-const val HELD_COIN_WARNING = "This coin is held by a Kilojoin round you signed whose time is over without every signature. " +
-    "Spending it here spends the coin the round signed, so the round's transaction can never go out: nobody else's coins " +
-    "are touched, and theirs are freed too once your transaction is 6 blocks deep. If the last signatures still arrive " +
-    "before your transaction confirms, either one may go out, never both."
+/**
+ * A coin stuck in a pool (1.8.1, TG 19608): what spending it means, said before it is ticked (whole sentences, as
+ * translated). Spending it is what unlocks it; until that spend is out, the round could still take it.
+ */
+const val HELD_COIN_WARNING = "This coin is stuck in a Kilojoin round you signed whose time is over without every signature. " +
+    "Spending it unlocks it: once your spend is out, the round's transaction can never go out, and nobody else's coins are " +
+    "touched (theirs are freed once your spend is 6 blocks deep). Until your spend is sent, the round could still take the " +
+    "coin if the last signatures arrive: you lose nothing (you get your mixed output), but this payment would then fail and " +
+    "have to be made again."
 
 /** The same for a round that was a payment through a pool. */
-const val HELD_COIN_PAY_WARNING = "This coin is held by a Kilojoin payment round you signed whose time is over without every " +
-    "signature. Spending it here spends the coin the round signed, so that payment can never go out: pay it again another " +
-    "way if you still want to. Nobody else's coins are touched. If the last signatures still arrive before your transaction " +
-    "confirms, either one may go out, never both."
+const val HELD_COIN_PAY_WARNING = "This coin is stuck in a Kilojoin payment round you signed whose time is over without every " +
+    "signature. Spending it unlocks it: once your spend is out, that payment through the pool can never go out (pay it again " +
+    "another way if you still want to), and nobody else's coins are touched. Until your spend is sent, the round could still " +
+    "take the coin if the last signatures arrive: the payment through the pool is then made, and this one would fail and have " +
+    "to be made again."
+
+/** The line under a coin stuck in a pool: spendable now, or from when (the hour of grace after the time to sign). */
+internal fun stuckLine(from: Long, now: Long = System.currentTimeMillis() / 1000): String =
+    if (now >= from) "Coin stuck in a pool — spend it to unlock it" else "Coin stuck in a pool — available after ${heldTime(from)}"
+
+/** Asked before a stuck coin is freed and used ([onConfirm]); never for anything else. */
+@Composable
+internal fun StuckCoinDialog(pay: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) = KwAlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Spend a coin stuck in a pool?") },
+    text = { Text(if (pay) HELD_COIN_PAY_WARNING else HELD_COIN_WARNING, style = MaterialTheme.typography.bodySmall) },
+    confirmButton = { androidx.compose.material3.TextButton(onClick = onConfirm) { Text("SPEND IT", color = Warn) } },
+    dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("KEEP IT HELD", color = TextSoft) } },
+    containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
+)
 
 /** "HH:MM", or the day too when it is not today. */
 internal fun heldTime(at: Long): String {
@@ -44,7 +64,7 @@ internal fun HeldCoinsList(held: List<HeldUtxo>, chain: Chain, onPick: (HeldUtxo
     if (held.isEmpty()) return
     val now = System.currentTimeMillis() / 1000
     Spacer(Modifier.height(6.dp))
-    Text("Held by a Kilojoin round", color = Warn, style = MaterialTheme.typography.labelMedium)
+    Text("Stuck in a pool", color = Warn, style = MaterialTheme.typography.labelMedium)
     held.forEach { h ->
         val ready = now >= h.from
         Row(
@@ -56,9 +76,7 @@ internal fun HeldCoinsList(held: List<HeldUtxo>, chain: Chain, onPick: (HeldUtxo
                 Text(BalanceUnit.amount(h.utxo.value, chain), color = if (ready) TextMain else TextFaint,
                     style = MaterialTheme.typography.bodyMedium)
                 Text("${h.utxo.txid.take(8)}…:${h.utxo.vout}", color = TextFaint, style = MaterialTheme.typography.bodySmall)
-                Text(if (ready) "held by a round you signed whose time is over: tap to free it and use it"
-                    else "held by a round you signed: it can be released from ${heldTime(h.from)}",
-                    color = Warn, style = MaterialTheme.typography.bodySmall)
+                Text(stuckLine(h.from, now), color = Warn, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
