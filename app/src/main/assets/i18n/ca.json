@@ -3085,5 +3085,10 @@
 "Enter an amount in sats, or MAX.": "Escriu un import en sats, o MÀX.",
 "📤 SEND FROM THE JARS WITH SEEDSIGNER": "📤 ENVIAR DES DELS POTS AMB SEEDSIGNER",
 "This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.": "Aquesta cartera no té claus. Per gastar, fes servir Jam, o signa amb SeedSigner des d'aquí: un enviament normal des dels pots, o un fidelity bond desbloquejat.",
-"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Activa abans el mode BLAKE2b a la configuració de SeedSigner: així signa amb la protecció contra replay de BTC (0x21). Amb ell desactivat, SeedSigner rebutja aquesta transacció."
+"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Activa abans el mode BLAKE2b a la configuració de SeedSigner: així signa amb la protecció contra replay de BTC (0x21). Amb ell desactivat, SeedSigner rebutja aquesta transacció.",
+"The other chain's server can't be asked whether these coins are there too ({0}). Nothing was signed; try again later.": "No es pot preguntar al servidor de l'altra cadena si aquestes monedes també hi són ({0}). No s'ha signat res; torna-ho a provar més tard.",
+"{0} of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move them on BTC too. Sweep this key on BTC first (switch chain), then come back.": "{0} d'aquestes monedes també existeixen, sense moure, a BTC: aquest escombratge es podria repetir allà i moure-les també a BTC. Escombra abans aquesta clau a BTC (canvia de cadena) i després torna.",
+"The key in the field is not the one reviewed: look for its coins again.": "La clau del camp no és la que es va revisar: torna a buscar-ne les monedes.",
+"A coin's key does not match. Nothing was signed.": "La clau d'una moneda no coincideix. No s'ha signat res.",
+"The download is not signed with Kilowallet's release certificate. Nothing was installed.": "La baixada no està signada amb el certificat de publicació de Kilowallet. No s'ha instal·lat res."
 }

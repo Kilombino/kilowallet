@@ -761,4 +761,17 @@ class I18nTest {
         }
         I18n.lang.value = I18n.ES
     }
+
+    /** 1.8.1: the consolidation's refusals (replay check, keys at signing time, the pinned update certificate), in every language. */
+    @Test fun consolidationRefusalTexts() {
+        val shown = listOf("The other chain's server can't be asked whether these coins are there too (no answer). Nothing was signed; try again later.",
+            "2 of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move them on BTC too. Sweep this key on BTC first (switch chain), then come back.",
+            "The key in the field is not the one reviewed: look for its coins again.", "A coin's key does not match. Nothing was signed.",
+            "The download is not signed with Kilowallet's release certificate. Nothing was installed.")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+        }
+        I18n.lang.value = I18n.ES
+    }
 }

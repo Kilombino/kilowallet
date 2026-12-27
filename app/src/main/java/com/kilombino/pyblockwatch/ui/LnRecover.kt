@@ -77,8 +77,10 @@ fun LnRecoverSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 onSuccess = { vm.lnRecoverScan(it) }, onError = { vm.toast(it) })
         },
         onSign = { to, rate ->
-            Biometric.confirm(activity, "Move the coins on Spamcoin", "Confirm it is you",
-                onSuccess = { vm.lnRecoverConfirm(to, rate) }, onError = { vm.toast(it) })
+            // The keys are derived again to sign, from the words this unlock opens (the review held none).
+            val cipher = vm.seedCipherOrToast() ?: return@LnRecoverContent
+            Biometric.authenticate(activity, "Move the coins on Spamcoin", "The node's keys come from your recovery words", cipher,
+                onSuccess = { vm.lnRecoverConfirm(it, to, rate) }, onError = { vm.toast(it) })
         },
         onClose = { vm.resetLnRecover(); onClose() })
 }

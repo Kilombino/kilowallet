@@ -3058,5 +3058,10 @@
 "Enter an amount in sats, or MAX.": "请输入以 sats 计的金额，或选择最大。",
 "📤 SEND FROM THE JARS WITH SEEDSIGNER": "📤 用 SEEDSIGNER 从罐子发送",
 "This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.": "这个钱包没有密钥。要花费，请使用 Jam，或在这里用 SeedSigner 签名：从罐子普通发送，或花费已解锁的 fidelity bond。",
-"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "请先在 SeedSigner 的设置中开启 BLAKE2b 模式：这样它才会用 BTC 防重放保护（0x21）签名。关闭时，SeedSigner 会拒绝这笔交易。"
+"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "请先在 SeedSigner 的设置中开启 BLAKE2b 模式：这样它才会用 BTC 防重放保护（0x21）签名。关闭时，SeedSigner 会拒绝这笔交易。",
+"The other chain's server can't be asked whether these coins are there too ({0}). Nothing was signed; try again later.": "无法询问另一条链的服务器这些币是否也在那里（{0}）。没有签署任何东西；请稍后再试。",
+"{0} of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move them on BTC too. Sweep this key on BTC first (switch chain), then come back.": "其中 {0} 枚币在 BTC 上也存在且未移动：这次归集可能在那边被重放，把它们在 BTC 上也转走。请先在 BTC 上归集这个密钥（切换链），再回来。",
+"The key in the field is not the one reviewed: look for its coins again.": "输入框中的密钥不是刚才核对的那个：请重新查找它的币。",
+"A coin's key does not match. Nothing was signed.": "某枚币的密钥不匹配。没有签署任何东西。",
+"The download is not signed with Kilowallet's release certificate. Nothing was installed.": "下载的文件没有用 Kilowallet 的发布证书签名。没有安装任何东西。"
 }

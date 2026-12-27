@@ -218,18 +218,8 @@ object Psbt {
 
     // --------------------------------------------------------------------------- finishing
 
-    internal fun der(sig: ByteArray): Ecdsa.Signature {
-        // Strict DER: 30 len 02 rlen r 02 slen s.
-        require(sig.size >= 8 && sig[0] == 0x30.toByte() && (sig[1].toInt() and 0xff) == sig.size - 2) { "bad signature encoding" }
-        var o = 2
-        fun int(): BigInteger {
-            require(sig[o] == 0x02.toByte()); val l = sig[o + 1].toInt() and 0xff
-            require(l in 1..33 && o + 2 + l <= sig.size); val v = BigInteger(1, sig.copyOfRange(o + 2, o + 2 + l)); o += 2 + l; return v
-        }
-        val r = int(); val s = int()
-        require(o == sig.size) { "bad signature encoding" }
-        return Ecdsa.Signature(r, s)
-    }
+    /** Strict DER (BIP-66), see [Ecdsa.parseDerStrict]. */
+    internal fun der(sig: ByteArray): Ecdsa.Signature = Ecdsa.parseDerStrict(sig)
 
     internal fun readWitness(v: ByteArray): List<ByteArray> {
         var o = 0

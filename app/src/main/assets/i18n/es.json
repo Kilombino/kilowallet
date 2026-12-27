@@ -3100,5 +3100,10 @@
 "Enter an amount in sats, or MAX.": "Escribe un importe en sats, o MÁX.",
 "📤 SEND FROM THE JARS WITH SEEDSIGNER": "📤 ENVIAR DESDE LOS BOTES CON SEEDSIGNER",
 "This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.": "Esta cartera no tiene claves. Para gastar, usa Jam, o firma con SeedSigner desde aquí: un envío normal desde los botes, o un fidelity bond desbloqueado.",
-"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Activa antes el modo BLAKE2b en los ajustes de SeedSigner: así firma con la protección contra replay de BTC (0x21). Con él desactivado, SeedSigner rechaza esta transacción."
+"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Activa antes el modo BLAKE2b en los ajustes de SeedSigner: así firma con la protección contra replay de BTC (0x21). Con él desactivado, SeedSigner rechaza esta transacción.",
+"The other chain's server can't be asked whether these coins are there too ({0}). Nothing was signed; try again later.": "No se puede preguntar al servidor de la otra cadena si estas monedas también están allí ({0}). No se ha firmado nada; inténtalo más tarde.",
+"{0} of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move them on BTC too. Sweep this key on BTC first (switch chain), then come back.": "{0} de estas monedas también existen, sin mover, en BTC: este barrido podría repetirse allí y moverlas también en BTC. Barre antes esta clave en BTC (cambia de cadena) y luego vuelve.",
+"The key in the field is not the one reviewed: look for its coins again.": "La clave del campo no es la que se revisó: vuelve a buscar sus monedas.",
+"A coin's key does not match. Nothing was signed.": "La clave de una moneda no coincide. No se ha firmado nada.",
+"The download is not signed with Kilowallet's release certificate. Nothing was installed.": "La descarga no está firmada con el certificado de publicación de Kilowallet. No se ha instalado nada."
 }
