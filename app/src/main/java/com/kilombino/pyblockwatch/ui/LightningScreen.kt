@@ -728,16 +728,18 @@ private fun ReceiveLn(accent: Color, ready: Boolean, channels: List<Lnd.Channel>
 
 @Composable
 private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, onDone: () -> Unit) {
-    // Which channel the payment leaves through; null lets the node choose.
-    var via by remember { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
-    LaunchedEffect(scanned) { if (scanned != null) text = scanned }
-    var req by remember { mutableStateOf<Lnd.PayReq?>(null) }
-    // A SHA-256 invoice the bridge offered to pay, with its price, until accepted or cancelled.
-    var viaBridge by remember { mutableStateOf<Pair<Lnd.PayReq, com.kilombino.pyblockwatch.ln.Bridge.Estimate>?>(null) }
+    // What the dialog shows, frozen when it was read: the payment is made from it, never from the field.
+    var req by remember { mutableStateOf<com.kilombino.pyblockwatch.ln.PayReview?>(null) }
+    // A READ whose answer comes back after the field changed (or after a newer READ) is dropped.
+    val reads = remember { com.kilombino.pyblockwatch.ln.ReadGate() }
+    // A SHA-256 invoice the bridge offered to pay (the exact code read), with its price, until accepted or cancelled.
+    var viaBridge by remember { mutableStateOf<Triple<String, Lnd.PayReq, com.kilombino.pyblockwatch.ln.Bridge.Estimate>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    fun setText(t: String) { text = t; req = null; msg = null; reads.invalidate() }
+    LaunchedEffect(scanned) { if (scanned != null) setText(scanned) }
     var paidSats by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(paidSats) { if (paidSats != null) { kotlinx.coroutines.delay(4_000); paidSats = null } }
     val ctx = LocalContext.current
@@ -747,7 +749,7 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
     val payResult by Lightning.payResult.collectAsState()
     LaunchedEffect(payResult) {
         payResult?.let { (why, sats, ok) ->
-            if (ok) { paidSats = sats; msg = null; text = "" } else msg = why to false
+            if (ok) { paidSats = sats; msg = null; text = ""; reads.invalidate() } else msg = why to false
             req = null
             Lightning.clearPayResult()
         }
@@ -767,13 +769,15 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
             Text("⏳ Paying ${street(groupSats(p.sats))} sats: on its way. If it fails, the sats come back to your channel.",
                 color = TextSoft, style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(text, { text = it.trim(); req = null; msg = null }, label = { Text("Invoice (lnbc…) or offer (lno1…)") },
+        OutlinedTextField(text, { setText(it.trim()) }, label = { Text("Invoice (lnbc…) or offer (lno1…)") },
             modifier = Modifier.fillMaxWidth(), maxLines = 4)
-        TextButton(onClick = { clip.getText()?.text?.trim()?.let { text = it; req = null; msg = null } }) { Text("PASTE", color = accent) }
+        TextButton(onClick = { clip.getText()?.text?.trim()?.let { setText(it) } }) { Text("PASTE", color = accent) }
         Button(enabled = text.length > 20 && !busy, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = accent), onClick = {
+                // The code is taken once, here: everything below reads this copy, not the field.
+                val inv = text.removePrefix("lightning:")
+                val ticket = reads.next()
                 scope.launch {
-                    val inv = text.removePrefix("lightning:")
                     // A BOLT 12 offer, alone or in a bitcoin: link (lno=…).
                     val offer = Regex("(?i)\\blno1[0-9a-z]+").find(inv)?.value
                     // A damaged code says so here: LND's decode lets a broken offer through, and
@@ -783,44 +787,52 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                         msg = com.kilombino.pyblockwatch.ln.PayCode.payMessage(it, com.kilombino.pyblockwatch.ln.PayCode.kind(code)) to false
                         return@launch
                     }
-                    if (offer != null) {
-                        busy = true
-                        runCatching { withContext(Dispatchers.IO) { Lnd.decodeOffer(offer.lowercase()) } }
-                            .onSuccess { req = it; msg = null }
-                            .onFailure { msg = (it.message ?: "not a valid offer") to false }
-                        busy = false
-                        return@launch
-                    }
-                    runCatching { withContext(Dispatchers.IO) { Lnd.decode(inv) } }
-                        .onSuccess { r ->
-                            if (r.blake2b) { req = r; return@onSuccess }
-                            // A SHA-256 invoice: offer Kilombino's bridge, with its price first.
-                            if (r.sats <= 0L) { msg = com.kilombino.pyblockwatch.ln.Bridge.text("no_amount") to false; return@onSuccess }
-                            busy = true; msg = "Asking Kilombino's bridge for the price…" to true
-                            runCatching { withContext(Dispatchers.IO) { com.kilombino.pyblockwatch.ln.Bridge.check(ctx, inv) } }
-                                .onSuccess { e -> msg = null; viaBridge = r to e }
-                                .onFailure { e -> msg = (e.message ?: "the bridge did not answer") to false }
-                            busy = false
+                    val node = (Lightning.status.value as? Lightning.Status.Running)?.info?.pubkey ?: ""
+                    busy = true
+                    try {
+                        if (offer != null) {
+                            runCatching { withContext(Dispatchers.IO) { Lnd.decodeOffer(offer.lowercase()) } }
+                                .onSuccess { if (reads.current(ticket)) { req = com.kilombino.pyblockwatch.ln.PayReview(offer.lowercase(), it, node); msg = null } }
+                                .onFailure { if (reads.current(ticket)) msg = (it.message ?: "not a valid offer") to false }
+                            return@launch
                         }
-                        .onFailure { msg = (it.message ?: "not a valid invoice") to false }
+                        runCatching { withContext(Dispatchers.IO) { Lnd.decode(inv) } }
+                            .onSuccess { r ->
+                                if (!reads.current(ticket)) return@onSuccess
+                                if (r.blake2b) { req = com.kilombino.pyblockwatch.ln.PayReview(inv, r, node); return@onSuccess }
+                                // A SHA-256 invoice: offer Kilombino's bridge, with its price first.
+                                if (r.sats <= 0L) { msg = com.kilombino.pyblockwatch.ln.Bridge.text("no_amount") to false; return@onSuccess }
+                                msg = "Asking Kilombino's bridge for the price…" to true
+                                runCatching { withContext(Dispatchers.IO) { com.kilombino.pyblockwatch.ln.Bridge.check(ctx, inv) } }
+                                    .onSuccess { e -> if (reads.current(ticket)) { msg = null; viaBridge = Triple(inv, r, e) } }
+                                    .onFailure { e -> if (reads.current(ticket)) msg = (e.message ?: "the bridge did not answer") to false }
+                            }
+                            .onFailure { if (reads.current(ticket)) msg = (it.message ?: "not a valid invoice") to false }
+                    } finally { busy = false }
                 }
             }) { Text(if (busy && req == null && viaBridge == null) "READING…" else "READ INVOICE") }
         msg?.let { (t, ok) -> Text(t, color = if (ok) Good else Bad, style = MaterialTheme.typography.bodySmall) }
     }
-    viaBridge?.let { (sha, est) ->
-        BridgePay(accent, text.removePrefix("lightning:"), sha, est,
-            onPaid = { s -> viaBridge = null; paidSats = s; text = ""; scope.launch { Lightning.refresh() } },
+    viaBridge?.let { (code, sha, est) ->
+        BridgePay(accent, code, sha, est,
+            onPaid = { s -> viaBridge = null; paidSats = s; text = ""; reads.invalidate(); scope.launch { Lightning.refresh() } },
             onFailed = { m -> viaBridge = null; msg = m to false },
             onCancel = { viaBridge = null })
     }
-    req?.let { r ->
+    req?.let { review ->
+        val r = review.req
+        // Which channel the payment leaves through; null lets the node choose. Chosen anew for each invoice.
+        var via by remember(review) { mutableStateOf<Long?>(null) }
         // An invoice without an amount: the payer says how much (in sats or in their currency).
-        var askedText by remember(r) { mutableStateOf("") }
+        var askedText by remember(review) { mutableStateOf("") }
         val asked = askedText.toLongOrNull()?.takeIf { it > 0 }
         val payAmount = if (r.sats > 0) r.sats else asked ?: 0L
         val feeLimit = Lightning.feeLimit(ctx, payAmount)
-        val key = r.offer ?: r.hash
+        val key = review.key
         val inFlight = paying.any { it.key == key }
+        val usable = channels.filter { it.active && it.sendable >= payAmount }
+        // Only a channel offered (and so shown) for this payment: never one picked for another.
+        val chosen = via?.takeIf { id -> usable.size > 1 && usable.any { it.chanId == id } }
         KwAlertDialog(onDismissRequest = { req = null },
             title = { Text(if (r.sats > 0) "Pay ${groupSats(r.sats)} sats?" else if (r.offer != null) "Pay this offer?" else "Pay this invoice?") },
             text = {
@@ -829,16 +841,15 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                     if (r.offer != null) Text("To ${r.destination} · BOLT 12 offer", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     else Text("To ${r.destination.take(20)}…", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     Text("Routing fee at most ${groupSats(feeLimit)} sats (change it in settings).", style = MaterialTheme.typography.bodySmall, color = TextSoft)
-                    val usable = channels.filter { it.active && it.sendable >= payAmount }
                     if (usable.size > 1) {
                         Text("Pay through:", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.RadioButton(selected = via == null, onClick = { via = null })
+                            androidx.compose.material3.RadioButton(selected = chosen == null, onClick = { via = null })
                             Text("any channel (the node picks)", style = MaterialTheme.typography.bodySmall)
                         }
                         usable.forEach { c ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.RadioButton(selected = via == c.chanId, onClick = { via = c.chanId })
+                                androidx.compose.material3.RadioButton(selected = chosen == c.chanId, onClick = { via = c.chanId })
                                 Text(c.peerAlias.ifBlank { c.peer.take(12) + "…" } + " · can send " + groupSats(c.sendable),
                                     style = MaterialTheme.typography.bodySmall)
                             }
@@ -857,11 +868,15 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
             },
             confirmButton = {
                 TextButton(enabled = !inFlight && payAmount > 0, onClick = {
-                    val invoice = text.removePrefix("lightning:")
+                    // Everything the payment uses, as shown now: the review read with the dialog, the
+                    // amount, the fee limit and the channel on screen.
                     val amount = if (r.sats > 0) null else payAmount
+                    val expect = com.kilombino.pyblockwatch.ln.PayReview.expectedMsat(r, amount)
+                    val chan = chosen
                     Lightning.startPayment(ctx, key, payAmount) {
-                        if (r.offer != null) Lnd.payOffer(r.offer, feeLimit, amountSats = amount)
-                        else Lnd.pay(invoice, feeLimit, outgoingChanId = via, amountSats = amount)
+                        review.recheck()
+                        if (r.offer != null) Lnd.payOffer(review.code, feeLimit, amountSats = amount, expectMsat = expect)
+                        else Lnd.pay(review.code, feeLimit, outgoingChanId = chan, amountSats = amount)
                     }
                 }) { Text(if (inFlight) "PAYING…" else "PAY", color = accent) }
             },

@@ -471,7 +471,8 @@ object Lnd {
      * onion messages and pays it. [amountSats] only for an offer without an amount. Returns the
      * preimage, or throws with why it failed.
      */
-    suspend fun payOffer(offer: String, feeLimitSats: Long, timeoutSeconds: Int = 60, amountSats: Long? = null): String {
+    suspend fun payOffer(offer: String, feeLimitSats: Long, timeoutSeconds: Int = 60, amountSats: Long? = null,
+                         expectMsat: Long = 0): String {
         // PayOfferRequest: offer=1, amount_msat=3, timeout_seconds=6 (each for the invoice and the
         // payment), fee_limit_msat=7.
         val b = Pb().string(1, offer.trim()).int(6, timeoutSeconds).int(7, feeLimitSats * 1000)
@@ -481,10 +482,20 @@ object Lnd {
         // No route right after the phone reconnects: the channel isn't active yet on this side. The
         // invoice was already fetched; pay that one again once, a little later (LND names it in
         // the reason: "retry with this invoice, not the offer: lni1…").
-        val invoice = Regex("lni1[0-9a-z]+").find(e.message ?: "")?.value
+        val invoice = PayReview.retryInvoice(e.message ?: "")
         if (invoice == null || "no_route" !in (e.message ?: "")) throw e
+        // That invoice is paid as it is, with no offer beside it: it must ask for no more than
+        // what was accepted for the offer ([expectMsat]).
+        PayReview.retryMismatch(expectMsat, bolt12InvoiceMsat(invoice))?.let { throw LndError("Not paid: $it.") }
         kotlinx.coroutines.delay(15_000)
         return payOfferOnce(Pb().string(2, invoice).int(6, timeoutSeconds).int(7, feeLimitSats * 1000).build(), timeoutSeconds)
+    }
+
+    /** The amount a BOLT 12 invoice (lni1…) asks for, in millisatoshis (DecodeBolt12: invoice=7, InvoiceInfo amount_msat=2). */
+    private suspend fun bolt12InvoiceMsat(invoice: String): Long {
+        val m = call { Lndmobile.offersDecodeBolt12(Pb().string(1, invoice.trim()).build(), it) }
+        if (m.string(1) != "invoice") throw LndError("Not paid: the offer's invoice could not be read.")
+        return m.msg(7).long(2)
     }
 
     private suspend fun payOfferOnce(req: ByteArray, timeoutSeconds: Int): String {
