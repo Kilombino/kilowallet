@@ -654,16 +654,17 @@ class I18nTest {
 
     /** 1.8.0: recovering coins sent from the other chain to the Lightning node, and the BTC-only warnings, in every language. */
     @Test fun otherChainRecoveryTexts() {
-        val shown = listOf(FUND_ONLY_BTC, RECEIVE_ONLY_BTC, "Recover coins sent from the other chain", "↩ Recover coins sent from the other chain",
-            "Move the coins on the other chain (SHA-256)", "ALLOW LOOKING AT THE OTHER CHAIN", "LOOK FOR COINS", "LOOK AGAIN",
-            "looking at the node's addresses…", "checked 40 addresses, 3 used…", "signing for the other chain…",
-            "Sent on the other chain (SHA-256)", "Checked 186 addresses of the node, 26 used.",
-            "2 coins still unconfirmed on the other chain: look again once they confirm.",
+        val shown = listOf(FUND_ONLY_BTC, RECEIVE_ONLY_BTC, "Recover coins sent from Spamcoin", "↩ Recover coins sent from Spamcoin",
+            "Move the coins on Spamcoin", "ALLOW LOOKING AT SPAMCOIN", "LOOK FOR COINS", "LOOK AGAIN",
+            "looking at the node's addresses…", "checked 40 addresses…", "signing for Spamcoin…",
+            "Sent on Spamcoin", "Checked 207 addresses of the node: 5 used on BTC; on Spamcoin: nothing.",
+            "Checked 186 addresses of the node: 26 used on BTC, 2 on Spamcoin.",
+            "2 coins still unconfirmed on Spamcoin: look again once they confirm.",
             "1 coins also exist on Bitcoin BLAKE2b (BTC): they are the node's and are left alone.",
-            "Nothing to recover: no confirmed coins on the other chain (SHA-256) at the node's addresses.",
-            "57 000 sats · 2 coins on the other chain (SHA-256)", "Check before signing", "To", "the other chain (SHA-256)",
+            "Nothing to recover: no confirmed coins on Spamcoin at the node's addresses.",
+            "57 000 sats · 2 coins on Spamcoin", "Check before signing", "To",
             "2 coins at the Lightning node's addresses", "SIGN AND SEND", "Where to",
-            "My wallet on the other chain (SHA-256) in Kilowallet", "Another address (paste or scan)", "address on the other chain (SHA-256)",
+            "My Spamcoin wallet in Kilowallet", "Another address (paste or scan)", "address on Spamcoin",
             "📷 SCAN", "Not a valid mainnet address (bc1…, 1… or 3…).", "Enter an address.", "fee 312 sats",
             "312 sats · 2 sat/vB · replaceable", "That is one of the node's own addresses: pick another.",
             "The coins (500 sats) do not cover the fee (900 sats).")
@@ -681,9 +682,9 @@ class I18nTest {
             "📖 How to connect your own node (Umbrel, StartOS)",
             "One person, one node: with your own node, nobody else sees your addresses. Kilowallet talks to the Electrum server of your Bitcoin BLAKE2b (BTC) node (simplest), or to the node itself by RPC.",
             "First: the node and its Electrum server",
-            "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.",
             "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.",
-            "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.",
+            "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.",
             "Install Fulcrum for it and wait until it has indexed the whole chain.",
             "At home (same Wi-Fi)",
             "Open Fulcrum's app on the Umbrel and tap Connect: copy the local host and port (umbrel.local or the node's IP, port 50001).",
@@ -701,7 +702,7 @@ class I18nTest {
             "Bitcoin Knots › Interfaces › RPC (https://….local:8332 at home, http://….onion:8332 from anywhere); user and password from Actions › Generate RPC User Credentials. The node's wallet must be on.",
             "If it doesn't connect",
             "\"not on BLAKE2b\" or the wrong chain",
-            "That server follows the other chain (SHA-256). Use the Electrum server of your Bitcoin BLAKE2b node.",
+            "That server follows Spamcoin. Use the Electrum server of your Bitcoin BLAKE2b node.",
             "A .onion doesn't answer",
             "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.",
             "SSL or not",
@@ -716,5 +717,24 @@ class I18nTest {
             val o = JSONObject(File(dir, "$l.json").readText())
             keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
         }
+    }
+
+    /** 1.8.1: channel liquidity (reserves, max per payment), Spamcoin wording and the converter, in every language. */
+    @Test fun consolidation181Texts() {
+        val shown = listOf("active · can send 12 345 · can receive 439 375", "can send 12 345",
+            "yours 295 000 · reserve kept in the channel: 7 494 yours, 7 494 theirs",
+            "Can send 12 345 · can receive 439 375 sats", "Max per payment: send 12 345 · receive 439 375",
+            "You can receive up to 439 375 sats; at most 439 375 in one payment.",
+            "More than your channels can receive (439 375 sats): the payment would fail.",
+            "More than one channel can take (439 375 sats): it arrives only if the payer splits it over several channels.",
+            "Recover coins sent from Spamcoin", "ALLOW LOOKING AT SPAMCOIN", "Money",
+            "Prices from mempool.kilombino.com, updated 12:00. Poolcoins and Poolsats are the units of Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
+            "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k && "can send" !in t && "can receive" !in t) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("activo · puede enviar 12 345 · puede recibir 439 375", I18n.tr("active · can send 12 345 · can receive 439 375"))
     }
 }

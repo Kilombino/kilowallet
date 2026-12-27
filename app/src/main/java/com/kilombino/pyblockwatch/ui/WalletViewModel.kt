@@ -1262,7 +1262,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 require(coins.isNotEmpty()) {
                     "This key has no confirmed, spendable coins on this chain." +
-                        (if ((otherSats ?: 0) > 0) " It has ${otherSats} sats on the other chain: switch chain and sweep again." else "")
+                        (if ((otherSats ?: 0) > 0) " It has ${otherSats} sats on Spamcoin: switch chain and sweep again." else "")
                 }
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to)
                 val total = coins.sumOf { it.value }
@@ -1329,7 +1329,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         _lnRecover.value = LnRecoverPhase.Busy("looking at the node's addresses…")
         viewModelScope.launch {
             runCatching {
-                require(store.spamchainAccepted) { "Looking at the other chain needs your consent first." }
+                require(store.spamchainAccepted) { "Looking at Spamcoin needs your consent first." }
                 val master = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val secret = seedVault.revealSecret(decryptCipher)
                     com.kilombino.pyblockwatch.ln.LnOtherChain.master(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
@@ -1339,7 +1339,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         xbt.connect(); sha.connect()
                         com.kilombino.pyblockwatch.ln.LnOtherChain.scan(master, object : com.kilombino.pyblockwatch.ln.LnOtherChain.Chains {
-                            override fun used(scriptHash: String) = sha.history(scriptHash).isNotEmpty() || xbt.history(scriptHash).isNotEmpty()
+                            override fun usedOnSha(scriptHash: String) = sha.history(scriptHash).isNotEmpty()
+                            override fun usedOnBtc(scriptHash: String) = xbt.history(scriptHash).isNotEmpty()
                             override fun shaUnspent(scriptHash: String) = sha.listUnspent(scriptHash).map { Triple(it.txid, it.vout, it.value to it.height) }
                             override fun shaTx(txid: String) = com.kilombino.pyblockwatch.crypto.TxParse.parse(sha.transaction(txid))
                             override fun onBtc(txid: String) = runCatching { xbt.transaction(txid) }.isSuccess
@@ -1348,7 +1349,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 found
             }.onSuccess { _lnRecover.value = LnRecoverPhase.Review(it) }
-             .onFailure { _lnRecover.value = LnRecoverPhase.Failed(it.message ?: "Could not look at the other chain.") }
+             .onFailure { _lnRecover.value = LnRecoverPhase.Failed(it.message ?: "Could not look at Spamcoin.") }
         }
     }
 
@@ -1372,7 +1373,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
                 requireSpendableDestination(toScript, "The address")
                 require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
-                _lnRecover.value = LnRecoverPhase.Busy("signing for the other chain…")
+                _lnRecover.value = LnRecoverPhase.Busy("signing for Spamcoin…")
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
                     ln.build(f.coins, toScript, ln.fee(f.coins, toScript, rate))

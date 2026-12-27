@@ -40,11 +40,11 @@ import com.kilombino.pyblockwatch.ln.LnOtherChain
 import com.kilombino.pyblockwatch.ui.i18n.Text
 
 /** The FUND sheet's warning: this address takes Bitcoin BLAKE2b (BTC) only. */
-const val FUND_ONLY_BTC = "Send only Bitcoin BLAKE2b (BTC) here. Coins sent from the other chain (SHA-256) don't reach the node; " +
-    "if it happened, use Recover coins sent from the other chain."
+const val FUND_ONLY_BTC = "Send only Bitcoin BLAKE2b (BTC) here. Coins sent from Spamcoin don't reach the node; " +
+    "if it happened, use Recover coins sent from Spamcoin."
 
 /** The wallet's receive sheet on BTC: which chain the address takes. */
-const val RECEIVE_ONLY_BTC = "Send only Bitcoin BLAKE2b (BTC) here. Coins sent from the other chain (SHA-256) don't show in this tab: " +
+const val RECEIVE_ONLY_BTC = "Send only Bitcoin BLAKE2b (BTC) here. Coins sent from Spamcoin don't show in this tab: " +
     "they stay at this same address on that chain, and the same keys can still spend them there."
 
 /** A boxed warning, in the warning colour. */
@@ -73,11 +73,11 @@ fun LnRecoverSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
         onAllow = { vm.allowOtherChainLookups(); consent = true },
         onScan = {
             val cipher = vm.seedCipherOrToast() ?: return@LnRecoverContent
-            Biometric.authenticate(activity, "Recover coins sent from the other chain", "The node's keys come from your recovery words", cipher,
+            Biometric.authenticate(activity, "Recover coins sent from Spamcoin", "The node's keys come from your recovery words", cipher,
                 onSuccess = { vm.lnRecoverScan(it) }, onError = { vm.toast(it) })
         },
         onSign = { to, rate ->
-            Biometric.confirm(activity, "Move the coins on the other chain (SHA-256)", "Confirm it is you",
+            Biometric.confirm(activity, "Move the coins on Spamcoin", "Confirm it is you",
                 onSuccess = { vm.lnRecoverConfirm(to, rate) }, onError = { vm.toast(it) })
         },
         onClose = { vm.resetLnRecover(); onClose() })
@@ -92,30 +92,30 @@ internal fun LnRecoverContent(
 ) {
     Panel(accent = accent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Recover coins sent from the other chain", accent)
+            SectionLabel("Recover coins sent from Spamcoin", accent)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onClose) { Text("✕", color = TextSoft, style = MaterialTheme.typography.titleLarge) }
         }
         Spacer(Modifier.height(6.dp))
         when (phase) {
             LnRecoverPhase.Idle, is LnRecoverPhase.Failed -> {
-                Explain("Coins sent from the other chain (SHA-256) to the node's FUND address never reach the node, but they are " +
+                Explain("Coins sent from Spamcoin to the node's FUND address never reach the node, but they are " +
                     "not lost: they sit at the same address on that chain, and the keys come from your recovery words. This looks " +
-                    "for them at every address the node uses and moves them, on the other chain only, to an address you choose. " +
+                    "for them at every address the node uses and moves them, on Spamcoin only, to an address you choose. " +
                     "The node's Bitcoin BLAKE2b (BTC) coins are not touched.")
                 (phase as? LnRecoverPhase.Failed)?.let { Text(it.message, color = Bad, style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(8.dp))
                 if (!consent) {
-                    WarnBox("Looking means asking servers of the other chain (SHA-256) about the node's addresses: they learn them.")
+                    WarnBox("Looking means asking Spamcoin servers about the node's addresses: they learn them.")
                     Spacer(Modifier.height(6.dp))
                     Button(onClick = onAllow, modifier = Modifier.fillMaxWidth(), shape = PillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = Warn)) { Text("ALLOW LOOKING AT THE OTHER CHAIN") }
+                        colors = ButtonDefaults.buttonColors(containerColor = PanelSoft, contentColor = Warn)) { Text("ALLOW LOOKING AT SPAMCOIN") }
                 } else Button(onClick = onScan, modifier = Modifier.fillMaxWidth(), shape = PillShape,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink)) { Text("LOOK FOR COINS") }
             }
             is LnRecoverPhase.Busy -> Text(phase.step, color = TextSoft, style = MaterialTheme.typography.bodySmall)
             is LnRecoverPhase.Sent -> {
-                PaymentDone("Sent on the other chain (SHA-256)", "The coins arrive at the address you chose once the transaction confirms on that chain.", accent)
+                PaymentDone("Sent on Spamcoin", "The coins arrive at the address you chose once the transaction confirms on that chain.", accent)
                 Spacer(Modifier.height(6.dp))
                 SelectionContainer { Text(phase.txid, color = TextSoft, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
                 Spacer(Modifier.height(8.dp))
@@ -133,17 +133,19 @@ private fun Found(
     onSign: (String, Double) -> Unit, onScan: () -> Unit, startOther: Boolean, startAddress: String, startReview: Boolean,
 ) {
     val small = MaterialTheme.typography.bodySmall
-    Text("Checked ${f.scanned} addresses of the node, ${f.used} used.", color = TextFaint, style = small)
-    if (f.unconfirmed.isNotEmpty()) Text("${f.unconfirmed.size} coins still unconfirmed on the other chain: look again once they confirm.", color = Warn, style = small)
+    // BTC use only widens the search (the gap); what matters here is the Spamcoin column.
+    Text(if (f.usedOnSha == 0) "Checked ${f.scanned} addresses of the node: ${f.usedOnBtc} used on BTC; on Spamcoin: nothing."
+         else "Checked ${f.scanned} addresses of the node: ${f.usedOnBtc} used on BTC, ${f.usedOnSha} on Spamcoin.", color = TextFaint, style = small)
+    if (f.unconfirmed.isNotEmpty()) Text("${f.unconfirmed.size} coins still unconfirmed on Spamcoin: look again once they confirm.", color = Warn, style = small)
     if (f.alsoOnBtc.isNotEmpty()) Text("${f.alsoOnBtc.size} coins also exist on Bitcoin BLAKE2b (BTC): they are the node's and are left alone.", color = TextSoft, style = small)
     if (f.coins.isEmpty()) {
         Spacer(Modifier.height(6.dp))
-        Text("Nothing to recover: no confirmed coins on the other chain (SHA-256) at the node's addresses.", color = TextMain, style = MaterialTheme.typography.bodyMedium)
+        Text("Nothing to recover: no confirmed coins on Spamcoin at the node's addresses.", color = TextMain, style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = onScan) { Text("LOOK AGAIN", color = accent) }
         return
     }
     Spacer(Modifier.height(6.dp))
-    Text(street(groupSats(f.total) + " sats") + " · " + "${f.coins.size} coins on the other chain (SHA-256)", color = Good,
+    Text(street(groupSats(f.total) + " sats") + " · " + "${f.coins.size} coins on Spamcoin", color = Good,
         style = MaterialTheme.typography.titleMedium)
     f.coins.forEach { c ->
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,12 +185,12 @@ private fun Found(
             else Text(v, color = TextMain, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(4.dp))
         }
-        line("Chain", "the other chain (SHA-256)")
+        line("Chain", "Spamcoin")
         line("To", to, mono = true)
         line("Amount", street(groupSats(f.total - feeSats) + " sats"))
         line("Fee", street(groupSats(feeSats) + " sats") + " · ${rate} sat/vB · replaceable")
         line("From", "${f.coins.size} coins at the Lightning node's addresses")
-        Text("Signed for the other chain only. The node's Bitcoin BLAKE2b (BTC) coins are not touched.", color = TextSoft, style = small)
+        Text("Signed for Spamcoin only. The node's Bitcoin BLAKE2b (BTC) coins are not touched.", color = TextSoft, style = small)
         Spacer(Modifier.height(8.dp))
         Row {
             TextButton(onClick = { review = false }) { Text("BACK", color = TextSoft) }
@@ -204,7 +206,7 @@ private fun Found(
     if (ownAddress != null) Row(Modifier.fillMaxWidth().clickable { other = false }, verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = !other, onClick = { other = false })
         Column(Modifier.weight(1f)) {
-            Text("My wallet on the other chain (SHA-256) in Kilowallet", color = TextMain, style = MaterialTheme.typography.bodyMedium)
+            Text("My Spamcoin wallet in Kilowallet", color = TextMain, style = MaterialTheme.typography.bodyMedium)
             androidx.compose.material3.Text(ownAddress, color = TextSoft, style = small, fontFamily = FontFamily.Monospace)
         }
     }
@@ -214,7 +216,7 @@ private fun Found(
     }
     if (other) {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-        OutlinedTextField(typed, { typed = it.trim() }, label = { Text("address on the other chain (SHA-256)", style = small) },
+        OutlinedTextField(typed, { typed = it.trim() }, label = { Text("address on Spamcoin", style = small) },
             textStyle = small, singleLine = true, isError = typed.isNotEmpty() && problem != null, modifier = Modifier.fillMaxWidth())
         Row {
             TextButton(onClick = { clip.getText()?.text?.trim()?.let { typed = it.removePrefix("bitcoin:").substringBefore("?") } }) { Text("PASTE", color = accent) }

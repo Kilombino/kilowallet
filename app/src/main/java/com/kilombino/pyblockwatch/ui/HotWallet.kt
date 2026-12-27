@@ -1478,7 +1478,7 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 RowLine("You receive", "${groupSats(d.received)} sats", Good)
                 RowLine("To", shortAddress(d.toAddress), accent)
                 if ((d.otherChainSats ?: 0) > 0) Text(
-                    "This key also has ${groupSats(d.otherChainSats!!)} sats on the other chain: switch chain " +
+                    "This key also has ${groupSats(d.otherChainSats!!)} sats on Spamcoin: switch chain " +
                         "and sweep again to move those.", color = Warn, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { vm.confirmSweep() },

@@ -44,7 +44,7 @@ class LnRecoverPreviewActivity : ComponentActivity() {
         val coins = listOf(
             LnOtherChain.Coin(LnOtherChain.key(master, "m/86'/0'/0'/0", ScriptType.P2TR, 24), "c1".repeat(32), 0, 50_000, 930_100),
             LnOtherChain.Coin(LnOtherChain.key(master, "m/86'/0'/0'/1", ScriptType.P2TR, 3), "d2".repeat(32), 1, 7_000, 930_200))
-        val found = LnOtherChain.Found(coins, emptyList(), listOf(LnOtherChain.Coin(coins[0].key, "e3".repeat(32), 0, 120_000, 930_000)), 26, 186)
+        val found = LnOtherChain.Found(coins, emptyList(), listOf(LnOtherChain.Coin(coins[0].key, "e3".repeat(32), 0, 120_000, 930_000)), 26, 2, 186)
         val own = Bip32Priv.derivePath(Bip32Priv.fromSeed(Bip39.toSeed("legal winner thank year wave sausage worth useful legal winner thank yellow".split(" "))),
             "m/84'/0'/0'/0/0").let { com.kilombino.pyblockwatch.crypto.Address.encode(it.publicKey(), ScriptType.P2WPKH) }
         val phase = when (show) {
