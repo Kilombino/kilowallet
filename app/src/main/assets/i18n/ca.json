@@ -3054,5 +3054,8 @@
 "Prices from {0}, updated {1}. Poolcoins and Poolsats are the units of ": "Preus de {0}, actualitzats {1}. Els Poolcoins i Poolsats són les unitats de ",
 "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).": "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
 "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "El convertidor de BTC, sats, Poolcoins, Poolsats, EUR i USD, sobre la pantalla d'inici.",
-"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Encara no: la xarxa mesura l'hora de desbloqueig del bond amb la mediana dels 11 últims blocs, que va una hora per darrere del rellotge. No s'ha enviat res; torna a prémer ENVIAR-LA d'aquí a una estona."
+"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Encara no: la xarxa mesura l'hora de desbloqueig del bond amb la mediana dels 11 últims blocs, que va una hora per darrere del rellotge. No s'ha enviat res; torna a prémer ENVIAR-LA d'aquí a una estona.",
+"A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.": "Una moneda que vas marcar no és a la llista (encara carregant, o gastada): espera un moment o desmarca-la.",
+"Could not delete the node: {0}": "No s'ha pogut esborrar el node: {0}",
+"The download is far bigger than an APK of this app. Nothing was installed.": "La baixada és molt més gran que un APK d'aquesta app. No s'ha instal·lat res."
 }

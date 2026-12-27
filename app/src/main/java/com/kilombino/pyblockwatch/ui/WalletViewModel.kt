@@ -1326,13 +1326,15 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * learn the addresses asked about. Nothing is signed here.
      */
     fun lnRecoverScan(decryptCipher: javax.crypto.Cipher, gap: Int = 30) {
+        if (_lnRecover.value is LnRecoverPhase.Busy) return
         _lnRecover.value = LnRecoverPhase.Busy("looking at the node's addresses…")
         viewModelScope.launch {
             runCatching {
                 require(store.spamchainAccepted) { "Looking at Spamcoin needs your consent first." }
                 val master = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val secret = seedVault.revealSecret(decryptCipher)
-                    com.kilombino.pyblockwatch.ln.LnOtherChain.master(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
+                    val seed = com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase)
+                    try { com.kilombino.pyblockwatch.ln.LnOtherChain.master(seed) } finally { seed.fill(0) }
                 }
                 val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val xbt = client(Chain.BLAKE2B); val sha = client(Chain.SHA256)
@@ -1343,7 +1345,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                             override fun usedOnBtc(scriptHash: String) = xbt.history(scriptHash).isNotEmpty()
                             override fun shaUnspent(scriptHash: String) = sha.listUnspent(scriptHash).map { Triple(it.txid, it.vout, it.value to it.height) }
                             override fun shaTx(txid: String) = com.kilombino.pyblockwatch.crypto.TxParse.parse(sha.transaction(txid))
-                            override fun onBtc(txid: String) = runCatching { xbt.transaction(txid) }.isSuccess
+                            // Fail closed: a BTC server that can't answer stops the scan (isUnspent throws), rather
+                            // than letting a replayed coin of the node pass for a Spamcoin-only one.
+                            override fun unspentOnBtc(coin: com.kilombino.pyblockwatch.ln.LnOtherChain.Coin) =
+                                xbt.isUnspent(coin.key.scriptHash, coin.txid, coin.vout, coin.value, coin.key.script)
                         }, gap.coerceIn(10, 500)) { _lnRecover.value = LnRecoverPhase.Busy(it) }
                     } finally { xbt.close(); sha.close() }
                 }
@@ -1368,12 +1373,14 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     /** Signs the sweep for SHA-256 and broadcasts it there (only there). */
     fun lnRecoverConfirm(to: String, rate: Double) {
         val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return
+        // At once, before anything else: a second tap finds Busy and does nothing (two sweeps of the same coins
+        // would conflict, and the loser's "failed" could hide the winner's "sent").
+        _lnRecover.value = LnRecoverPhase.Busy("signing for Spamcoin…")
         viewModelScope.launch {
             runCatching {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
                 requireSpendableDestination(toScript, "The address")
                 require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
-                _lnRecover.value = LnRecoverPhase.Busy("signing for Spamcoin…")
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
                     ln.build(f.coins, toScript, ln.fee(f.coins, toScript, rate))

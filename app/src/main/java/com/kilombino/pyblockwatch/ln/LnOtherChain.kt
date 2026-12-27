@@ -64,8 +64,12 @@ object LnOtherChain {
         fun shaUnspent(scriptHash: String): List<Triple<String, Int, Pair<Long, Int>>>
         /** A SHA-256 transaction by txid (checked by the client against its txid). */
         fun shaTx(txid: String): TxParse.Tx
-        /** Whether that transaction exists on BTC too. */
-        fun onBtc(txid: String): Boolean
+        /**
+         * Whether [coin] (the same outpoint) is unspent on BTC too: its funding transaction was replayed there. Such a
+         * coin is the node's and is never swept: a SHA-256 signature (no 0x21) would be valid on BTC as well. A coin
+         * missing or already spent on BTC can't be replayed there. Must throw when it can't tell (fail closed).
+         */
+        fun unspentOnBtc(coin: Coin): Boolean
     }
 
     /** The node's master key from the wallet's BIP-39 seed bytes, as [LnSeed.masterXprv] hands it to LND. */
@@ -106,7 +110,7 @@ object LnOtherChain {
                             "The server's data about a coin (${txid.take(8)}…:$vout) does not match the transaction itself. Nothing was signed; try another server."
                         }
                         when {
-                            chains.onBtc(txid) -> onBtc += c
+                            chains.unspentOnBtc(c) -> onBtc += c
                             c.height <= 0 -> unconfirmed += c
                             else -> coins += c
                         }

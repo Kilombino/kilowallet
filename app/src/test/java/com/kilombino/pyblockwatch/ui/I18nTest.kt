@@ -731,7 +731,10 @@ class I18nTest {
             "Recover coins sent from Spamcoin", "ALLOW LOOKING AT SPAMCOIN", "Money",
             "Prices from mempool.kilombino.com, updated 12:00. Poolcoins and Poolsats are the units of Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
             "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.",
-            JamViewModel.bondBroadcastError("non-final"))
+            JamViewModel.bondBroadcastError("non-final"),
+            "A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.",
+            "Could not delete the node: unknown error",
+            "The download is far bigger than an APK of this app. Nothing was installed.")
         for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
             I18n.lang.value = l
             shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k && "can send" !in t && "can receive" !in t) }

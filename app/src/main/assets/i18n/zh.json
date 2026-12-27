@@ -3027,5 +3027,8 @@
 "Prices from {0}, updated {1}. Poolcoins and Poolsats are the units of ": "价格来自 {0}，更新于 {1}。Poolcoins 和 Poolsats 是以下链的单位： ",
 "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).": "Spamcoin（1 Poolcoin = 100 000 000 Poolsats）。",
 "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "BTC、sats、Poolcoins、Poolsats、EUR 和 USD 换算器，显示在主屏幕之上。",
-"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "还不行：网络按最近 11 个区块的中位时间来衡量 bond 的解锁时间，它比时钟慢大约一小时。什么都没有发送；过一会儿再点“发送”。"
+"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "还不行：网络按最近 11 个区块的中位时间来衡量 bond 的解锁时间，它比时钟慢大约一小时。什么都没有发送；过一会儿再点“发送”。",
+"A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.": "你勾选的一枚币不在列表中（仍在加载，或已花费）：请稍等，或取消勾选。",
+"Could not delete the node: {0}": "无法删除节点：{0}",
+"The download is far bigger than an APK of this app. Nothing was installed.": "下载的文件远大于本应用的 APK。没有安装任何东西。"
 }

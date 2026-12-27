@@ -81,7 +81,7 @@ class LnOtherChainTest {
                 else -> emptyList()
             }
             override fun shaTx(txid: String) = txs.getValue(txid)
-            override fun onBtc(txid: String) = txid == "s2"
+            override fun unspentOnBtc(coin: LnOtherChain.Coin) = coin.txid == "s2"
         }, gap = 10)
         assertEquals(listOf("m/86'/0'/0'/0/24"), f.coins.map { it.key.path })
         assertEquals(50_000L, f.total)
@@ -102,12 +102,28 @@ class LnOtherChainTest {
             override fun usedOnSha(scriptHash: String) = false
             override fun shaUnspent(scriptHash: String): List<Triple<String, Int, Pair<Long, Int>>> { asked++; return emptyList() }
             override fun shaTx(txid: String) = error("never")
-            override fun onBtc(txid: String) = false
+            override fun unspentOnBtc(coin: LnOtherChain.Coin) = false
         }, gap = 10)
         assertEquals(5, f.usedOnBtc)
         assertEquals(0, f.usedOnSha)
         assertEquals(0, asked)
         assertTrue(f.coins.isEmpty())
+    }
+
+    /**
+     * 1.8.1: when BTC can't be asked whether a coin is there too (server down, node without the coin), the scan stops:
+     * before, any error counted as "not on BTC", and a replayed coin of the node could be swept with a replayable signature.
+     */
+    @Test(expected = IllegalStateException::class) fun aBtcCheckThatFailsStopsTheScan() {
+        val m = LnOtherChain.master(seed)
+        val k = LnOtherChain.key(m, "m/86'/0'/0'/0", ScriptType.P2TR, 0)
+        LnOtherChain.scan(m, object : LnOtherChain.Chains {
+            override fun usedOnSha(scriptHash: String) = scriptHash == k.scriptHash
+            override fun usedOnBtc(scriptHash: String) = false
+            override fun shaUnspent(scriptHash: String) = if (scriptHash == k.scriptHash) listOf(Triple("t", 0, 1_000L to 5)) else emptyList()
+            override fun shaTx(txid: String) = fakeTx(listOf(1_000L to k.script))
+            override fun unspentOnBtc(coin: LnOtherChain.Coin): Boolean = throw IllegalStateException("BTC server down")
+        }, gap = 5)
     }
 
     /** A server that lies about a coin's amount is caught before anything is signed. */
@@ -119,7 +135,7 @@ class LnOtherChainTest {
             override fun usedOnBtc(scriptHash: String) = false
             override fun shaUnspent(scriptHash: String) = if (scriptHash == k.scriptHash) listOf(Triple("t", 0, 90_000L to 5)) else emptyList()
             override fun shaTx(txid: String) = fakeTx(listOf(1_000L to k.script))
-            override fun onBtc(txid: String) = false
+            override fun unspentOnBtc(coin: LnOtherChain.Coin) = false
         }, gap = 5)
     }
 

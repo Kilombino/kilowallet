@@ -16,6 +16,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
         <ImageView
+            android:id="@+id/coin"
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:src="@drawable/xbt_coin"
@@ -25,25 +26,31 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:maxLines="1"
             android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMinTextSize="9sp"
+            android:autoSizeStepGranularity="1sp"
             android:autoSizeMaxTextSize="22sp"
             android:text="–"
             android:textColor="@color/widget_ink"
             android:textSize="22sp"
             android:textStyle="bold" />
-        <!-- Time to the next automatic refresh (every 5 minutes), counting down. -->
-        <Chronometer
-            android:id="@+id/countdown"
+        <!-- CALC: the converter, in the first row so it shows even at the smallest size. -->
+        <TextView
+            android:id="@+id/calc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="2dp"
-            android:countDown="true"
-            android:alpha="0.7"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/xbt_widget_button"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="@string/xbtw_calc"
             android:textColor="@color/widget_ink"
-            android:textSize="11sp" />
+            android:textSize="10sp"
+            android:textStyle="bold" />
         <!-- Big touch target (48 dp) around a small arrow; the negative margins keep the
              header row as tall as before. While refreshing, the arrow spins. -->
         <FrameLayout
@@ -86,20 +93,31 @@
             android:textColor="@color/widget_muted"
             android:textSize="12sp"
             android:textStyle="bold" />
-        <!-- CALC: the converter, at every size of the widget. -->
+        <!-- With two rows, CALC goes here (the first row keeps the price whole). -->
         <TextView
-            android:id="@+id/calc"
+            android:id="@+id/calc2"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="2dp"
+            android:layout_marginEnd="4dp"
             android:background="@drawable/xbt_widget_button"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:text="@string/xbtw_calc"
             android:textColor="@color/widget_ink"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <!-- Time to the next automatic refresh (every 5 minutes), counting down. -->
+        <Chronometer
+            android:id="@+id/countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="2dp"
+            android:countDown="true"
+            android:alpha="0.7"
+            android:textColor="@color/widget_ink"
+            android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

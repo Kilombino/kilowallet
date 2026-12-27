@@ -48,6 +48,8 @@ object AppUpdater {
 
     val state = MutableStateFlow<State>(State.Idle)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** An APK of this app is under 50 MB; anything over this is not one. */
+    private const val MAX_APK_BYTES = 200L * 1024 * 1024
     private var pending: Pair<File, UpdateCheck.Release>? = null
 
     fun start(ctx: Context, r: UpdateCheck.Release) {
@@ -86,6 +88,7 @@ object AppUpdater {
         try {
             check(c.responseCode == 200) { "Download failed (HTTP ${c.responseCode})." }
             val total = c.contentLengthLong
+            check(total <= MAX_APK_BYTES) { "The download is far bigger than an APK of this app. Nothing was installed." }
             var done = 0L; var last = -1
             c.inputStream.use { input ->
                 out.outputStream().use { o ->
@@ -93,6 +96,8 @@ object AppUpdater {
                     while (true) {
                         val n = input.read(buf); if (n < 0) break
                         o.write(buf, 0, n); done += n
+                        // The hash is checked at the end; a server sending without end must not fill the phone first.
+                        check(done <= MAX_APK_BYTES) { "The download is far bigger than an APK of this app. Nothing was installed." }
                         val pct = if (total > 0) (done * 100 / total).toInt() else 0
                         if (pct != last) { last = pct; state.value = State.Downloading(pct, version) }
                     }
