@@ -116,6 +116,38 @@ object Ecdsa {
         return byteArrayOf(0x30) + byteArrayOf(body.size.toByte()) + body
     }
 
+    /**
+     * A DER signature (without the sighash byte) read strictly, as BIP-66 asks of every signature in a
+     * transaction: `30 len 02 rlen r 02 slen s`, lengths exactly as given, each integer minimally encoded
+     * (no needless leading 0x00) and positive (no high bit without its 0x00), nothing after, 8–72 bytes, and r
+     * and s in 1..N-1. Anything else is refused (IllegalArgumentException), never "read as best it can": a lax
+     * reader would accept encodings the network rejects, or that two readers see differently. Low-S is left to
+     * the callers that require it ([isLowS]).
+     */
+    fun parseDerStrict(sig: ByteArray): Signature {
+        fun u(i: Int) = sig[i].toInt() and 0xff
+        require(sig.size in 8..72) { "bad signature encoding (length)" }
+        require(u(0) == 0x30 && u(1) == sig.size - 2) { "bad signature encoding (header)" }
+        require(u(2) == 0x02) { "bad signature encoding (r)" }
+        val rLen = u(3)
+        require(rLen in 1..33 && 4 + rLen + 2 <= sig.size) { "bad signature encoding (r length)" }
+        require(u(4) and 0x80 == 0) { "bad signature encoding (negative r)" }
+        require(!(rLen > 1 && u(4) == 0 && u(5) and 0x80 == 0)) { "bad signature encoding (padded r)" }
+        val sAt = 4 + rLen
+        require(u(sAt) == 0x02) { "bad signature encoding (s)" }
+        val sLen = u(sAt + 1)
+        require(sLen in 1..33 && sAt + 2 + sLen == sig.size) { "bad signature encoding (s length)" }
+        require(u(sAt + 2) and 0x80 == 0) { "bad signature encoding (negative s)" }
+        require(!(sLen > 1 && u(sAt + 2) == 0 && u(sAt + 3) and 0x80 == 0)) { "bad signature encoding (padded s)" }
+        val r = BigInteger(1, sig.copyOfRange(4, 4 + rLen))
+        val s = BigInteger(1, sig.copyOfRange(sAt + 2, sig.size))
+        require(r.signum() > 0 && r < N && s.signum() > 0 && s < N) { "bad signature (r or s out of range)" }
+        return Signature(r, s)
+    }
+
+    /** BIP-62 low S, which the network's relay rules require. */
+    fun isLowS(sig: Signature): Boolean = sig.s <= HALF_N
+
     /** Verify (r, s) against a message hash and a public key point. Used by the tests. */
     fun verify(publicKey: Secp256k1.Point, hash: ByteArray, sig: Signature): Boolean {
         val r = sig.r; val s = sig.s

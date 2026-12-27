@@ -335,7 +335,7 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
     fun broadcastBond() {
         val r = _state.value.bondSpend as? BondSpend.Review ?: return
         _state.update { it.copy(bondSpend = BondSpend.Broadcasting(r.state)) }
-        viewModelScope.launch {
+        com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "jam-broadcast") {
             val endpoint = store.endpoint(Chain.BLAKE2B)
             runCatching { withContext(Dispatchers.IO) { scanner.broadcast(r.signed.rawHex, endpoint, store.pinnedFingerprint(endpoint)) } }
                 .onSuccess { txid -> _state.update { it.copy(bondSpend = BondSpend.Sent(r.state, txid)) }; refresh() }
@@ -436,7 +436,7 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
     fun broadcastJar() {
         val r = _state.value.jarSpend as? JarSpendFlow.Review ?: return
         _state.update { it.copy(jarSpend = JarSpendFlow.Broadcasting) }
-        viewModelScope.launch {
+        com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "jam-broadcast") {
             val endpoint = store.endpoint(Chain.BLAKE2B)
             runCatching { withContext(Dispatchers.IO) { scanner.broadcast(r.signed.rawHex, endpoint, store.pinnedFingerprint(endpoint)) } }
                 .onSuccess { txid -> _state.update { it.copy(jarSpend = JarSpendFlow.Sent(txid)) }; refresh() }

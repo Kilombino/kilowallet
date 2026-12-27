@@ -129,7 +129,8 @@ object AppUpdater {
         val flag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val theirs = certs(pm, pm.getPackageArchiveInfo(f.absolutePath, flag))
         val ours = certs(pm, pm.getPackageInfo(ctx.packageName, flag))
-        check(theirs.isNotEmpty() && theirs == ours) { f.delete(); "The download is not signed with this app's certificate. Nothing was installed." }
+        check(ReleaseCert.signedByRelease(theirs)) { f.delete(); "The download is not signed with Kilowallet's release certificate. Nothing was installed." }
+        check(theirs == ours) { f.delete(); "The download is not signed with this app's certificate. Nothing was installed." }
         val pkg = pm.getPackageArchiveInfo(f.absolutePath, 0)?.packageName
         check(pkg == ctx.packageName) { f.delete(); "The download is another app. Nothing was installed." }
     }

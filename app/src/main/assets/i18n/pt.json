@@ -3070,5 +3070,10 @@
 "Enter an amount in sats, or MAX.": "Escreve um montante em sats, ou MÁX.",
 "📤 SEND FROM THE JARS WITH SEEDSIGNER": "📤 ENVIAR DOS POTES COM SEEDSIGNER",
 "This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.": "Esta carteira não tem chaves. Para gastar, usa o Jam, ou assina com o SeedSigner a partir daqui: um envio simples dos potes, ou um fidelity bond desbloqueado.",
-"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Liga primeiro o modo BLAKE2b nas definições do SeedSigner: assim assina com a proteção contra replay de BTC (0x21). Com ele desligado, o SeedSigner recusa esta transação."
+"Turn on SeedSigner's BLAKE2b mode in its settings first: it then signs with the BTC replay protection (0x21). With it off, SeedSigner refuses this transaction.": "Liga primeiro o modo BLAKE2b nas definições do SeedSigner: assim assina com a proteção contra replay de BTC (0x21). Com ele desligado, o SeedSigner recusa esta transação.",
+"The other chain's server can't be asked whether these coins are there too ({0}). Nothing was signed; try again later.": "Não é possível perguntar ao servidor da outra cadeia se estas moedas também lá estão ({0}). Nada foi assinado; tenta mais tarde.",
+"{0} of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move them on BTC too. Sweep this key on BTC first (switch chain), then come back.": "{0} destas moedas também existem, por mover, em BTC: esta varredura poderia ser repetida lá e movê-las também em BTC. Varre primeiro esta chave em BTC (troca de cadeia) e depois volta.",
+"The key in the field is not the one reviewed: look for its coins again.": "A chave no campo não é a que foi revista: procura de novo as suas moedas.",
+"A coin's key does not match. Nothing was signed.": "A chave de uma moeda não corresponde. Nada foi assinado.",
+"The download is not signed with Kilowallet's release certificate. Nothing was installed.": "A transferência não está assinada com o certificado de publicação do Kilowallet. Nada foi instalado."
 }

@@ -595,7 +595,7 @@ private fun OpenSheet(accent: Color, onchain: Long, onTx: (String) -> Unit, onDo
         Button(enabled = !busy && (openRate <= HIGH_FEE_RATE || openFeeOk) && ((amount.toLongOrNull() ?: 0) >= 20_000 || (useAll && chosen.sumOf { it.sats } > 20_000)), modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = accent), onClick = {
                 busy = true; msg = null
-                scope.launch {
+                com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-open") {
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val (pk, hosts) = if (custom) node.substringBefore('@') to listOf(node.substringAfter('@', "")).filter { it.isNotEmpty() }
@@ -911,7 +911,7 @@ private fun BridgePay(accent: Color, invoice: String, sha: Lnd.PayReq, est: com.
         confirmButton = {
             TextButton(enabled = !busy && wait == 0, onClick = {
                 busy = true
-                scope.launch {
+                com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-bridge") {
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
                             step = "Getting the final price (with a small anti-spam check, a few seconds)…"
@@ -1055,7 +1055,7 @@ private fun PayOnchain(accent: Color, scanned: String?, onTx: (String) -> Unit) 
         confirmButton = {
             TextButton(enabled = sendRate <= HIGH_FEE_RATE || sendFeeOk, onClick = {
                 confirm = false; busy = true; msg = null
-                scope.launch {
+                com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-sendcoins") {
                     runCatching {
                         withContext(Dispatchers.IO) {
                             Lnd.sendCoins(address.removePrefix("bitcoin:"), amount.toLongOrNull() ?: 0,
@@ -1630,7 +1630,7 @@ private fun CloseChannelDialog(cs: List<Lnd.Channel>, accent: Color, vm: WalletV
             else TextButton(enabled = !busy && (force || dest != 2 || pasted.length > 20) && (force || closeRate <= HIGH_FEE_RATE || closeFeeOk), onClick = {
                 busy = true; msg = null
                 val to = when { force -> null; dest == 0 -> btc; dest == 2 -> pasted; else -> null }
-                scope.launch {
+                com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-close") {
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val rate = (fee.toLongOrNull() ?: 1).coerceAtLeast(1)
@@ -1961,7 +1961,7 @@ private fun InboundPanel(accent: Color, s: Lightning.Status.Running, onTx: (Stri
             confirmButton = {
                 TextButton(onClick = {
                     quote = null; orderId = q.id; status = "Paying the fee and waiting for the channel…"
-                    scope.launch {
+                    com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-inbound") {
                         // The payment only completes once the channel is out (hold invoice).
                         runCatching { withContext(Dispatchers.IO) {
                             // Checked on this phone's node before a sat leaves: Kilombino's node, the fee shown, the size asked.

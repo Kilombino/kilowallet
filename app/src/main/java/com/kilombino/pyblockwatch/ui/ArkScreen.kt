@@ -148,8 +148,12 @@ private fun ArkScreenBody(vm: WalletViewModel, accent: Color, pull: Int) {
         }
     }
 
-    fun run(label: String, block: suspend () -> String?) {
-        scope.launch {
+    fun run(label: String, guard: String? = null, block: suspend () -> String?) {
+        // A spend runs once at a time (a second tap while it signs does nothing); other actions as before.
+        val launch: (suspend kotlinx.coroutines.CoroutineScope.() -> Unit) -> Unit = { body ->
+            if (guard != null) com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, guard, body) else scope.launch(block = body)
+        }
+        launch {
             busy = label; message = null
             message = try { block() } catch (e: Exception) { "Error: " + (e.message ?: e.toString()) }
             busy = null
@@ -161,7 +165,7 @@ private fun ArkScreenBody(vm: WalletViewModel, accent: Color, pull: Int) {
     // XBT side. A phone without any screen lock has nothing to ask and goes straight on.
     fun secured(what: String, label: String, block: suspend () -> String?) =
         Biometric.confirm(activity, what, "Confirm it is you",
-            onSuccess = { run(label, block) },
+            onSuccess = { run(label, "ark-spend", block) },
             onError = { message = "Error: $it" })
 
     var turnOn by remember { mutableIntStateOf(0) }

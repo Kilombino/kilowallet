@@ -1458,6 +1458,8 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         when (val p = phase) {
             is SweepPhase.Sent -> {
+                // Swept: the key has no use here any more, the field forgets it.
+                LaunchedEffect(p.txid) { wif = "" }
                 Text("Swept ✓", color = Good, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 SelectionContainer { Text(p.txid, color = TextSoft,
@@ -1487,7 +1489,7 @@ fun SweepSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     "This key also has ${groupSats(d.otherChainSats!!)} sats on Spamcoin: switch chain " +
                         "and sweep again to move those.", color = Warn, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = { vm.confirmSweep() },
+                Button(onClick = { vm.confirmSweep(wif) },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
                     shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("SWEEP INTO THIS WALLET", style = MaterialTheme.typography.titleMedium) }

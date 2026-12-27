@@ -38,25 +38,8 @@ object JmSig {
      * Parse [sig] only if it is strict DER with 1 <= r < n and 1 <= s <= n/2, exactly the
      * rules of `_is_strict_low_s_der_signature`; null otherwise.
      */
-    fun parseStrictDer(sig: ByteArray): Ecdsa.Signature? {
-        fun u(i: Int) = sig[i].toInt() and 0xFF
-        if (sig.size !in 8..72 || u(0) != 0x30 || u(1) != sig.size - 2 || u(2) != 0x02) return null
-        val rLen = u(3)
-        if (rLen == 0 || 5 + rLen >= sig.size) return null
-        if (u(4) and 0x80 != 0) return null
-        if (rLen > 1 && u(4) == 0 && u(5) and 0x80 == 0) return null
-        val r = BigInteger(1, sig.copyOfRange(4, 4 + rLen))
-        val sType = 4 + rLen
-        if (u(sType) != 0x02) return null
-        val sLen = u(sType + 1)
-        val sStart = sType + 2
-        if (sLen == 0 || sStart + sLen != sig.size) return null
-        if (u(sStart) and 0x80 != 0) return null
-        if (sLen > 1 && u(sStart) == 0 && u(sStart + 1) and 0x80 == 0) return null
-        val s = BigInteger(1, sig.copyOfRange(sStart, sStart + sLen))
-        if (r.signum() <= 0 || r >= N || s.signum() <= 0 || s > HALF_N) return null
-        return Ecdsa.Signature(r, s)
-    }
+    fun parseStrictDer(sig: ByteArray): Ecdsa.Signature? =
+        runCatching { Ecdsa.parseDerStrict(sig) }.getOrNull()?.takeIf { Ecdsa.isLowS(it) }
 
     /** A 33-byte compressed key as a curve point, or null if it is not one. */
     fun point(pubkey: ByteArray): Secp256k1.Point? =

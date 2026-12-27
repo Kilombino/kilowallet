@@ -245,14 +245,8 @@ object CoinjoinTx {
         return null
     }
 
-    /** DER → (r, s), strict enough for signatures we are about to verify anyway. */
-    internal fun parseDer(der: ByteArray): Ecdsa.Signature {
-        require(der[0].toInt() == 0x30)
-        var o = 2
-        require(der[o].toInt() == 0x02); val rl = der[o + 1].toInt(); val r = BigInteger(1, der.copyOfRange(o + 2, o + 2 + rl)); o += 2 + rl
-        require(der[o].toInt() == 0x02); val sl = der[o + 1].toInt(); val s = BigInteger(1, der.copyOfRange(o + 2, o + 2 + sl))
-        return Ecdsa.Signature(r, s)
-    }
+    /** DER → (r, s), strictly (BIP-66, see [Ecdsa.parseDerStrict]): a lax encoding from a peer is refused, not read. */
+    internal fun parseDer(der: ByteArray): Ecdsa.Signature = Ecdsa.parseDerStrict(der)
 
     /** Proof that whoever joins really owns [coin]: an ECDSA signature by its key over the pool and join key. */
     fun ownershipMessage(poolId: String, joinPub: String, coin: Coin): ByteArray =

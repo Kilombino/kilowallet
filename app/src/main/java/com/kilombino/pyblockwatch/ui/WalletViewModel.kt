@@ -81,7 +81,11 @@ data class SweepCoin(
 
 /** A prepared sweep: every coin of the key, moved whole to this wallet's next address. */
 data class SweepDraft(
-    val key: com.kilombino.pyblockwatch.crypto.Wif.Key,
+    /**
+     * The key's public half only: the private key is never kept in the screen's state. It is read again from
+     * the field at SWEEP ([WalletViewModel.confirmSweep]) and must give this same public key.
+     */
+    val pubkey: ByteArray,
     val coins: List<SweepCoin>,
     val toAddress: String,
     val fee: Long,
@@ -1272,7 +1276,22 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val fee = kotlin.math.ceil(probe.vbytes * rate).toLong()
                 require(total - fee > DUST_SATS) { "The coins on this key (${total} sats) do not cover the fee (${fee} sats)." }
-                _sweep.value = SweepPhase.Review(SweepDraft(key, coins, to, fee, chain, otherSats))
+                // A Spamcoin sweep is signed the SHA-256 way, valid on BTC too: if any of its coins is still unspent
+                // on BTC, a rebroadcast there would move it on BTC as well. Asked with the shared fail-closed check.
+                if (chain == Chain.SHA256) {
+                    val btc = store.endpoint(Chain.BLAKE2B)
+                    val onBtc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.kilombino.pyblockwatch.chain.OtherChain.unspentOn(btc, store.pinnedFingerprint(btc), coins.map {
+                            com.kilombino.pyblockwatch.chain.OtherChain.Coin(it.txid, it.vout, it.value,
+                                com.kilombino.pyblockwatch.crypto.Address.scriptPubKey(key.pubkey, it.type))
+                        })
+                    }
+                    require(onBtc.isEmpty()) {
+                        "${onBtc.size} of these coins also exist, unmoved, on BTC: this sweep could be replayed there and move " +
+                            "them on BTC too. Sweep this key on BTC first (switch chain), then come back."
+                    }
+                }
+                _sweep.value = SweepPhase.Review(SweepDraft(key.pubkey, coins, to, fee, chain, otherSats))
             }.onFailure { e -> _sweep.value = SweepPhase.Failed(e.message ?: "Could not read that key.") }
         }
     }
@@ -1291,15 +1310,20 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         unified = chain == Chain.BLAKE2B, grindLowR = true,
     )
 
-    /** Sign the reviewed sweep with the key and broadcast it on the chain it was drafted for. */
-    fun confirmSweep() {
+    /**
+     * Sign the reviewed sweep and broadcast it on the chain it was drafted for. [wif]: the key as the field holds
+     * it now, read only here (the review keeps its public half): it must be the key that was reviewed.
+     */
+    fun confirmSweep(wif: String) {
         val draft = (_sweep.value as? SweepPhase.Review)?.draft ?: return
         _sweep.value = SweepPhase.Broadcasting
         viewModelScope.launch {
-            runCatching {
+            com.kilombino.pyblockwatch.data.SpendGuard.once("sweep") { runCatching {
+                val key = com.kilombino.pyblockwatch.crypto.Wif.decode(wif)
+                require(key.pubkey.contentEquals(draft.pubkey)) { "The key in the field is not the one reviewed: look for its coins again." }
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(draft.toAddress)
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    buildSweep(draft.key, draft.coins, toScript, draft.received, draft.chain)
+                    buildSweep(key, draft.coins, toScript, draft.received, draft.chain)
                 }
                 val endpoint = store.endpoint(draft.chain)
                 val txid = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1307,7 +1331,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _sweep.value = SweepPhase.Sent(txid, draft.chain)
                 scan(draft.chain)
-            }.onFailure { e -> _sweep.value = SweepPhase.Failed(e.message ?: "The broadcast failed.") }
+            }.onFailure { e -> _sweep.value = SweepPhase.Failed(e.message ?: "The broadcast failed.") } }
         }
     }
 
@@ -1348,7 +1372,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                             // Fail closed: a BTC server that can't answer stops the scan (isUnspent throws), rather
                             // than letting a replayed coin of the node pass for a Spamcoin-only one.
                             override fun unspentOnBtc(coin: com.kilombino.pyblockwatch.ln.LnOtherChain.Coin) =
-                                xbt.isUnspent(coin.key.scriptHash, coin.txid, coin.vout, coin.value, coin.key.script)
+                                coin.outpoint in com.kilombino.pyblockwatch.chain.OtherChain.unspentOn(
+                                    com.kilombino.pyblockwatch.chain.OtherChain.Lookup.of(xbt),
+                                    listOf(com.kilombino.pyblockwatch.chain.OtherChain.Coin(coin.txid, coin.vout, coin.value, coin.key.script)))
                         }, gap.coerceIn(10, 500)) { _lnRecover.value = LnRecoverPhase.Busy(it) }
                     } finally { xbt.close(); sha.close() }
                 }
@@ -1370,27 +1396,33 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()
     }
 
-    /** Signs the sweep for SHA-256 and broadcasts it there (only there). */
-    fun lnRecoverConfirm(to: String, rate: Double) {
+    /**
+     * Signs the sweep for SHA-256 and broadcasts it there (only there). The node's keys are derived again here,
+     * from the words [decryptCipher] just unlocked, and the seed bytes wiped right after: the review held none.
+     */
+    fun lnRecoverConfirm(decryptCipher: javax.crypto.Cipher, to: String, rate: Double) {
         val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return
         // At once, before anything else: a second tap finds Busy and does nothing (two sweeps of the same coins
         // would conflict, and the loser's "failed" could hide the winner's "sent").
         _lnRecover.value = LnRecoverPhase.Busy("signing for Spamcoin…")
         viewModelScope.launch {
-            runCatching {
+            com.kilombino.pyblockwatch.data.SpendGuard.once("ln-recover") { runCatching {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
                 requireSpendableDestination(toScript, "The address")
                 require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
-                    ln.build(f.coins, toScript, ln.fee(f.coins, toScript, rate))
+                    val secret = seedVault.revealSecret(decryptCipher)
+                    val seed = com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase)
+                    val master = try { ln.master(seed) } finally { seed.fill(0) }
+                    ln.build(master, f.coins, toScript, ln.fee(f.coins, toScript, rate))
                 }
                 val endpoint = store.endpoint(Chain.SHA256)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     scanner.broadcast(signed.rawHex, endpoint, store.pinnedFingerprint(endpoint))
                 }
             }.onSuccess { _lnRecover.value = LnRecoverPhase.Sent(it) }
-             .onFailure { e -> _lnRecover.value = LnRecoverPhase.Failed(e.message ?: "The broadcast failed.") }
+             .onFailure { e -> _lnRecover.value = LnRecoverPhase.Failed(e.message ?: "The broadcast failed.") } }
         }
     }
 
@@ -1465,7 +1497,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun rescueConfirm(toAddress: String, rate: Double, replay: Boolean) {
         val res = (_rescue.value as? RescuePhase.Review)?.result ?: return
-        viewModelScope.launch {
+        com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "rescue") {
             runCatching {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(toAddress.trim())
                 val ok = ArrayList<String>(); val errs = ArrayList<String>()
@@ -1962,16 +1994,16 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Which of [coins] (spamchain ones) were made before the fork and are still unspent on BTC; null if BTC could not be asked. */
     private suspend fun preForkOnBtc(coins: List<com.kilombino.pyblockwatch.data.Scanner.SpendableUtxo>): List<String>? {
-        val rows = _state.value.chains[Chain.BLAKE2B]?.rows?.filter { it.isUsed } ?: return null
         val endpoint = store.endpoint(Chain.BLAKE2B)
-        val onBtc = runCatching {
+        val preFork = coins.filter { it.height in 1 until Chain.BLAKE2B_FORK_HEIGHT }
+        // The shared check (OtherChain); when BTC can't be asked the review warns as if they were all there (null).
+        val unspent = runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                scanner.gatherUtxos(rows, endpoint, store.pinnedFingerprint(endpoint))
+                com.kilombino.pyblockwatch.chain.OtherChain.unspentOn(endpoint, store.pinnedFingerprint(endpoint),
+                    preFork.map { com.kilombino.pyblockwatch.chain.OtherChain.Coin(it.txid, it.vout, it.value, coinScript(it)) })
             }
         }.getOrNull() ?: return null
-        val unspent = onBtc.map { "${it.txid}:${it.vout}" }.toSet()
-        return coins.filter { it.height in 1 until Chain.BLAKE2B_FORK_HEIGHT }
-            .map { "${it.txid}:${it.vout}" }.filter { it in unspent }
+        return preFork.map { "${it.txid}:${it.vout}" }.filter { it in unspent }
     }
 
     /**
@@ -2331,7 +2363,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         // A perpetual coinjoin chosen with the perfect coin: its rounds' key, from this same unlock.
         var exactBranch: com.kilombino.pyblockwatch.crypto.Bip32Priv.ExtendedPrivKey? = null
         val perpetual = exactFor?.let { it.perpCap != null && it.destScripts == null } == true
-        viewModelScope.launch {
+        com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "send:${chain.name}") {
             runCatching {
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val secret = seedVault.revealSecret(decryptCipher)
@@ -2477,15 +2509,12 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         val draft = phase.draft
         viewModelScope.launch {
             runCatching {
-                val rows = _state.value.chains[Chain.BLAKE2B]?.rows.orEmpty()
-                val wanted = draft.inputs.map { u ->
-                    rows.firstOrNull { it.chainIndex == u.chainIndex && it.index == u.index } ?: error("An input's address is not in the wallet.")
-                }.distinctBy { it.scriptHash }
                 val endpoint = store.endpoint(Chain.SHA256)
+                val coins = draft.inputs.map { u -> com.kilombino.pyblockwatch.chain.OtherChain.Coin(u.txid, u.vout, u.value, coinScript(u)) }
+                // The shared fail-closed check: a server that can't answer stops it (OtherChain).
                 val there = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { scanner.gatherUtxos(wanted, endpoint, store.pinnedFingerprint(endpoint)) }
-                        .getOrElse { error("The spamchain's server can't be reached, so Kilowallet can't check these coins aren't there too. Try again later.") }
-                }.map { "${it.txid}:${it.vout}" }.toSet()
+                    com.kilombino.pyblockwatch.chain.OtherChain.unspentOn(endpoint, store.pinnedFingerprint(endpoint), coins)
+                }
                 val replayable = draft.inputs.filter { "${it.txid}:${it.vout}" in there }
                 require(replayable.isEmpty()) {
                     "${replayable.size} of these coins also exist on the spamchain: a COLDCARD signature (the old kind) " +
@@ -2547,7 +2576,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         val signed = phase.signed ?: return
         val draft = phase.draft
         _state.update { it.copy(sendPhase = SendPhase.Broadcasting) }
-        viewModelScope.launch {
+        com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "send:${draft.chain.name}") {
             runCatching {
                 val endpoint = store.endpoint(draft.chain)
                 val pin = store.pinnedFingerprint(endpoint)

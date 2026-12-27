@@ -158,7 +158,9 @@ class LnOtherChainTest {
         val coins = keys.mapIndexed { i, k -> LnOtherChain.Coin(k, "%064x".format(i + 7), i, 40_000L + i, 900_000) }
         val to = Address.decodeToScriptPubKey("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
         val fee = LnOtherChain.fee(coins, to, 2.0)
-        val signed = LnOtherChain.build(coins, to, fee)
+        val signed = LnOtherChain.build(m, coins, to, fee)
+        // The probe's fee (a throwaway key) is the real one: same size as the signed transaction.
+        assertEquals(kotlin.math.ceil(signed.vbytes * 2.0).toLong(), fee)
         val tx = TxParse.parse(signed.rawHex)
         assertEquals(coins.sumOf { it.value } - fee, tx.outputs.single().value)
         assertArrayEquals(to, tx.outputs.single().scriptPubKey)
@@ -177,7 +179,18 @@ class LnOtherChainTest {
         }
         assertTrue(tx.inputs[2].scriptSig.isNotEmpty())
         // Not the BTC way: a unified build of the same coins differs.
-        assertFalse(signed.rawHex == TxBuilder.build(coins.map { TxBuilder.Input(it.txid, it.vout, it.value, it.key.node.key, it.key.pubkey, 0xfffffffdL, it.key.type) },
+        assertFalse(signed.rawHex == TxBuilder.build(coins.map { TxBuilder.Input(it.txid, it.vout, it.value, Bip32Priv.derivePath(m, it.key.path).key, it.key.pubkey, 0xfffffffdL, it.key.type) },
             listOf(TxBuilder.Output(to, tx.outputs.single().value)), unified = true, grindLowR = true).rawHex)
+    }
+
+    /** 1.8.1: what a scan finds carries no private key, and signing with another master is refused. */
+    @Test fun foundCoinsHoldNoPrivateKey() {
+        assertTrue(LnOtherChain.Key::class.java.declaredFields.none { it.type == Bip32Priv.ExtendedPrivKey::class.java || it.type == BigInteger::class.java })
+        val m = LnOtherChain.master(seed)
+        val k = LnOtherChain.key(m, "m/84'/0'/0'/0", ScriptType.P2WPKH, 4)
+        val coin = LnOtherChain.Coin(k, "%064x".format(9), 0, 40_000, 900_000)
+        val to = Address.decodeToScriptPubKey("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
+        val other = LnOtherChain.master(ByteArray(64) { 7 })
+        assertTrue(runCatching { LnOtherChain.build(other, listOf(coin), to, 500) }.isFailure)
     }
 }
