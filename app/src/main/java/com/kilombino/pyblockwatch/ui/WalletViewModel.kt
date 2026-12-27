@@ -178,8 +178,9 @@ data class HeldUtxo(
 /** "Recover coins sent from the other chain" in the Lightning screen ([WalletViewModel.lnRecoverScan]). */
 sealed class LnRecoverPhase {
     object Idle : LnRecoverPhase()
-    data class Busy(val step: String) : LnRecoverPhase()
-    data class Review(val found: com.kilombino.pyblockwatch.ln.LnOtherChain.Found) : LnRecoverPhase()
+    // Busy and Review compare by identity (not data classes): an approval belongs to the exact review shown.
+    class Busy(val step: String) : LnRecoverPhase()
+    class Review(val found: com.kilombino.pyblockwatch.ln.LnOtherChain.Found) : LnRecoverPhase()
     data class Sent(val txid: String) : LnRecoverPhase()
     data class Failed(val message: String) : LnRecoverPhase()
 }
@@ -280,6 +281,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+    // Lightning: recovering coins sent from the other chain (declared before init: wallet changes end it).
+    private val _lnRecover = MutableStateFlow<LnRecoverPhase>(LnRecoverPhase.Idle)
+    val lnRecover: StateFlow<LnRecoverPhase> = _lnRecover.asStateFlow()
 
     init {
         // Coin control shows the coins a JoinBlaket round holds as gone. When the round ends
@@ -478,6 +482,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         // An xpub is always the watch-only wallet, next to (not instead of) a hot one.
         // Stop whatever the other wallet was scanning, or its results land on this one.
         jobs.values.forEach(Job::cancel); jobs.clear()
+        resetLnRecover()
         store = Store(getApplication(), Store.WATCH)
         store.clearWallet() // a new watch-only wallet starts with no notification baseline
         store.activeWallet = Store.WATCH
@@ -623,6 +628,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * there is one, then comes on screen.
      */
     fun forget() {
+        resetLnRecover()
         jobs.values.forEach(Job::cancel); jobs.clear()
         clearSnapshots()
         val wasWatch = store.activeWallet == Store.WATCH
@@ -992,6 +998,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     com.kilombino.pyblockwatch.crypto.Bip32Priv.accountXpub(master, purpose = 84, account = 0) to
                         com.kilombino.pyblockwatch.crypto.Bip32Priv.accountXpub(master, purpose = 86, account = 0)
                 }
+                resetLnRecover()
                 store = Store(getApplication(), Store.HOT)
                 store.activeWallet = Store.HOT
                 if (!store.hotModeChosen) store.uiMode = null
@@ -1073,6 +1080,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     fun btcConsented(): Boolean = btcConsent
 
     private fun switchTo(wallet: String) {
+        resetLnRecover()
         store.jamView = false
         _state.update { it.copy(jamView = false, robloView = false) }
         jobs.values.forEach(Job::cancel); jobs.clear()
@@ -1337,9 +1345,19 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ Lightning: coins sent from the other chain
 
-    private val _lnRecover = MutableStateFlow<LnRecoverPhase>(LnRecoverPhase.Idle)
-    val lnRecover: StateFlow<LnRecoverPhase> = _lnRecover.asStateFlow()
     fun resetLnRecover() { _lnRecover.value = LnRecoverPhase.Idle }
+
+    /**
+     * Claims the exact [review] on screen for SIGN AND SEND, before the unlock is asked for: null
+     * when it is no longer the one on screen (replaced, reset, already claimed). Busy and Review
+     * compare by identity, so a new review with the same coins needs its own approval.
+     */
+    fun lnRecoverClaim(review: LnRecoverPhase.Review): LnRecoverPhase.Busy? = _lnRecover.claimReview(review, "signing for Spamcoin…")
+
+    /** The unlock was refused or failed: the review comes back, as a new one to approve again. */
+    fun lnRecoverUnclaim(pending: LnRecoverPhase.Busy, found: com.kilombino.pyblockwatch.ln.LnOtherChain.Found) {
+        _lnRecover.compareAndSet(pending, LnRecoverPhase.Review(found))
+    }
 
     /** Consent to ask SHA-256 servers (as the other other-chain lookups need), without switching the wallet's chain. */
     fun allowOtherChainLookups() { store.spamchainAccepted = true }
@@ -1350,8 +1368,12 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      * learn the addresses asked about. Nothing is signed here.
      */
     fun lnRecoverScan(decryptCipher: javax.crypto.Cipher, gap: Int = 30) {
-        if (_lnRecover.value is LnRecoverPhase.Busy) return
-        _lnRecover.value = LnRecoverPhase.Busy("looking at the node's addresses…")
+        val previous = _lnRecover.value
+        if (previous is LnRecoverPhase.Busy) return
+        // Each step replaces the one before only if it is still the one on screen: a reset (panel
+        // closed, wallet changed) drops what a scan still under way finds, instead of it coming back.
+        var scanning = LnRecoverPhase.Busy("looking at the node's addresses…")
+        if (!_lnRecover.compareAndSet(previous, scanning)) return
         viewModelScope.launch {
             runCatching {
                 require(store.spamchainAccepted) { "Looking at Spamcoin needs your consent first." }
@@ -1375,12 +1397,16 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                                 coin.outpoint in com.kilombino.pyblockwatch.chain.OtherChain.unspentOn(
                                     com.kilombino.pyblockwatch.chain.OtherChain.Lookup.of(xbt),
                                     listOf(com.kilombino.pyblockwatch.chain.OtherChain.Coin(coin.txid, coin.vout, coin.value, coin.key.script)))
-                        }, gap.coerceIn(10, 500)) { _lnRecover.value = LnRecoverPhase.Busy(it) }
+                        }, gap.coerceIn(10, 500)) { step ->
+                            val next = LnRecoverPhase.Busy(step)
+                            check(_lnRecover.compareAndSet(scanning, next)) { "Stopped." }
+                            scanning = next
+                        }
                     } finally { xbt.close(); sha.close() }
                 }
                 found
-            }.onSuccess { _lnRecover.value = LnRecoverPhase.Review(it) }
-             .onFailure { _lnRecover.value = LnRecoverPhase.Failed(it.message ?: "Could not look at Spamcoin.") }
+            }.onSuccess { _lnRecover.compareAndSet(scanning, LnRecoverPhase.Review(it)) }
+             .onFailure { _lnRecover.compareAndSet(scanning, LnRecoverPhase.Failed(it.message ?: "Could not look at Spamcoin.")) }
         }
     }
 
@@ -1397,19 +1423,23 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs the sweep for SHA-256 and broadcasts it there (only there). The node's keys are derived again here,
-     * from the words [decryptCipher] just unlocked, and the seed bytes wiped right after: the review held none.
+     * Signs the sweep for SHA-256 and broadcasts it there (only there), for the review claimed with
+     * [lnRecoverClaim] ([pending]: nothing happens when it is no longer the one under way). The node's
+     * keys are derived again here, from the words [decryptCipher] just unlocked, and the seed bytes
+     * wiped right after: the review held none. Before building and again before broadcasting, the
+     * recovery must still be this one (a reset, a wallet change or the panel closed end it).
      */
-    fun lnRecoverConfirm(decryptCipher: javax.crypto.Cipher, to: String, rate: Double) {
-        val f = (_lnRecover.value as? LnRecoverPhase.Review)?.found ?: return
-        // At once, before anything else: a second tap finds Busy and does nothing (two sweeps of the same coins
-        // would conflict, and the loser's "failed" could hide the winner's "sent").
-        _lnRecover.value = LnRecoverPhase.Busy("signing for Spamcoin…")
+    fun lnRecoverConfirm(pending: LnRecoverPhase.Busy, f: com.kilombino.pyblockwatch.ln.LnOtherChain.Found,
+                         decryptCipher: javax.crypto.Cipher, to: String, rate: Double) {
+        val signing = LnRecoverPhase.Busy("signing for Spamcoin…")
+        if (!_lnRecover.compareAndSet(pending, signing)) return
+        val stillOurs = { _lnRecover.value === signing }
         viewModelScope.launch {
-            com.kilombino.pyblockwatch.data.SpendGuard.once("ln-recover") { runCatching {
+            val done = com.kilombino.pyblockwatch.data.SpendGuard.once("ln-recover") { runCatching {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(to.trim())
                 requireSpendableDestination(toScript, "The address")
                 require(f.coins.none { it.key.script.contentEquals(toScript) }) { "That is one of the node's own addresses: pick another." }
+                check(stillOurs()) { LN_RECOVER_STOPPED }
                 val signed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val ln = com.kilombino.pyblockwatch.ln.LnOtherChain
                     val secret = seedVault.revealSecret(decryptCipher)
@@ -1417,12 +1447,15 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     val master = try { ln.master(seed) } finally { seed.fill(0) }
                     ln.build(master, f.coins, toScript, ln.fee(f.coins, toScript, rate))
                 }
+                check(stillOurs()) { LN_RECOVER_STOPPED }
                 val endpoint = store.endpoint(Chain.SHA256)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     scanner.broadcast(signed.rawHex, endpoint, store.pinnedFingerprint(endpoint))
                 }
-            }.onSuccess { _lnRecover.value = LnRecoverPhase.Sent(it) }
-             .onFailure { e -> _lnRecover.value = LnRecoverPhase.Failed(e.message ?: "The broadcast failed.") } }
+            }.onSuccess { _lnRecover.compareAndSet(signing, LnRecoverPhase.Sent(it)) }
+             .onFailure { e -> _lnRecover.compareAndSet(signing, LnRecoverPhase.Failed(e.message ?: "The broadcast failed.")) } }
+            // Another recovery spend under way: this one did nothing and its review comes back.
+            if (done == null) _lnRecover.compareAndSet(signing, LnRecoverPhase.Review(f))
         }
     }
 
@@ -2266,11 +2299,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         // The saved pools must be in memory before any address is handed out.
         runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.load(getApplication()) }
         val scripts = com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value
-            .filter { st ->
-                val ended = st.phase == com.kilombino.pyblockwatch.coinjoin.PoolSession.Phase.ABORTED ||
-                    st.phase == com.kilombino.pyblockwatch.coinjoin.PoolSession.Phase.REJECTED
-                !(ended && !st.postedOutput) && st.terms.script == type
-            }
+            .filter { st -> st.keepsMixScripts && st.terms.script == type }
             .flatMap { if (chainIndex == 0) it.mixScripts else listOfNotNull(it.seat.changeScript) }
             .map { it.toList() }.toMutableSet()
         // A JoinBlaket payment's change address (native SegWit).
@@ -3159,3 +3188,10 @@ internal fun dustFor(script: ByteArray): Long = when {
     script.size == 23 && script[0] == 0xa9.toByte() -> 540L            // P2SH
     else -> 546L
 }
+
+/** Said when a recovery was ended (panel closed, wallet changed) before it was sent: nothing was. */
+const val LN_RECOVER_STOPPED = "Stopped before anything was sent."
+
+/** [review] → a new Busy, only while [review] itself is on screen (MutableStateFlow compares with equals: identity here). */
+internal fun MutableStateFlow<LnRecoverPhase>.claimReview(review: LnRecoverPhase.Review, step: String): LnRecoverPhase.Busy? =
+    LnRecoverPhase.Busy(step).takeIf { compareAndSet(review, it) }

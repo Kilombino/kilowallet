@@ -3096,5 +3096,7 @@
 "Not paid: the offer's invoice asks for more than you accepted.": "Non payé : la facture de l'offre demande plus que ce que tu as accepté.",
 "Not paid: this invoice asks for a fraction of a sat, which can't be shown exactly.": "Non payé : cette facture demande une fraction de sat, qui ne peut pas être affichée exactement.",
 "Not paid: the Lightning node changed before the payment could be retried. Read the invoice again.": "Non payé : le nœud Lightning a changé avant que le paiement puisse être retenté. Relis la facture.",
-"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "Apporte ce PSBT à ta COLDCARD : scanne le code BBQr une fois que Kilowallet a vérifié les pièces. Une COLDCARD signe de la manière ordinaire, valide aussi sur la spamchain, donc Kilowallet vérifie d'abord qu'aucune de ces pièces n'y existe : cette signature ne peut alors pas y être rejouée."
+"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "Apporte ce PSBT à ta COLDCARD : scanne le code BBQr une fois que Kilowallet a vérifié les pièces. Une COLDCARD signe de la manière ordinaire, valide aussi sur la spamchain, donc Kilowallet vérifie d'abord qu'aucune de ces pièces n'y existe : cette signature ne peut alors pas y être rejouée.",
+"Stopped before anything was sent.": "Arrêté avant que rien ne soit envoyé.",
+"Stopped.": "Arrêté."
 }

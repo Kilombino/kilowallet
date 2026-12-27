@@ -67,6 +67,8 @@ internal fun WarnBox(text: String) {
 fun LnRecoverSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
     val activity = LocalContext.current as FragmentActivity
     val phase by vm.lnRecover.collectAsState()
+    // Leaving the panel ends a recovery under way (a scan's late result or an approval never comes back to it).
+    androidx.compose.runtime.DisposableEffect(vm) { onDispose { vm.resetLnRecover() } }
     var consent by remember { mutableStateOf(vm.spamchainConsent) }
     LnRecoverContent(phase, accent, consent, vm.lnRecoverDefaultAddress(),
         fee = { to, rate -> vm.lnRecoverFee(to, rate) },
@@ -77,10 +79,15 @@ fun LnRecoverSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                 onSuccess = { vm.lnRecoverScan(it) }, onError = { vm.toast(it) })
         },
         onSign = { to, rate ->
-            // The keys are derived again to sign, from the words this unlock opens (the review held none).
+            // The approval is for this exact review: claimed before the unlock (a second tap, or a review
+            // replaced meanwhile, then does nothing), and released as a new review if the unlock fails.
+            val shown = phase as? LnRecoverPhase.Review ?: return@LnRecoverContent
             val cipher = vm.seedCipherOrToast() ?: return@LnRecoverContent
+            val pending = vm.lnRecoverClaim(shown) ?: return@LnRecoverContent
+            // The keys are derived again to sign, from the words this unlock opens (the review held none).
             Biometric.authenticate(activity, "Move the coins on Spamcoin", "The node's keys come from your recovery words", cipher,
-                onSuccess = { vm.lnRecoverConfirm(it, to, rate) }, onError = { vm.toast(it) })
+                onSuccess = { vm.lnRecoverConfirm(pending, shown.found, it, to, rate) },
+                onError = { vm.lnRecoverUnclaim(pending, shown.found); vm.toast(it) })
         },
         onClose = { vm.resetLnRecover(); onClose() })
 }

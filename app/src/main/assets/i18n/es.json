@@ -3126,5 +3126,7 @@
 "Not paid: the offer's invoice asks for more than you accepted.": "No pagado: la factura de la oferta pide más de lo que aceptaste.",
 "Not paid: this invoice asks for a fraction of a sat, which can't be shown exactly.": "No pagado: esta factura pide una fracción de sat, que no se puede mostrar con exactitud.",
 "Not paid: the Lightning node changed before the payment could be retried. Read the invoice again.": "No pagado: el nodo Lightning cambió antes de poder reintentar el pago. Vuelve a leer la factura.",
-"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "Lleva este PSBT a tu COLDCARD: escanea el código BBQr cuando Kilowallet haya comprobado las monedas. Una COLDCARD firma de la forma normal, que también es válida en la cadena spam, así que Kilowallet comprueba primero que ninguna de estas monedas existe allí: así esa firma no se puede repetir."
+"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "Lleva este PSBT a tu COLDCARD: escanea el código BBQr cuando Kilowallet haya comprobado las monedas. Una COLDCARD firma de la forma normal, que también es válida en la cadena spam, así que Kilowallet comprueba primero que ninguna de estas monedas existe allí: así esa firma no se puede repetir.",
+"Stopped before anything was sent.": "Detenido antes de enviar nada.",
+"Stopped.": "Detenido."
 }

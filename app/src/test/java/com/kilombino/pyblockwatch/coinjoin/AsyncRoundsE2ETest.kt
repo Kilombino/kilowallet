@@ -310,8 +310,13 @@ class AsyncRoundsE2ETest {
         waitFor("closing") { a.st.phase != Phase.VOTING }
         assertTrue(now() < deadline)
         allSigning(a, b, c)
-        // Every output acknowledged by the creator before signing (each to its own fresh key).
-        listOf(b, c).forEach { assertEquals(1, it.st.handedIn.size); assertTrue(it.st.postedOutput) }
+        // Every output handed in (each from its own fresh key) is in the transaction every member signs.
+        listOf(a, b, c).forEach { w ->
+            val outs = w.session.plan()!!.outputs.map { it.scriptPubKey.toList() }
+            listOf(b, c).forEach { o -> assertTrue("${w.name}'s plan has ${o.name}'s output", o.st.mixScript.toList() in outs) }
+        }
+        // And acknowledged by the creator: the acknowledgment may come a moment after SIGNING (it still counts).
+        waitFor("outputs acknowledged") { listOf(b, c).all { it.st.handedIn.size == 1 && it.st.postedOutput } }
 
         b.sign()
         assertTrue("the relay took B's signature", b.st.postedSig)
@@ -336,6 +341,44 @@ class AsyncRoundsE2ETest {
         b.restart()
         waitFor("B sees it", 60) { b.st.phase == Phase.CONFIRMED }
         assertEquals(planned, b.st.txid)
+    }
+
+    /** The creator's acknowledgments to the fresh keys the outputs were handed in from (held back by the relay below). */
+    private fun outputAck(a: W, ev: JSONObject): Boolean {
+        val t = a.st.terms
+        if (ev.getString("pubkey") != t.creatorPub) return false
+        val p = (0 until ev.getJSONArray("tags").length()).map { ev.getJSONArray("tags").getJSONArray(it) }
+            .firstOrNull { it.getString(0) == "p" }?.getString(1) ?: return false
+        // An output is handed in from a key of its own, to the creator, and is no channel message.
+        return p != t.poolPub && relay.published.any { o -> o.getString("pubkey") == p && read(a, o) == null && o.toString().contains(t.creatorPub!!) }
+    }
+
+    /**
+     * A late acknowledgment (1.8.3): every output reached the creator, so the round went on to SIGNING, but the
+     * creator's acknowledgment of each came only after. It still counts: the outputs are handed in, and when the
+     * round then ends unsigned their addresses stay reserved (the creator has seen them), never handed out again.
+     */
+    @Test fun anOutputAcknowledgedAfterSigningStartedCountsAndStaysReserved() {
+        PoolSession.OUTPUT_ACK_WAIT = 60
+        val (a, b, c) = threeInAPool()
+        relay.hold = { ev -> outputAck(a, ev) }
+        b.session.requestClose()
+        waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        c.session.vote(true)
+        a.session.vote(true)
+        allSigning(a, b, c)
+        waitFor("both acknowledgments held") { relay.published.count { outputAck(a, it) } >= 2 }
+        listOf(b, c).forEach { assertTrue("${it.name}: nothing acknowledged yet", it.st.handedIn.isEmpty() && !it.st.postedOutput) }
+        assertTrue(relay.release() >= 2)
+        relay.hold = { false }
+        waitFor("acknowledged in SIGNING") { listOf(b, c).all { it.st.handedIn.size == 1 && it.st.postedOutput } }
+        listOf(b, c).forEach { assertEquals(Phase.SIGNING, it.st.phase); assertTrue(it.st.keepsMixScripts) }
+
+        // Nobody signs: past the signing time the round ends, and the addresses the creator saw stay reserved.
+        advance(a.st.phaseDeadline - now() + 180, stepMax = 3000)
+        waitFor("ended unsigned", 90) { listOf(b, c).all { it.st.phase == Phase.ABORTED } }
+        listOf(b, c).forEach { assertTrue("${it.name}'s address stays reserved", it.st.postedOutput && it.st.keepsMixScripts) }
+        assertEquals(0, chain.sent.size)
     }
 
     /**
