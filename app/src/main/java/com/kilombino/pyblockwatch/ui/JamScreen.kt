@@ -161,7 +161,7 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("JOINMARKET · READ-ONLY", style = MaterialTheme.typography.labelSmall, color = accent)
-                Text("This wallet has no keys. To spend, use Jam; an unlocked fidelity bond can also be spent from here with SeedSigner.",
+                Text("This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.",
                     style = MaterialTheme.typography.bodySmall, color = TextSoft)
             }
         }
@@ -183,6 +183,11 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
                 style = MaterialTheme.typography.bodySmall, color = Warn)
             Text(street("in the jars: ${groupSats(js.total - js.bondTotal)} sats · in fidelity bonds: ${groupSats(js.bondTotal)} sats"),
                 style = MaterialTheme.typography.bodySmall, color = TextSoft)
+            // 1.8.1: a plain send from the jars, signed by SeedSigner (the jar picked below, if any, comes ticked).
+            if (js.coins.coins.any { com.kilombino.pyblockwatch.data.JarSpend.spendable(it) })
+                TextButton(onClick = { jvm.startJarSpend(jar) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("📤 SEND FROM THE JARS WITH SEEDSIGNER", color = accent, style = MaterialTheme.typography.bodySmall)
+                }
         }
 
         // As the hot wallet (1.8.0): ACTIVITY · COINS · MINED · ADDRESSES for the jar picked (or all of them)…
@@ -193,6 +198,7 @@ fun JamScreen(vm: WalletViewModel, jvm: JamViewModel, onToggleNotifications: (Bo
             earnings = { EarnsContent(js, jar, accent, explorer, vm) },
             bonds = { BondsContent(js, jvm, accent) { coinOpen = it } })
         BondSpendDialog(jvm, accent)
+        JarSpendDialog(jvm, accent)
 
         Spacer(Modifier.height(30.dp))
     }

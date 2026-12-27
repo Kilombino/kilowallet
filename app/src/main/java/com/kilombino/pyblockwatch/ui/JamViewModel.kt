@@ -48,6 +48,8 @@ data class JamUi(
     val fingerprint: String? = null,
     /** A fidelity bond being spent through SeedSigner, step by step; null when none. */
     val bondSpend: BondSpend? = null,
+    /** A plain send from the jars signed by SeedSigner, step by step; null when none. */
+    val jarSpend: JarSpendFlow? = null,
 ) {
     val confirmed: Long get() = rows.sumOf { it.confirmed }
     val unconfirmed: Long get() = rows.sumOf { it.unconfirmed }
@@ -76,6 +78,25 @@ data class JamUi(
  * waiting for the signed one) → [Review] (checked and assembled, nothing sent yet) →
  * [Broadcasting] → [Sent]. This wallet still holds no key: the PSBT carries none.
  */
+/**
+ * A plain send from one or several jars (Jam's direct send, no coinjoin) signed by SeedSigner, as a bond's:
+ * [Draft] (which coins, where to, how much, what fee) → [AwaitingSignature] → [Review] → [Broadcasting] → [Sent].
+ */
+sealed class JarSpendFlow {
+    data class Draft(
+        /** The coins picked, as "txid:vout". */
+        val picked: Set<String>, val destination: String = "", val amount: String = "", val max: Boolean = false,
+        val feeRate: Double = 1.0, val error: String? = null, val working: Boolean = false,
+    ) : JarSpendFlow()
+    data class AwaitingSignature(val plan: com.kilombino.pyblockwatch.data.JarSpend.Plan, val destination: String,
+                                 val draft: Draft, val error: String? = null) : JarSpendFlow()
+    data class Review(val plan: com.kilombino.pyblockwatch.data.JarSpend.Plan, val destination: String,
+                      val signed: com.kilombino.pyblockwatch.crypto.TxBuilder.Signed, val back: AwaitingSignature,
+                      val error: String? = null) : JarSpendFlow()
+    object Broadcasting : JarSpendFlow()
+    data class Sent(val txid: String) : JarSpendFlow()
+}
+
 sealed class BondSpend {
     abstract val state: JoinMarket.BondState
     data class Draft(override val state: JoinMarket.BondState, val destination: String, val feeRate: Double,
@@ -333,6 +354,93 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
                 "Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs " +
                     "about an hour behind the clock. Nothing was sent; try SEND IT again in a while."
             else -> message
+        }
+    }
+
+    // ------------------------------------------------------------------ a plain send from the jars (SeedSigner, by QR)
+
+    /** Debug previews only (screenshots with made-up jars): the state as given, nothing read from the network. */
+    internal fun showForPreview(ui: JamUi) { _state.value = ui }
+
+    /** Every coin that can be sent from here, with where its key sits (bonds, unconfirmed and immature rewards left out). */
+    fun spendableJarCoins(): List<com.kilombino.pyblockwatch.data.JarSpend.JarCoin> {
+        val st = _state.value
+        return runCatching { com.kilombino.pyblockwatch.data.JarSpend.locate(st.coins.coins.filter { com.kilombino.pyblockwatch.data.JarSpend.spendable(it) }, st.rows) }
+            .getOrDefault(emptyList())
+    }
+
+    /** Opens the send with every spendable coin of [jar] ticked (none when null: the user picks). */
+    fun startJarSpend(jar: Int?) {
+        val picked = spendableJarCoins().filter { jar != null && it.jar == jar }.map { "${it.coin.txid}:${it.coin.vout}" }.toSet()
+        _state.update { it.copy(jarSpend = JarSpendFlow.Draft(picked)) }
+        viewModelScope.launch {
+            val endpoint = store.endpoint(Chain.BLAKE2B)
+            val rate = withContext(Dispatchers.IO) { runCatching { scanner.suggestedFeeRate(endpoint, store.pinnedFingerprint(endpoint)) }.getOrNull() } ?: return@launch
+            _state.update { st -> (st.jarSpend as? JarSpendFlow.Draft)?.let { st.copy(jarSpend = it.copy(feeRate = kotlin.math.ceil(rate))) } ?: st }
+        }
+    }
+
+    fun cancelJarSpend() = _state.update { it.copy(jarSpend = null) }
+
+    fun editJarDraft(f: (JarSpendFlow.Draft) -> JarSpendFlow.Draft) = _state.update { st ->
+        (st.jarSpend as? JarSpendFlow.Draft)?.let { st.copy(jarSpend = f(it).copy(error = null)) } ?: st
+    }
+
+    /** The draft's plan (fee, change), or why not; for the live line under the form. */
+    fun jarPlan(d: JarSpendFlow.Draft): Result<com.kilombino.pyblockwatch.data.JarSpend.Plan> = runCatching {
+        val e = _state.value.export ?: error("No JoinMarket wallet.")
+        val picked = spendableJarCoins().filter { "${it.coin.txid}:${it.coin.vout}" in d.picked }
+        require(picked.size == d.picked.size) { "A coin you picked is not spendable any more: look at the wallet again." }
+        com.kilombino.pyblockwatch.data.JarSpend.plan(e, picked, _state.value.rows, d.destination, if (d.max) null else d.amount.trim().toLongOrNull()
+            ?: throw IllegalArgumentException("Enter an amount in sats, or MAX."), d.feeRate)
+    }
+
+    /** The PSBT, with each coin's previous transaction (fetched and checked), which SeedSigner needs for coins of several jars. */
+    fun makeJarPsbt() {
+        val d = _state.value.jarSpend as? JarSpendFlow.Draft ?: return
+        val preview = jarPlan(d).getOrElse { err -> _state.update { it.copy(jarSpend = d.copy(error = err.message ?: "Could not make the PSBT.")) }; return }
+        _state.update { it.copy(jarSpend = d.copy(working = true, error = null)) }
+        viewModelScope.launch {
+            runCatching {
+                val e = _state.value.export ?: error("No JoinMarket wallet.")
+                val endpoint = store.endpoint(Chain.BLAKE2B)
+                val prev = withContext(Dispatchers.IO) {
+                    val c = ElectrumClient(endpoint, store.pinnedFingerprint(endpoint))
+                    try { c.connect(); preview.coins.map { it.txid }.distinct().associateWith { com.kilombino.pyblockwatch.crypto.Hashes.hexToBytes(c.transaction(it)) } }
+                    finally { c.close() }
+                }
+                val picked = spendableJarCoins().filter { "${it.coin.txid}:${it.coin.vout}" in d.picked }
+                com.kilombino.pyblockwatch.data.JarSpend.plan(e, picked, _state.value.rows, d.destination,
+                    if (d.max) null else d.amount.trim().toLong(), d.feeRate, prev)
+            }.onSuccess { p -> _state.update { it.copy(jarSpend = JarSpendFlow.AwaitingSignature(p, d.destination.trim(), d)) } }
+             .onFailure { err -> _state.update { it.copy(jarSpend = d.copy(working = false, error = err.message ?: "Could not make the PSBT.")) } }
+        }
+    }
+
+    fun jarBackToDraft() = _state.update { st -> (st.jarSpend as? JarSpendFlow.AwaitingSignature)?.let { st.copy(jarSpend = it.draft) } ?: st }
+
+    /** The signed PSBT is back: only its signatures are used, each checked against our own copy of the transaction. */
+    fun jarSigned(psbt: ByteArray) {
+        val a = _state.value.jarSpend as? JarSpendFlow.AwaitingSignature ?: return
+        runCatching { com.kilombino.pyblockwatch.crypto.Psbt.finish(a.plan.psbt, psbt, a.plan.coins, a.plan.outputs) }
+            .onSuccess { tx -> _state.update { it.copy(jarSpend = JarSpendFlow.Review(a.plan, a.destination, tx, a)) } }
+            .onFailure { err -> _state.update { it.copy(jarSpend = a.copy(error = err.message ?: "Could not use that PSBT.")) } }
+    }
+
+    fun jarSignedText(text: String) = runCatching { com.kilombino.pyblockwatch.crypto.Psbt.decodeText(text) }
+        .onSuccess { jarSigned(it) }
+        .onFailure { _ -> _state.update { st -> (st.jarSpend as? JarSpendFlow.AwaitingSignature)?.let { st.copy(jarSpend = it.copy(error = "That is not a PSBT (base64 or hex).")) } ?: st } }
+
+    fun jarBackToQr() = _state.update { st -> (st.jarSpend as? JarSpendFlow.Review)?.let { st.copy(jarSpend = it.back.copy(error = null)) } ?: st }
+
+    fun broadcastJar() {
+        val r = _state.value.jarSpend as? JarSpendFlow.Review ?: return
+        _state.update { it.copy(jarSpend = JarSpendFlow.Broadcasting) }
+        viewModelScope.launch {
+            val endpoint = store.endpoint(Chain.BLAKE2B)
+            runCatching { withContext(Dispatchers.IO) { scanner.broadcast(r.signed.rawHex, endpoint, store.pinnedFingerprint(endpoint)) } }
+                .onSuccess { txid -> _state.update { it.copy(jarSpend = JarSpendFlow.Sent(txid)) }; refresh() }
+                .onFailure { err -> _state.update { it.copy(jarSpend = r.copy(error = err.message ?: "The broadcast failed.")) } }
         }
     }
 

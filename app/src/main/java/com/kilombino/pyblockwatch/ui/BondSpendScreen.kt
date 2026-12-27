@@ -64,7 +64,8 @@ fun BondSpendDialog(jvm: JamViewModel, accent: Color) {
                 Text("Unlocked since ${JoinMarket.date(st.locktime)} · ${st.script.path}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 when (spend) {
                     is BondSpend.Draft -> DraftStep(jvm, spend, accent)
-                    is BondSpend.AwaitingSignature -> SignStep(jvm, spend, accent)
+                    is BondSpend.AwaitingSignature -> SignerQrStep(spend.psbt, spend.destination, spend.outputs[0].value, spend.fee,
+                        spend.error, accent, onSigned = { jvm.bondSigned(it) }, onPasted = { jvm.bondSignedText(it) }, onCancel = { jvm.cancelBondSpend() })
                     is BondSpend.Review -> ReviewStep(jvm, spend, accent)
                     is BondSpend.Broadcasting -> Text("Sending…", color = TextSoft)
                     is BondSpend.Sent -> SentStep(jvm, spend, accent)
@@ -97,27 +98,34 @@ private fun DraftStep(jvm: JamViewModel, d: BondSpend.Draft, accent: Color) {
     }
 }
 
+/**
+ * The PSBT out to SeedSigner as an animated QR and the signed one back (camera or paste), for a bond's
+ * spend and a jar's alike: [receive] and [fee] as the destination gets them.
+ */
 @Composable
-private fun SignStep(jvm: JamViewModel, a: BondSpend.AwaitingSignature, accent: Color) {
+internal fun SignerQrStep(psbt: ByteArray, destination: String, receive: Long, fee: Long, error: String?, accent: Color,
+                          onSigned: (ByteArray) -> Unit, onPasted: (String) -> Unit, onCancel: () -> Unit,
+                          what: String = "Check the amount, the unlock date and the destination on its screen, and approve.",
+                          sends: Boolean = false) {
     val ctx = LocalContext.current
     var scan by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
-    val decoder = remember(a.psbt.contentHashCode(), scan) { Ur.Decoder() }
+    val decoder = remember(psbt.contentHashCode(), scan) { Ur.Decoder() }
     var frames by remember(scan) { mutableStateOf(0) }
     var frameError by remember(scan) { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) scan = true }
 
     // The animated QR: a new fountain part about every quarter second, for as long as it is shown.
-    val encoder = remember(a.psbt.contentHashCode()) { Ur.psbtEncoder(a.psbt, 100) }
-    var part by remember(a.psbt.contentHashCode()) { mutableStateOf(encoder.nextPart()) }
+    val encoder = remember(psbt.contentHashCode()) { Ur.psbtEncoder(psbt, 100) }
+    var part by remember(psbt.contentHashCode()) { mutableStateOf(encoder.nextPart()) }
     LaunchedEffect(encoder, scan) {
         if (encoder.isSinglePart || scan) return@LaunchedEffect
         while (true) { kotlinx.coroutines.delay(250); part = encoder.nextPart() }
     }
 
     if (scan) QrScannerDialog(
-        onResult = { scan = false; runCatching { decoder.psbt() }.onSuccess { jvm.bondSigned(it) } },
+        onResult = { scan = false; runCatching { decoder.psbt() }.onSuccess { onSigned(it) } },
         onDismiss = { scan = false },
         onFrame = { text ->
             frames++
@@ -127,19 +135,18 @@ private fun SignStep(jvm: JamViewModel, a: BondSpend.AwaitingSignature, accent: 
             "Reading the signed PSBT: ${(decoder.progress * 100).toInt()}%",
     )
 
-    Text("1. On SeedSigner: Scan, then hold it up to this code. Check the amount, the unlock date and the " +
-        "destination on its screen, and approve.", style = MaterialTheme.typography.bodySmall, color = TextSoft)
+    Text("1. On SeedSigner: Scan, then hold it up to this code. $what", style = MaterialTheme.typography.bodySmall, color = TextSoft)
     Box(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
         QrImage(part, 300)
     }
-    Text("Destination: ${a.destination}", style = MaterialTheme.typography.bodySmall, color = TextMain)
-    Text(street("You receive ${groupSats(a.outputs[0].value)} sats · fee ${groupSats(a.fee)} sats"),
+    Text("Destination: $destination", style = MaterialTheme.typography.bodySmall, color = TextMain)
+    Text(street(if (sends) "Sends ${groupSats(receive)} sats · fee ${groupSats(fee)} sats" else "You receive ${groupSats(receive)} sats · fee ${groupSats(fee)} sats"),
         style = MaterialTheme.typography.bodySmall, color = TextSoft)
     Text("2. SeedSigner then shows the signed transaction as a QR: scan it here.",
         style = MaterialTheme.typography.bodySmall, color = TextSoft)
     Explain("SeedSigner must sign it with the BTC replay protection (0x21). A signature without it would also be " +
         "valid on the SHA-256 chain, so Kilowallet refuses it and sends nothing.")
-    (a.error ?: frameError)?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
+    (error ?: frameError)?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
     Row {
         TextButton(onClick = {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scan = true
@@ -152,9 +159,9 @@ private fun SignStep(jvm: JamViewModel, a: BondSpend.AwaitingSignature, accent: 
         OutlinedTextField(value = pasted, onValueChange = { pasted = it },
             label = { Text("Signed PSBT (base64 or hex)", style = MaterialTheme.typography.bodySmall) },
             textStyle = MaterialTheme.typography.bodySmall, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
-        TextButton(enabled = pasted.isNotBlank(), onClick = { jvm.bondSignedText(pasted) }) { Text("USE IT", color = accent) }
+        TextButton(enabled = pasted.isNotBlank(), onClick = { onPasted(pasted) }) { Text("USE IT", color = accent) }
     }
-    TextButton(onClick = { jvm.cancelBondSpend() }) { Text("CANCEL", color = TextSoft) }
+    TextButton(onClick = onCancel) { Text("CANCEL", color = TextSoft) }
 }
 
 @Composable
