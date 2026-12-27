@@ -70,6 +70,11 @@ object Psbt {
         val pubkey: ByteArray,          // 33-byte compressed; the internal key for Taproot
         val origin: Origin? = null,
         val sequence: Long = 0xfffffffdL,
+        /**
+         * The transaction that made the coin (PSBT_IN_NON_WITNESS_UTXO), when known: a signer checks the amounts
+         * against it (SeedSigner requires it for inputs of several accounts, as the JoinMarket jars are).
+         */
+        val prevTx: ByteArray? = null,
     ) {
         init {
             require(type == ScriptType.P2WPKH || type == ScriptType.P2SH_P2WPKH || type == ScriptType.P2TR) {
@@ -125,6 +130,7 @@ object Psbt {
         o.kv(byteArrayOf(0x00), unsignedTx(coins, outputs))
         o.write(0)
         for (c in coins) {
+            c.prevTx?.let { o.kv(byteArrayOf(0x00), it) }                            // NON_WITNESS_UTXO
             o.kv(byteArrayOf(0x01), le(c.value, 8) + vb(c.spentScript))             // WITNESS_UTXO
             // SIGHASH_TYPE. A stock signer signs Taproot with SIGHASH_DEFAULT: no field for it then.
             if (sighash == SIGHASH || c.type != ScriptType.P2TR) o.kv(byteArrayOf(0x03), le(sighash.toLong(), 4))

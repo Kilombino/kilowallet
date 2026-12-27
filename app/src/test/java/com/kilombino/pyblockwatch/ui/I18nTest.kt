@@ -741,4 +741,24 @@ class I18nTest {
         I18n.lang.value = I18n.ES
         assertEquals("activo · puede enviar 12 345 · puede recibir 439 375", I18n.tr("active · can send 12 345 · can receive 439 375"))
     }
+
+    /** 1.8.1: a plain send from the jars signed by SeedSigner, as the screen builds its lines, in every language. */
+    @Test fun jarSpendTexts() {
+        val apricot = com.kilombino.pyblockwatch.data.JoinMarket.jarName(0)
+        val shown = listOf(JARS_LINKED, JAR_XBT_MODE, "Send from the jars · SeedSigner",
+            "1. On SeedSigner: Scan, then hold it up to this code. Check the amount, the destination and the change on its screen, and approve.",
+            "Sends 40 000 sats · fee 284 sats", "From: $apricot · 2 coins", "Change: 59 716 sats back to $apricot (its change addresses)",
+            "No change: everything picked goes out (less the fee).", "No confirmed jar coins to send.", "Everything picked", "Amount (sats)",
+            "Pick at least one coin.", "Only confirmed jar coins can be sent (not bonds, not immature rewards).",
+            "The coins picked (10 000 sats) don't cover 9 990 sats and the fee.", "Enter an amount in sats, or MAX.",
+            "📤 SEND FROM THE JARS WITH SEEDSIGNER",
+            "This wallet has no keys. To spend, use Jam, or sign with SeedSigner from here: a plain send from the jars, or an unlocked fidelity bond.")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            I18n.lang.value = l
+            shown.forEach { k -> val t = I18n.tr(k); assertTrue("$l: \"$k\" -> \"$t\"", t != k) }
+            // The jar's name is never translated.
+            assertTrue(I18n.tr("From: $apricot · 2 coins").contains("Apricot"))
+        }
+        I18n.lang.value = I18n.ES
+    }
 }
