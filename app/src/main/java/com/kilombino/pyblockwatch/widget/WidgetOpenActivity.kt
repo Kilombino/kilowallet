@@ -30,7 +30,7 @@ class WidgetOpenActivity : ComponentActivity() {
         val what = intent.getStringExtra(EXTRA_WHAT) ?: ""
         val askTitle = intent.getStringExtra(EXTRA_TITLE)
         val (title, body) = when (target) {
-            TARGET_CONVERTER -> "Open the converter?" to "The BTC, sats, Poolcoins, EUR and USD converter, over the home screen."
+            TARGET_CONVERTER -> "Open the converter?" to "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen."
             TARGET_URL -> (askTitle ?: "Open this page?") to "$what\n\n$url"
             else -> "Open Kilowallet?" to "The wallet app."
         }
