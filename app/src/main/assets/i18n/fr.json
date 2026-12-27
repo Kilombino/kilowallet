@@ -3041,5 +3041,6 @@
 "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "Le convertisseur BTC, sats, Poolcoins, Poolsats, EUR et USD, par-dessus l'écran d'accueil.",
 "Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Pas encore : le réseau mesure l'heure de déblocage du bond avec la médiane des 11 derniers blocs, qui a environ une heure de retard sur l'horloge. Rien n'a été envoyé ; réessaie L'ENVOYER dans un moment.",
 "A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.": "Une pièce que tu as cochée n'est pas dans la liste (encore en chargement, ou dépensée) : attends un instant ou décoche-la.",
-"Could not delete the node: {0}": "Impossible de supprimer le nœud : {0}"
+"Could not delete the node: {0}": "Impossible de supprimer le nœud : {0}",
+"The download is far bigger than an APK of this app. Nothing was installed.": "Le téléchargement est bien plus gros qu'un APK de cette app. Rien n'a été installé."
 }
