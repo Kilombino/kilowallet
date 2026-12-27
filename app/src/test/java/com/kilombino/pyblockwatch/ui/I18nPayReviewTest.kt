@@ -10,7 +10,7 @@ import java.io.File
 
 /** 1.8.2: the PAY refusals and the converter's Fiat group, in every language. */
 class I18nPayReviewTest {
-    private val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n")).first { it.isDirectory }
+    private val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n"), File("../app/src/main/assets/i18n")).first { it.isDirectory }
 
     @Test fun everyRefusalIsTranslated() {
         val keys = PayReview.MESSAGES + "Fiat"

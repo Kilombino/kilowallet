@@ -20,7 +20,7 @@ class PsbtHintTest {
     }
 
     @Test fun theColdcardStepIsTranslated() {
-        val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n")).first { it.isDirectory }
+        val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n"), File("../app/src/main/assets/i18n")).first { it.isDirectory }
         for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
             val o = JSONObject(File(dir, "$l.json").readText())
             assertTrue("$l lacks the COLDCARD step", o.has(psbtSignHint(true)))
