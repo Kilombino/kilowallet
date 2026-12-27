@@ -30,5 +30,10 @@
             android:name=".ui.ConsolidationPreviewActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- 1.8.1: hand tests against regtests (recovery from Spamcoin, private-key sweeps, the updater's certificate pin). -->
+        <activity
+            android:name=".ui.RegtestHarnessActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PyBlockWatch" />
     </application>
 </manifest>
