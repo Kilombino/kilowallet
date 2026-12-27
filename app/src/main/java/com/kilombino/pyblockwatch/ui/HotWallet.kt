@@ -1237,13 +1237,13 @@ private fun PsbtExchange(vm: WalletViewModel, phase: SendPhase.AwaitingSignature
         return
     }
     Text("1. Sign it elsewhere", color = accent, style = MaterialTheme.typography.titleSmall)
-    Text("Take this PSBT to your signer: SeedSigner (BLAKE2b, scan the animated QR) or Bitcoin Knots (walletprocesspsbt). It must sign with the " +
-        "BLAKE2b unified sighash (0x21): an old-style signature would also be valid on the spamchain, so it is refused.",
-        color = TextSoft, style = MaterialTheme.typography.bodySmall)
+    // What the signer picked below does: the unified signature, or COLDCARD's ordinary one (accepted only for its own PSBT).
+    var coldcardQr by remember { mutableStateOf(false) }
+    Text(psbtSignHint(coldcardQr), color = TextSoft, style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(8.dp))
     // As SeedSigner reads it (ur:crypto-psbt, animated): one huge still QR was too dense for its camera.
     AnimatedPsbtQr(phase.psbt, 300, paused = scanning, accent = accent,
-        coldcard = phase.legacy, onColdcard = { vm.prepareLegacyPsbt(vm.keyOrigin) })
+        coldcard = phase.legacy, onColdcard = { vm.prepareLegacyPsbt(vm.keyOrigin) }, onFormat = { coldcardQr = it })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(b64)) }) { Text("COPY", color = accent) }
         TextButton(onClick = { save.launch("kilowallet-${phase.draft.amount}.psbt") }) { Text("SAVE FILE", color = accent) }
@@ -1560,3 +1560,14 @@ private const val JB_NO_BIG_COIN =
 /** JoinBlaket to a script or Taproot address: allowed, but its output stands out among the CoinJoin's bc1q ones. */
 internal const val JB_STANDS_OUT =
     "This is a script or Taproot address, not a single-key bc1q. The CoinJoin outputs are all single-key bc1q, so this payment output will stand out: much less privacy than a normal JoinBlaket payment."
+
+/**
+ * Step 1 of signing elsewhere, for the QR picked: the unified signature (0x21), the only one a
+ * SeedSigner-style PSBT accepts, or a COLDCARD's ordinary one, accepted for its own PSBT once
+ * none of the coins was found on the spamchain. (Reported by Russo, iOS publisher, for iOS's copy.)
+ */
+internal fun psbtSignHint(coldcard: Boolean): String = if (coldcard)
+    "Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, " +
+        "which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed."
+else "Take this PSBT to your signer: SeedSigner (BLAKE2b, scan the animated QR) or Bitcoin Knots (walletprocesspsbt). It must sign with the " +
+    "BLAKE2b unified sighash (0x21): an old-style signature would also be valid on the spamchain, so it is refused."
