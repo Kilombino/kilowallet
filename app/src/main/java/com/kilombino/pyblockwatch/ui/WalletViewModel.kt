@@ -1230,7 +1230,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         if (!checked) return listed
                         val tip = client.blockHeight()
-                        val spv = c == Chain.BLAKE2B && !client.isOwnNode
+                        val spv = c == Chain.BLAKE2B && !client.isOwnNode && !com.kilombino.pyblockwatch.data.TestSeams.skipSweepSpv
                         if (spv) requireNotNull(runCatching { com.kilombino.pyblockwatch.chain.HeaderChain.sync(client) }.getOrNull()) {
                             "The server's block headers don't verify, so its coins can't be proven. Nothing was signed; try another server."
                         }
