@@ -64,5 +64,7 @@
  "this one:": "aquesta:",
  "Could not open the browser": "No s'ha pogut obrir el navegador",
  "Copy this link and open it in your browser:": "Copia aquest enllaç i obre'l al teu navegador:",
- "Download it from its page (GITHUB opens it):": "Descarrega-la des de la seva pàgina (GITHUB l'obre):"
+ "Download it from its page (GITHUB opens it):": "Descarrega-la des de la seva pàgina (GITHUB l'obre):",
+ "Could not connect to download it (is this computer online?).": "No s'ha pogut connectar per descarregar-la (té connexió aquest ordinador?).",
+ "The download stopped answering.": "La descàrrega ha deixat de respondre."
 }

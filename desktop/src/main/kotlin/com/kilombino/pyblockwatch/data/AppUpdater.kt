@@ -75,7 +75,13 @@ object AppUpdater {
 
     /** What the dialog says when the update fails: why, translated, and the page to get it from by hand. */
     internal fun failure(t: Throwable, page: String): String {
-        val why = (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).let { I18n.tr(it) }
+        val why = when (t) {
+            // These say only a host name, or nothing a person can act on.
+            is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
+                I18n.tr("Could not connect to download it (is this computer online?).")
+            is java.net.SocketTimeoutException -> I18n.tr("The download stopped answering.")
+            else -> (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).let { I18n.tr(it) }
+        }
         return I18n.tr("The update failed.") + " " + why + "\n\n" +
             I18n.tr("Download it from its page (GITHUB opens it):") + "\n" + page
     }

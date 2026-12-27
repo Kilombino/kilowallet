@@ -85,6 +85,16 @@ class AppUpdaterTest {
         assertTrue("$s", s is AppUpdater.State.Failed && s.message.endsWith(page))
     }
 
+    @Test fun noConnectionSaysSoNotJustAHostName() {
+        com.kilombino.pyblockwatch.ui.i18n.I18n.lang.value = com.kilombino.pyblockwatch.ui.i18n.I18n.EN
+        val m = AppUpdater.failure(java.net.UnknownHostException("github.com"), page)
+        assertTrue(m, m.contains("Could not connect to download it") && m.endsWith(page))
+        com.kilombino.pyblockwatch.ui.i18n.I18n.lang.value = "es"
+        val es = AppUpdater.failure(java.net.UnknownHostException("github.com"), page)
+        assertTrue(es, es.contains("No se pudo conectar para descargarla") && es.contains("Descárgala desde su página") && es.endsWith(page))
+        com.kilombino.pyblockwatch.ui.i18n.I18n.lang.value = com.kilombino.pyblockwatch.ui.i18n.I18n.EN
+    }
+
     @Test fun wrongHashEndsInAMessageWithThePage() {
         body = "not the release".toByteArray()
         System.setProperty("compose.application.resources.dir", "/opt/kilowallet/lib/app/resources")

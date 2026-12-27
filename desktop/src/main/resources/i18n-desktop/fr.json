@@ -53,5 +53,7 @@
  "this one:": "celle-ci :",
  "Could not open the browser": "Impossible d'ouvrir le navigateur",
  "Copy this link and open it in your browser:": "Copie ce lien et ouvre-le dans ton navigateur :",
- "Download it from its page (GITHUB opens it):": "Télécharge-la depuis sa page (GITHUB l'ouvre) :"
+ "Download it from its page (GITHUB opens it):": "Télécharge-la depuis sa page (GITHUB l'ouvre) :",
+ "Could not connect to download it (is this computer online?).": "Impossible de se connecter pour la télécharger (cet ordinateur est-il en ligne ?).",
+ "The download stopped answering.": "Le téléchargement ne répond plus."
 }

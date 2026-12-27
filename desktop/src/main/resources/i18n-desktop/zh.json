@@ -53,5 +53,7 @@
  "this one:": "当前：",
  "Could not open the browser": "无法打开浏览器",
  "Copy this link and open it in your browser:": "复制此链接并在浏览器中打开：",
- "Download it from its page (GITHUB opens it):": "从它的页面下载（GITHUB 可打开）："
+ "Download it from its page (GITHUB opens it):": "从它的页面下载（GITHUB 可打开）：",
+ "Could not connect to download it (is this computer online?).": "无法连接以下载（这台电脑联网了吗？）。",
+ "The download stopped answering.": "下载停止响应。"
 }
