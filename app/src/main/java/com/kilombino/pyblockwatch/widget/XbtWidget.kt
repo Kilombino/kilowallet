@@ -135,7 +135,10 @@ class XbtWidget : AppWidgetProvider() {
         private const val FULL_MIN_HEIGHT_DP = 100
         private const val LARGE_MIN_HEIGHT_DP = 250
 
-        private enum class Size { SMALL, FULL, LARGE, HUGE, TALL, XTALL }
+        /** [SMALL]: one row (CALC in it, no coin); [SMALL2]: two rows (the coin back, CALC by the 24h change). */
+        private enum class Size { SMALL, SMALL2, FULL, LARGE, HUGE, TALL, XTALL }
+        /** From this height a small widget shows its second row. */
+        private const val SMALL2_MIN_HEIGHT_DP = 60
 
         /** Rows of five cubes, the newest first (top left). */
         private const val ROW = 5
@@ -210,6 +213,7 @@ class XbtWidget : AppWidgetProvider() {
                 val (hugeH, tallH, xtallH) = blockThresholds(ctx.resources.configuration.fontScale)
                 RemoteViews(mapOf(
                     SizeF(110f, 40f) to build(ctx, m, fiat, Size.SMALL),
+                    SizeF(110f, SMALL2_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.SMALL2),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), FULL_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.FULL),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), LARGE_MIN_HEIGHT_DP.toFloat()) to build(ctx, m, fiat, Size.LARGE),
                     SizeF(FULL_MIN_WIDTH_DP.toFloat(), hugeH) to build(ctx, m, fiat, Size.HUGE, jars),
@@ -223,7 +227,7 @@ class XbtWidget : AppWidgetProvider() {
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110))
                 val (hugeH, tallH, xtallH) = blockThresholds(ctx.resources.configuration.fontScale)
                 val size = when {
-                    w < FULL_MIN_WIDTH_DP || h < FULL_MIN_HEIGHT_DP -> Size.SMALL
+                    w < FULL_MIN_WIDTH_DP || h < FULL_MIN_HEIGHT_DP -> if (h < SMALL2_MIN_HEIGHT_DP) Size.SMALL else Size.SMALL2
                     h >= xtallH -> Size.XTALL
                     h >= tallH -> Size.TALL
                     h >= hugeH -> Size.HUGE
@@ -362,7 +366,7 @@ class XbtWidget : AppWidgetProvider() {
 
         private fun build(ctx: Context, m: MarketData?, fiat: String, size: Size, jars: JarsStep? = null): RemoteViews {
             val v = RemoteViews(ctx.packageName, when (size) {
-                Size.SMALL -> R.layout.widget_small
+                Size.SMALL, Size.SMALL2 -> R.layout.widget_small
                 Size.FULL -> R.layout.widget_full
                 Size.LARGE, Size.HUGE, Size.TALL, Size.XTALL -> R.layout.widget_large
             })
@@ -387,7 +391,7 @@ class XbtWidget : AppWidgetProvider() {
             val graph = "$explorer/graphs/mining/hashrate-difficulty"
             link(R.id.price, "The price, on the exchange it comes from", trade + "XBT_USDT")
             link(R.id.change, "The price, on the exchange it comes from", trade + "XBT_USDT")
-            if (size != Size.SMALL) {
+            if (size != Size.SMALL && size != Size.SMALL2) {
                 link(R.id.range, "The price, on the exchange it comes from", trade + "XBT_USDT")
                 link(R.id.poolsats, "The price in Poolsats, on the exchange it comes from", trade + "XBT_BTC")
                 link(R.id.poolsats_change, "The price in Poolsats, on the exchange it comes from", trade + "XBT_BTC")
@@ -405,6 +409,16 @@ class XbtWidget : AppWidgetProvider() {
                 // CALC sits in the header at every large size (it used to be a big button at the bottom).
                 calc(ctx, v, R.id.convert_small)
                 v.setViewVisibility(R.id.convert, View.GONE)
+            } else if (size == Size.SMALL2) {
+                // Two rows: the coin is back and CALC goes by the 24h change.
+                calc(ctx, v, R.id.calc2)
+                v.setViewVisibility(R.id.calc, View.GONE); v.setViewVisibility(R.id.calc2, View.VISIBLE)
+                v.setViewVisibility(R.id.coin, View.VISIBLE)
+            } else if (size == Size.SMALL) {
+                // One row (the smallest widget): CALC beside the price, the coin left out to make room for it.
+                calc(ctx, v, R.id.calc)
+                v.setViewVisibility(R.id.calc, View.VISIBLE); v.setViewVisibility(R.id.calc2, View.GONE)
+                v.setViewVisibility(R.id.coin, View.GONE)
             } else calc(ctx, v, R.id.calc)
             if (nextTickElapsed > android.os.SystemClock.elapsedRealtime()) {
                 v.setChronometer(R.id.countdown, nextTickElapsed, null, true)
@@ -427,7 +441,7 @@ class XbtWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.change, if (ch == null) (if (m == null) "Loading…" else "")
                 else changeText(ch) + " 24h")
             v.setTextColor(R.id.change, ctx.getColor(changeColor(ch)))
-            if (size == Size.SMALL) return v
+            if (size == Size.SMALL || size == Size.SMALL2) return v
 
             v.setTextViewText(R.id.poolsats, m?.xbtPoolsats?.let { String.format(Locale.US, "%,d Poolsats", it) } ?: "–")
             val pch = m?.poolsatsChangePct

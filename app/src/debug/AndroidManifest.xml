@@ -25,5 +25,10 @@
             android:name=".ui.LnRecoverPreviewActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- 1.8.1: liquidity bars, the widget's CALC at its smallest sizes, the converter. -->
+        <activity
+            android:name=".ui.ConsolidationPreviewActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>
