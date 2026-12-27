@@ -3084,5 +3084,7 @@
 "Not paid: the offer's invoice asks for more than you accepted.": "未支付：该报价的发票要求的金额超过了你接受的金额。",
 "Not paid: this invoice asks for a fraction of a sat, which can't be shown exactly.": "未支付：这张发票要求的金额含有零点几个 sat，无法准确显示。",
 "Not paid: the Lightning node changed before the payment could be retried. Read the invoice again.": "未支付：在重试付款之前 Lightning 节点已更换。请重新读取发票。",
-"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "把这个 PSBT 拿到你的 COLDCARD：等 Kilowallet 检查完这些币后扫描 BBQr 码。COLDCARD 用普通方式签名，这种签名在垃圾链上也有效，所以 Kilowallet 会先确认这些币都不在那里：这样那个签名就无法被重放。"
+"Take this PSBT to your COLDCARD: scan the BBQr code once Kilowallet has checked the coins. A COLDCARD signs the ordinary way, which is valid on the spamchain too, so Kilowallet first checks that none of these coins exists there: then that signature can't be replayed.": "把这个 PSBT 拿到你的 COLDCARD：等 Kilowallet 检查完这些币后扫描 BBQr 码。COLDCARD 用普通方式签名，这种签名在垃圾链上也有效，所以 Kilowallet 会先确认这些币都不在那里：这样那个签名就无法被重放。",
+"Stopped before anything was sent.": "已在发送任何内容之前停止。",
+"Stopped.": "已停止。"
 }

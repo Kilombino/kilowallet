@@ -41,6 +41,16 @@ class I18nTest {
         I18n.lang.value = I18n.ES
     }
 
+    /** Recovering coins from Spamcoin: a recovery stopped by a wallet change or by closing the panel (1.8.3). */
+    @Test fun recoveryStoppedTexts() {
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            listOf("Stopped before anything was sent.", "Stopped.").forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("Detenido antes de enviar nada.", I18n.tr("Stopped before anything was sent."))
+    }
+
     /** The JoinMarket tab's open jar (coins, its movements, Earns) and the Earns section: every text in every language. */
     @Test fun joinMarketJarTexts() {
         val keys = listOf("Movements of this jar", "Earns", "No coins in this jar.", "Not every transaction is at hand yet: pull down to refresh.",
