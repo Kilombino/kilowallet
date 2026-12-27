@@ -203,7 +203,7 @@ class PoolSession(private val env: Env, private val s: State) {
          * signing, or already released) is not waited on: before, a round stuck like that hid the notice for good.
          */
         fun holdsUpdate(now: Long): Boolean {
-            if (!busy(now) || releasing || freedAt > 0) return false
+            if (!busy(now) || releasing || freedAt > 0 || spendSeen) return false
             val end = if (phase == Phase.VOTING) voteDeadline else phaseDeadline
             // A called-off round we never finished signing can't finish either.
             if (phase == Phase.SIGNING && calledOff) return false
@@ -223,6 +223,12 @@ class PoolSession(private val env: Env, private val s: State) {
         fun releasable(now: Long): Boolean = holdOver(now) && freedAt == 0L && now >= releasableFrom
         /** Freed, and a spend of a coin of the round seen or sent from here: the round ends when it is [DEPTH] deep. */
         val releasing: Boolean get() = phase == Phase.SIGNING && freedAt > 0 && (releaseTxid != null || conflictConfs >= 0)
+        /**
+         * 1.8.1 (TG 19608): a spend of a coin of this held round was seen (in the mempool is enough), ours or anyone's:
+         * the round can't go out any more and leaves the Pools tab at once, instead of showing "releasing N/6". It is
+         * still watched until that spend is [DEPTH] deep; if the spend vanishes (replaced, dropped) before, it shows again.
+         */
+        val spendSeen: Boolean get() = phase == Phase.SIGNING && (releaseTxid != null || conflictConfs >= 0)
         /** The round was called off by a message (its creator's, mostly) after we signed, not just left by the clock. */
         val calledOff: Boolean get() = reason.isNotEmpty() && reason != SIGNED_WAITING
         fun toJson(): JSONObject = JSONObject()
@@ -1899,6 +1905,9 @@ class PoolSession(private val env: Env, private val s: State) {
         } else if (depth != null && depth != s.conflictConfs) {
             // "Releasing · N/6": how deep the spend that will end the round is.
             s.conflictConfs = depth; save(); env.event(Event.Changed(s.poolId))
+        } else if (depth == null && s.conflictConfs >= 0 && s.conflictConfs < DEPTH) {
+            // The spend seen before is gone (replaced, or dropped from the mempool): the round shows again as it was.
+            s.conflictConfs = -1; save(); env.event(Event.Changed(s.poolId))
         } else if (s.sigs.size == plan.coins.size &&
             runCatching { env.broadcast(CoinjoinTx.assemble(plan, s.sigs.mapValues { Hashes.hexToBytes(it.value) }).rawHex) }.isSuccess)
             sent(txid)

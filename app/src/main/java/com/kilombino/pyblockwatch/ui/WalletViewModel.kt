@@ -2866,6 +2866,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      */
     /** A coin that came out of a coinjoin: kept by this wallet, or recognised on the chain ([checkMixed]). */
     /** Outpoints seated in a coinjoin pool still waiting for people (spendable; sending leaves the pool). */
+    /** Coins stuck in a pool: held by a signed Kilojoin round past its time, not freed, not spent ([CoinjoinHub.heldOutpoints]). */
+    fun stuckCoins(): Map<String, com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.Held> =
+        com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.heldOutpoints(getApplication())
+
     fun seatedInWaitingPools(): Set<String> =
         if (_state.value.selected != Chain.BLAKE2B) emptySet()
         else com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.waitingOutpoints(getApplication()).keys

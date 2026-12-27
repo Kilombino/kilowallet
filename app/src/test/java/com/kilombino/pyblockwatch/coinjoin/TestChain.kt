@@ -32,7 +32,7 @@ class TestChain {
 
     /** Spends [outpoint] with some other transaction (the owner moved the coin), with [confs] confirmations (0: in the mempool). */
     fun spendElsewhere(outpoint: String, confs: Int = 1) {
-        utxos.remove(outpoint)
+        utxos.remove(outpoint)?.let { prevs[outpoint] = it }
         val txid = "f".repeat(48) + "%016x".format(outpoint.hashCode().toLong() and 0xffffffffL)
         txs[txid] = confs
         spentBy[outpoint] = txid
@@ -59,6 +59,14 @@ class TestChain {
         }
     }
     private val prevs = ConcurrentHashMap<String, Utxo>()
+
+    /** The spend made by [spendElsewhere] vanished (replaced away or dropped from the mempool): the coin is unspent again. */
+    @Synchronized
+    fun dropSpendElsewhere(outpoint: String) {
+        val by = spentBy.remove(outpoint) ?: return
+        txs.remove(by)
+        prevs.remove(outpoint)?.let { utxos[outpoint] = it }
+    }
 
     fun mine() { for (k in txs.keys) txs[k] = (txs[k] ?: 0) + 1 }
 
