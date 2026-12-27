@@ -56,10 +56,7 @@ object Destination {
     fun reserved(ctx: Context): Set<List<Byte>> {
         runCatching { CoinjoinHub.load(ctx) }
         runCatching { PerfectCoin.load(ctx) }
-        val seats = CoinjoinHub.states.value.filter { st ->
-            val ended = st.phase == PoolSession.Phase.ABORTED || st.phase == PoolSession.Phase.REJECTED
-            !(ended && !st.postedOutput)
-        }.flatMap { it.mixScripts }
+        val seats = CoinjoinHub.states.value.filter { it.keepsMixScripts }.flatMap { it.mixScripts }
         val perfect = PerfectCoin.waiting.value.flatMap { it.mixScripts }
         // A perpetual coin's first pool, waiting to open again with the same addresses.
         val first = runCatching { Perpetual.reservedScripts(ctx) }.getOrDefault(emptyList())

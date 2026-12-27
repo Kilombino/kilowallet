@@ -193,6 +193,11 @@ class PoolSession(private val env: Env, private val s: State) {
          */
         val inHistory: Boolean get() = phase in setOf(Phase.CONFIRMED, Phase.ABORTED, Phase.REJECTED) || freedAt > 0
         /**
+         * Our mixed addresses are still counted on (never handed out for anything else): a pool not ended, or one
+         * that ended after our outputs were handed in and acknowledged, since the creator has seen them.
+         */
+        val keepsMixScripts: Boolean get() = !((phase == Phase.ABORTED || phase == Phase.REJECTED) && !postedOutput)
+        /**
          * A round that wants the user's attention or the app's undivided time now (voting, closing, signing in its
          * window): the update prompt waits for it. Not one only holding signed coins after its time, nor a freed one.
          */
@@ -1836,8 +1841,10 @@ class PoolSession(private val env: Env, private val s: State) {
     private fun handInV6(i: Int) {
         // What to hand in, read under the session's lock; the wait for the acknowledgment happens outside it,
         // so the session goes on reading the channel meanwhile.
+        var seq = 0
         val job = synchronized(this) {
             if (s.phase != Phase.CLOSING || s.postedOutput || i in s.handedIn) { outputScheduled -= i; return }
+            seq = s.closeSeq
             val sig = s.outSigs.getOrNull(i); val round = s.roundId; val prefix = s.blindPrefixes.getOrNull(i)
             if (sig == null || round == null || prefix == null) { outputScheduled -= i; return }
             listOf(round, s.mixScripts[i].toHex(), prefix, sig)
@@ -1845,7 +1852,10 @@ class PoolSession(private val env: Env, private val s: State) {
         val ok = handInOutputV6(job[0], job[1], job[2], job[3])
         synchronized(this) {
             outputScheduled -= i
-            if (ok && s.phase == Phase.CLOSING && s.roundId == job[0] && i !in s.handedIn) {
+            // The creator's acknowledgment can come after the round went on to SIGNING (every output in): it is
+            // still this round's output, handed in and seen, so it counts (and its address stays reserved).
+            if (ok && (s.phase == Phase.CLOSING || s.phase == Phase.SIGNING) && s.roundId == job[0] && s.closeSeq == seq &&
+                i !in s.handedIn) {
                 s.handedIn += i
                 if (s.handedIn.size == s.mixScripts.size) s.postedOutput = true
                 save()

@@ -2299,11 +2299,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         // The saved pools must be in memory before any address is handed out.
         runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.load(getApplication()) }
         val scripts = com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value
-            .filter { st ->
-                val ended = st.phase == com.kilombino.pyblockwatch.coinjoin.PoolSession.Phase.ABORTED ||
-                    st.phase == com.kilombino.pyblockwatch.coinjoin.PoolSession.Phase.REJECTED
-                !(ended && !st.postedOutput) && st.terms.script == type
-            }
+            .filter { st -> st.keepsMixScripts && st.terms.script == type }
             .flatMap { if (chainIndex == 0) it.mixScripts else listOfNotNull(it.seat.changeScript) }
             .map { it.toList() }.toMutableSet()
         // A JoinBlaket payment's change address (native SegWit).
