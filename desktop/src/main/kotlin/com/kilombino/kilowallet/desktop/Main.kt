@@ -163,7 +163,8 @@ fun main() {
             LaunchedEffect(Unit) {
                 showRequests.collect { visible = true; window.isMinimized = false; window.toFront(); window.requestFocus() }
             }
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            // Links open with xdg-open (or show to copy when no browser opens): see LinkOpener.
+            MaterialTheme(colorScheme = darkColorScheme()) { CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides LinkOpener) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0B0B10))) {
                     // Once opened, the wallet's screens stay as they are; locking covers them with the
                     // unlock screen (building them again would start the phone's activity twice).
@@ -183,13 +184,14 @@ fun main() {
                         Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(msg) }
                     }
                     PasswordDialog()
+                    LinkFallbackDialog()
                     quitGuard?.let { held -> QuitGuardDialog(held, onStay = {
                         quitGuard = null
                         // ⏻ stopped the background watcher before asking: it follows the payment again
                         runCatching { android.content.DesktopContext.startService(android.content.Intent(android.content.DesktopContext, com.kilombino.pyblockwatch.data.WatchService::class.java)) }
                     }, onQuit = { quitGuard = null; quitNow() }) }
                 }
-            }
+            } }
         }
     }
     // Chromium (the ROBLO page) ends with the app; left running it would keep the process alive.

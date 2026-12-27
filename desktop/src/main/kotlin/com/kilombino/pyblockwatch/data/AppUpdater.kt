@@ -2,11 +2,8 @@ package com.kilombino.pyblockwatch.data
 
 import android.content.Context
 import com.kilombino.kilowallet.desktop.BuildInfo
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import com.kilombino.kilowallet.desktop.i18n.I18n
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,7 +16,7 @@ import java.security.MessageDigest
  * An AppImage replaces its own file (renamed over it, so a half-written one never runs) and
  * starts again. A .deb is not installed from here: the wallet never asks for the administrator
  * password itself (anything running as you could swap the file between the check and the
- * install). It is checked, saved to Downloads, and the command to install it is shown, with its
+ * install). It is checked, saved to the downloads folder, and the command to install it is shown, with its
  * hash. On Windows the checked .msi is handed to the installer
  * (which replaces this copy once it has closed); on a Mac the checked .dmg is opened for the
  * new Kilowallet.app to be dragged over the old one.
@@ -36,27 +33,56 @@ object AppUpdater {
         data class Saved(val path: String, val sha256: String) : State()
     }
 
+    private const val TAG = "update"
     val state = MutableStateFlow<State>(State.Idle)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** One update at a time: a second press while one runs does nothing (it used to start a second download into the same file). */
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /**
+     * Starts the update on a thread of its own (not the shared IO pool: with the wallet busy there,
+     * a press could wait unseen), and shows "Downloading… 0%" at once, before the first byte, so
+     * the press is always seen. Whatever goes wrong ends in [State.Failed] with the release's page
+     * to get it by hand: never in silence.
+     */
     fun start(ctx: Context, r: UpdateCheck.Release) {
-        if (state.value is State.Downloading || state.value is State.Installing) return
-        scope.launch {
-            runCatching {
-                val url = r.apkUrl ?: error("This release is not signed for in-app updates: update from its page.")
-                val f = download(ctx, url, r.version)
-                state.value = State.Verifying
-                val expected = r.sha256 ?: run { f.delete(); error("No signed hash for this release. Nothing was installed.") }
-                check(sha256(f) == expected) { f.delete(); "The downloaded file is not the signed one (SHA-256 differs). Nothing was installed." }
-                state.value = State.Installing
-                install(f)
-            }.onFailure { state.value = State.Failed(it.message ?: "The update failed.") }
+        if (!running.compareAndSet(false, true)) return
+        DiagLog.i(TAG, "update to ${r.version} started (${BuildInfo.packaging()})")
+        state.value = State.Downloading(0, r.version)
+        try {
+            Thread({
+                try { update(ctx, r) } catch (t: Throwable) { fail(r, t) } finally { running.set(false) }
+            }, "kw-updater").apply { isDaemon = true }.start()
+        } catch (t: Throwable) {
+            running.set(false); fail(r, t)
         }
+    }
+
+    private fun update(ctx: Context, r: UpdateCheck.Release) {
+        val url = r.apkUrl ?: error("This release is not signed for in-app updates: update from its page.")
+        val f = download(ctx, url, r.version)
+        state.value = State.Verifying
+        val expected = r.sha256 ?: run { f.delete(); error("No signed hash for this release. Nothing was installed.") }
+        check(sha256(f) == expected) { f.delete(); "The downloaded file is not the signed one (SHA-256 differs). Nothing was installed." }
+        state.value = State.Installing
+        install(f)
+        DiagLog.i(TAG, "update to ${r.version}: ${state.value.javaClass.simpleName}")
+    }
+
+    private fun fail(r: UpdateCheck.Release, t: Throwable) {
+        DiagLog.e(TAG, "update to ${r.version} failed", t)
+        state.value = State.Failed(failure(t, r.url))
+    }
+
+    /** What the dialog says when the update fails: why, translated, and the page to get it from by hand. */
+    internal fun failure(t: Throwable, page: String): String {
+        val why = (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).let { I18n.tr(it) }
+        return I18n.tr("The update failed.") + " " + why + "\n\n" +
+            I18n.tr("Download it from its page (GITHUB opens it):") + "\n" + page
     }
 
     fun resume(ctx: Context) {}
 
-    fun reset() { if (state.value !is State.Downloading && state.value !is State.Installing) state.value = State.Idle }
+    fun reset() { if (!running.get() && state.value !is State.Installing) state.value = State.Idle }
 
     private fun download(ctx: Context, url: String, version: String): File {
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
@@ -110,9 +136,8 @@ object AppUpdater {
                 restart(listOf(target.path))
             }
             "deb" -> {
-                val dir = File(System.getProperty("user.home"), "Downloads").takeIf { it.isDirectory || it.mkdirs() }
-                    ?: File(System.getProperty("user.home"))
-                val out = File(dir, f.name)
+                // The system's downloads folder (~/Descargas in Spanish), not always ~/Downloads.
+                val out = File(com.kilombino.kilowallet.desktop.Downloads.dir(), f.name)
                 f.copyTo(out, overwrite = true); f.delete()
                 val sum = sha256(out)
                 // Shown as the outcome: the user installs it in a terminal, after checking the hash,

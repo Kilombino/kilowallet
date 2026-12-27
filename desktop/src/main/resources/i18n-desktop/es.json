@@ -61,5 +61,8 @@
  "OPEN THE RELEASE PAGE": "ABRIR LA PÁGINA DE LA VERSIÓN",
  "SHA-256 of the file (signed):": "SHA-256 del archivo (firmado):",
  "You have the latest version:": "Tienes la última versión:",
- "this one:": "esta:"
+ "this one:": "esta:",
+ "Could not open the browser": "No se pudo abrir el navegador",
+ "Copy this link and open it in your browser:": "Copia este enlace y ábrelo en tu navegador:",
+ "Download it from its page (GITHUB opens it):": "Descárgala desde su página (GITHUB la abre):"
 }

@@ -94,11 +94,8 @@ object DesktopIntents {
     fun open(url: String) {
         val scheme = runCatching { java.net.URI(url).scheme?.lowercase() }.getOrNull()
         if (scheme != "https" && scheme != "http") return
-        runCatching {
-            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE))
-                java.awt.Desktop.getDesktop().browse(java.net.URI(url))
-            else com.kilombino.kilowallet.desktop.Platform.open(url)
-        }
+        // xdg-open or the system's browser, or the link shown to copy when neither opens it.
+        com.kilombino.kilowallet.desktop.LinkOpener.openUri(url)
     }
 
     /**
