@@ -727,7 +727,7 @@ class I18nTest {
             "You can receive up to 439 375 sats; at most 439 375 in one payment.",
             "More than your channels can receive (439 375 sats): the payment would fail.",
             "More than one channel can take (439 375 sats): it arrives only if the payer splits it over several channels.",
-            "Recover coins sent from Spamcoin", "ALLOW LOOKING AT SPAMCOIN", "Money",
+            "Recover coins sent from Spamcoin", "ALLOW LOOKING AT SPAMCOIN",
             "Prices from mempool.kilombino.com, updated 12:00. Poolcoins and Poolsats are the units of Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
             "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.",
             JamViewModel.bondBroadcastError("non-final"),

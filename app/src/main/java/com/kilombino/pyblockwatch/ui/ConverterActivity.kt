@@ -130,7 +130,7 @@ private fun Converter(onClose: () -> Unit) {
         }
         Group("Bitcoin BLAKE2b (BTC)", btcAccent, listOf(Denom.XBT, Denom.SATS))
         Group("Spamcoin", spamAccent, listOf(Denom.POOLCOINS, Denom.POOLSATS))
-        Group("Money", Purple, Denom.fiats(chosen))
+        Group("Fiat", Purple, Denom.fiats(chosen))
         m?.let {
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.fetchedMs))
             Text("1 BTC = $" + String.format(Locale.US, "%,.2f", it.xbtUsd ?: 0.0) +
