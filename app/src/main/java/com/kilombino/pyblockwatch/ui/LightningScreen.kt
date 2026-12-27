@@ -48,6 +48,7 @@ import com.kilombino.pyblockwatch.ln.LnMove
 import com.kilombino.pyblockwatch.ln.LnSeed
 import com.kilombino.pyblockwatch.ln.Inbound
 import com.kilombino.pyblockwatch.ln.Liquidity
+import com.kilombino.pyblockwatch.ln.PayReview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -731,7 +732,7 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     // What the dialog shows, frozen when it was read: the payment is made from it, never from the field.
-    var req by remember { mutableStateOf<com.kilombino.pyblockwatch.ln.PayReview?>(null) }
+    var req by remember { mutableStateOf<PayReview?>(null) }
     // A READ whose answer comes back after the field changed (or after a newer READ) is dropped.
     val reads = remember { com.kilombino.pyblockwatch.ln.ReadGate() }
     // A SHA-256 invoice the bridge offered to pay (the exact code read), with its price, until accepted or cancelled.
@@ -778,8 +779,9 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                 val inv = text.removePrefix("lightning:")
                 val ticket = reads.next()
                 scope.launch {
-                    // A BOLT 12 offer, alone or in a bitcoin: link (lno=…).
-                    val offer = Regex("(?i)\\blno1[0-9a-z]+").find(inv)?.value
+                    // A BOLT 12 offer, alone or in a bitcoin: link (lno=…), whole: a long one can come
+                    // split in parts joined by '+', and is never read by its first part alone.
+                    val offer = PayReview.offerIn(inv)
                     // A damaged code says so here: LND's decode lets a broken offer through, and
                     // only the payment then fails ("invalid incomplete group").
                     val code = offer ?: inv
@@ -791,20 +793,33 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                     busy = true
                     try {
                         if (offer != null) {
-                            runCatching { withContext(Dispatchers.IO) { Lnd.decodeOffer(offer.lowercase()) } }
-                                .onSuccess { if (reads.current(ticket)) { req = com.kilombino.pyblockwatch.ln.PayReview(offer.lowercase(), it, node); msg = null } }
+                            runCatching { withContext(Dispatchers.IO) { Lnd.decodeOffer(offer) } }
+                                .onSuccess {
+                                    if (!reads.current(ticket)) return@onSuccess
+                                    val late = PayReview.expired(it, System.currentTimeMillis() / 1000)
+                                    if (late != null) msg = late to false else { req = PayReview(offer, it, node); msg = null }
+                                }
                                 .onFailure { if (reads.current(ticket)) msg = (it.message ?: "not a valid offer") to false }
                             return@launch
                         }
                         runCatching { withContext(Dispatchers.IO) { Lnd.decode(inv) } }
                             .onSuccess { r ->
                                 if (!reads.current(ticket)) return@onSuccess
-                                if (r.blake2b) { req = com.kilombino.pyblockwatch.ln.PayReview(inv, r, node); return@onSuccess }
+                                // An invoice already expired is not offered for paying.
+                                PayReview.expired(r, System.currentTimeMillis() / 1000)?.let { msg = it to false; return@onSuccess }
+                                // Nor one whose amount would show rounded (a fraction of a sat).
+                                PayReview.amountProblem(r)?.let { msg = it to false; return@onSuccess }
+                                if (r.blake2b) { req = PayReview(inv, r, node); return@onSuccess }
                                 // A SHA-256 invoice: offer Kilombino's bridge, with its price first.
                                 if (r.sats <= 0L) { msg = com.kilombino.pyblockwatch.ln.Bridge.text("no_amount") to false; return@onSuccess }
                                 msg = "Asking Kilombino's bridge for the price…" to true
                                 runCatching { withContext(Dispatchers.IO) { com.kilombino.pyblockwatch.ln.Bridge.check(ctx, inv) } }
-                                    .onSuccess { e -> if (reads.current(ticket)) { msg = null; viaBridge = Triple(inv, r, e) } }
+                                    .onSuccess { e ->
+                                        if (!reads.current(ticket)) return@onSuccess
+                                        // The bridge's price must be for this invoice's amount.
+                                        if (e.sat != r.sats) { msg = PayReview.NOT_SHOWN_AMOUNT to false; return@onSuccess }
+                                        msg = null; viaBridge = Triple(inv, r, e)
+                                    }
                                     .onFailure { e -> if (reads.current(ticket)) msg = (e.message ?: "the bridge did not answer") to false }
                             }
                             .onFailure { if (reads.current(ticket)) msg = (it.message ?: "not a valid invoice") to false }
@@ -830,6 +845,8 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
         val feeLimit = Lightning.feeLimit(ctx, payAmount)
         val key = review.key
         val inFlight = paying.any { it.key == key }
+        // Single use: once PAY is pressed this review never pays again (a new READ makes a new one).
+        var sent by remember(review) { mutableStateOf(false) }
         val usable = channels.filter { it.active && it.sendable >= payAmount }
         // Only a channel offered (and so shown) for this payment: never one picked for another.
         val chosen = via?.takeIf { id -> usable.size > 1 && usable.any { it.chanId == id } }
@@ -867,18 +884,21 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                 }
             },
             confirmButton = {
-                TextButton(enabled = !inFlight && payAmount > 0, onClick = {
+                TextButton(enabled = !inFlight && !sent && payAmount > 0, onClick = {
+                    if (!review.claim()) return@TextButton
+                    sent = true
                     // Everything the payment uses, as shown now: the review read with the dialog, the
                     // amount, the fee limit and the channel on screen.
                     val amount = if (r.sats > 0) null else payAmount
-                    val expect = com.kilombino.pyblockwatch.ln.PayReview.expectedMsat(r, amount)
+                    val expect = PayReview.expectedMsat(r, amount)
                     val chan = chosen
                     Lightning.startPayment(ctx, key, payAmount) {
                         review.recheck()
-                        if (r.offer != null) Lnd.payOffer(review.code, feeLimit, amountSats = amount, expectMsat = expect)
+                        if (r.offer != null) Lnd.payOffer(review.code, feeLimit, amountSats = amount, expectMsat = expect,
+                            approved = { review.owned() })
                         else Lnd.pay(review.code, feeLimit, outgoingChanId = chan, amountSats = amount)
                     }
-                }) { Text(if (inFlight) "PAYING…" else "PAY", color = accent) }
+                }) { Text(if (inFlight || sent) "PAYING…" else "PAY", color = accent) }
             },
             // Hiding doesn't stop a payment already sent: LND can't take back what is on its way.
             dismissButton = { TextButton(onClick = { req = null }) { Text(if (inFlight) "HIDE" else "CANCEL") } })
@@ -929,8 +949,12 @@ private fun BridgePay(accent: Color, invoice: String, sha: Lnd.PayReq, est: com.
                 com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-bridge") {
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
+                            // The invoice the bridge would pay must still be payable (its own expiry).
+                            PayReview.expired(sha, System.currentTimeMillis() / 1000, marginSec = 60)?.let { throw IllegalStateException(it) }
                             step = "Getting the final price (with a small anti-spam check, a few seconds)…"
                             val q = B.quote(ctx, invoice, sha.hash)
+                            // The final price must be for this invoice's amount, as the estimate was.
+                            if (q.sat != sha.sats) throw IllegalStateException(PayReview.NOT_SHOWN_AMOUNT)
                             // The payer API's checks, on this phone's own node, before a sat leaves.
                             val hold = Lnd.decode(q.holdInvoice)
                             B.mismatch(hold, hold.msat, sha, q, est.maxPaySat, System.currentTimeMillis() / 1000)

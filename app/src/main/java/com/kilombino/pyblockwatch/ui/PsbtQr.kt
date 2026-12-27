@@ -32,11 +32,14 @@ fun AnimatedPsbtQr(psbt: ByteArray, sizeDp: Int = 300, paused: Boolean = false, 
                    /** The PSBT a COLDCARD signs (plain SIGHASH_ALL), once made; null until then. */
                    coldcard: ByteArray? = null,
                    /** Asked for when the COLDCARD QR is picked and [coldcard] is not there yet. */
-                   onColdcard: (() -> Unit)? = null) {
+                   onColdcard: (() -> Unit)? = null,
+                   /** Told which QR is picked (true: COLDCARD's BBQr), so the steps around it can say what that signer does. */
+                   onFormat: ((Boolean) -> Unit)? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // UR for SeedSigner, Keystone, Passport…; BBQr for COLDCARD Q. Remembered for next time.
     var bbqr by remember { mutableStateOf(PsbtQrFormat.bbqr(ctx) && onColdcard != null) }
     LaunchedEffect(bbqr, coldcard == null) { if (bbqr && coldcard == null) onColdcard?.invoke() }
+    LaunchedEffect(bbqr) { onFormat?.invoke(bbqr) }
     val bbSource = coldcard ?: psbt
     val encoder = remember(psbt.contentHashCode()) { Ur.psbtEncoder(psbt, 100) }
     val bbFrames = remember(bbSource.contentHashCode()) { com.kilombino.pyblockwatch.crypto.Bbqr.encode(bbSource) }
