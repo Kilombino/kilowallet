@@ -28,7 +28,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
-        <!-- Fully expanded, the converter moves up here to leave the room to the blocks. -->
+        <!-- CALC: the converter, at every size of the widget. -->
         <TextView
             android:id="@+id/convert_small"
             android:layout_width="wrap_content"
@@ -39,10 +39,10 @@
             android:paddingEnd="8dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="⇄ BTC · € · $"
+            android:text="@string/xbtw_calc"
             android:textColor="@color/widget_ink"
             android:textSize="11sp"
-            android:visibility="gone" />
+            android:textStyle="bold" />
         <!-- Time to the next automatic refresh (every 5 minutes), counting down. -->
         <Chronometer
             android:id="@+id/countdown"
@@ -1002,9 +1002,10 @@
         android:gravity="center"
         android:paddingTop="10dp"
         android:paddingBottom="10dp"
-        android:text="@string/xbtw_convert"
+        android:text="@string/xbtw_calc"
         android:textColor="@color/widget_ink"
-        android:textSize="13sp" />
+        android:textSize="13sp"
+        android:visibility="gone" />
     <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
     <TextView
         android:id="@+id/updated"

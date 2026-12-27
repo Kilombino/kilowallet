@@ -72,7 +72,8 @@ class LnOtherChainTest {
         val txs = mapOf("s1" to fakeTx(listOf(50_000L to fund[24].script)), "s2" to fakeTx(listOf(7_000L to fund[3].script)),
             "s3" to fakeTx(listOf(9_000L to change.script)))
         val f = LnOtherChain.scan(m, object : LnOtherChain.Chains {
-            override fun used(scriptHash: String) = scriptHash in usedOnBtc
+            override fun usedOnBtc(scriptHash: String) = scriptHash in usedOnBtc
+            override fun usedOnSha(scriptHash: String) = scriptHash == fund[24].scriptHash || scriptHash == fund[3].scriptHash || scriptHash == change.scriptHash
             override fun shaUnspent(scriptHash: String) = when (scriptHash) {
                 fund[24].scriptHash -> listOf(Triple("s1", 0, 50_000L to 900_100))
                 fund[3].scriptHash -> listOf(Triple("s2", 0, 7_000L to 900_000))
@@ -86,7 +87,27 @@ class LnOtherChainTest {
         assertEquals(50_000L, f.total)
         assertEquals(listOf("s2"), f.alsoOnBtc.map { it.txid })
         assertEquals(listOf("s3"), f.unconfirmed.map { it.txid })
-        assertEquals(26, f.used)
+        // 26 addresses used on BTC, 3 of them also on Spamcoin: counted apart, not as "26 used" of either.
+        assertEquals(26, f.usedOnBtc)
+        assertEquals(3, f.usedOnSha)
+    }
+
+    /** A node only ever used on BTC: the scan says so ("on Spamcoin: nothing"), it does not count BTC use as Spamcoin's. */
+    @Test fun onlyBtcUseCountsNothingOnSpamcoin() {
+        val m = LnOtherChain.master(seed)
+        val fund = (0 until 5).map { LnOtherChain.key(m, "m/86'/0'/0'/0", ScriptType.P2TR, it).scriptHash }.toSet()
+        var asked = 0
+        val f = LnOtherChain.scan(m, object : LnOtherChain.Chains {
+            override fun usedOnBtc(scriptHash: String) = scriptHash in fund
+            override fun usedOnSha(scriptHash: String) = false
+            override fun shaUnspent(scriptHash: String): List<Triple<String, Int, Pair<Long, Int>>> { asked++; return emptyList() }
+            override fun shaTx(txid: String) = error("never")
+            override fun onBtc(txid: String) = false
+        }, gap = 10)
+        assertEquals(5, f.usedOnBtc)
+        assertEquals(0, f.usedOnSha)
+        assertEquals(0, asked)
+        assertTrue(f.coins.isEmpty())
     }
 
     /** A server that lies about a coin's amount is caught before anything is signed. */
@@ -94,7 +115,8 @@ class LnOtherChainTest {
         val m = LnOtherChain.master(seed)
         val k = LnOtherChain.key(m, "m/86'/0'/0'/0", ScriptType.P2TR, 0)
         LnOtherChain.scan(m, object : LnOtherChain.Chains {
-            override fun used(scriptHash: String) = scriptHash == k.scriptHash
+            override fun usedOnSha(scriptHash: String) = scriptHash == k.scriptHash
+            override fun usedOnBtc(scriptHash: String) = false
             override fun shaUnspent(scriptHash: String) = if (scriptHash == k.scriptHash) listOf(Triple("t", 0, 90_000L to 5)) else emptyList()
             override fun shaTx(txid: String) = fakeTx(listOf(1_000L to k.script))
             override fun onBtc(txid: String) = false

@@ -73,10 +73,10 @@ internal fun NodeGuide(accent: Color, onClose: () -> Unit, startOs: Boolean = fa
                 SectionLabel("First: the node and its Electrum server", accent)
                 Spacer(Modifier.height(6.dp))
                 if (!os) {
-                    Step(1, accent, "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.")
+                    Step(1, accent, "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.")
                     Step(2, accent, "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.")
                 } else {
-                    Step(1, accent, "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.")
+                    Step(1, accent, "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.")
                     Step(2, accent, "Install Fulcrum for it and wait until it has indexed the whole chain.")
                 }
             }
@@ -117,7 +117,7 @@ internal fun NodeGuide(accent: Color, onClose: () -> Unit, startOs: Boolean = fa
         Panel(accent = Warn) {
             SectionLabel("If it doesn't connect", Warn)
             Spacer(Modifier.height(6.dp))
-            Problem("\"not on BLAKE2b\" or the wrong chain", "That server follows the other chain (SHA-256). Use the Electrum server of your Bitcoin BLAKE2b node.")
+            Problem("\"not on BLAKE2b\" or the wrong chain", "That server follows Spamcoin. Use the Electrum server of your Bitcoin BLAKE2b node.")
             Problem("A .onion doesn't answer", "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.")
             Problem("SSL or not", "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (50001 on Umbrel and on a .onion). A mix-up shows as a closed or broken connection.")
             Problem("umbrel.local or .local doesn't open", "The phone must be on the same Wi-Fi as the node. If the name still doesn't work, use the node's IP address, or its .onion.")

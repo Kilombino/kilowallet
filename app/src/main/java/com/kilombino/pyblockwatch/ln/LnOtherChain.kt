@@ -48,15 +48,18 @@ object LnOtherChain {
         val unconfirmed: List<Coin>,
         /** Also on BTC (the funding transaction was replayed there): left alone, they are the node's. */
         val alsoOnBtc: List<Coin>,
-        val used: Int, val scanned: Int,
+        /** Addresses of the node used on BTC and on Spamcoin (an address can count in both). */
+        val usedOnBtc: Int, val usedOnSha: Int, val scanned: Int,
     ) {
         val total: Long get() = coins.sumOf { it.value }
     }
 
     /** What the scan needs from the two chains; the app's Electrum clients, or a fake in the tests. */
     interface Chains {
-        /** Whether the address was ever used on SHA-256 or on BTC (either counts for the gap). */
-        fun used(scriptHash: String): Boolean
+        /** Whether the address was ever used on SHA-256 (Spamcoin). */
+        fun usedOnSha(scriptHash: String): Boolean
+        /** Whether the address was ever used on BTC. Either chain counts for the gap. */
+        fun usedOnBtc(scriptHash: String): Boolean
         /** Its unspent outputs on SHA-256. */
         fun shaUnspent(scriptHash: String): List<Triple<String, Int, Pair<Long, Int>>>
         /** A SHA-256 transaction by txid (checked by the client against its txid). */
@@ -82,15 +85,20 @@ object LnOtherChain {
      */
     fun scan(master: Bip32Priv.ExtendedPrivKey, chains: Chains, gap: Int, progress: (String) -> Unit = {}): Found {
         val coins = ArrayList<Coin>(); val unconfirmed = ArrayList<Coin>(); val onBtc = ArrayList<Coin>()
-        var used = 0; var scanned = 0
+        var usedBtc = 0; var usedSha = 0; var scanned = 0
         for ((base, type) in BRANCHES) {
             val branch = Bip32Priv.derivePath(master, base)
             var i = 0; var empty = 0
             while (empty < gap) {
                 val k = Key("$base/$i", type, Bip32Priv.deriveChild(branch, i))
                 scanned++
-                if (chains.used(k.scriptHash)) {
-                    empty = 0; used++
+                val onSha = chains.usedOnSha(k.scriptHash)
+                val onBtcChain = chains.usedOnBtc(k.scriptHash)
+                if (onBtcChain) usedBtc++
+                if (onSha) usedSha++
+                if (onSha || onBtcChain) empty = 0 else empty++
+                // Only an address used on SHA-256 can hold coins there.
+                if (onSha) {
                     for ((txid, vout, vh) in chains.shaUnspent(k.scriptHash)) {
                         val c = Coin(k, txid, vout, vh.first, vh.second)
                         val out = chains.shaTx(txid).outputs.getOrNull(vout)
@@ -103,12 +111,12 @@ object LnOtherChain {
                             else -> coins += c
                         }
                     }
-                } else empty++
-                if (scanned % 10 == 0) progress("checked $scanned addresses, $used used…")
+                }
+                if (scanned % 10 == 0) progress("checked $scanned addresses…")
                 i++
             }
         }
-        return Found(coins, unconfirmed, onBtc, used, scanned)
+        return Found(coins, unconfirmed, onBtc, usedBtc, usedSha, scanned)
     }
 
     /**

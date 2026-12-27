@@ -152,3 +152,12 @@ class BondPsbtTest {
         assertEquals("bcrt1qpxqaeuandampp5n2zlyfd2set6qc898c8lzktgkem4uk7r4aduysaeda8s", JoinMarket.bondAddress(witnessScript, "bcrt"))
     }
 }
+
+/** 1.8.1: a bond spend sent before the chain's median time passes its unlock is explained, not shown raw. */
+class BondBroadcastErrorTest {
+    @org.junit.Test fun nonFinalIsExplained() {
+        val m = com.kilombino.pyblockwatch.ui.JamViewModel.bondBroadcastError("the transaction was rejected by network rules.\n\nnon-final")
+        org.junit.Assert.assertTrue(m.startsWith("Not yet:"))
+        org.junit.Assert.assertEquals("bad-txns-inputs-missingorspent", com.kilombino.pyblockwatch.ui.JamViewModel.bondBroadcastError("bad-txns-inputs-missingorspent"))
+    }
+}

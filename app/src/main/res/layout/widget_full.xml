@@ -28,6 +28,21 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
+        <!-- CALC: the converter, at every size of the widget. -->
+        <TextView
+            android:id="@+id/calc"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/xbt_widget_button"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="@string/xbtw_calc"
+            android:textColor="@color/widget_ink"
+            android:textSize="11sp"
+            android:textStyle="bold" />
         <!-- Time to the next automatic refresh (every 5 minutes), counting down. -->
         <Chronometer
             android:id="@+id/countdown"

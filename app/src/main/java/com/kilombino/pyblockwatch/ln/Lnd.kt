@@ -271,7 +271,21 @@ object Lnd {
         val spliceStatus: String = "",
         /** The splice in progress, if any. */
         val splice: Splice? = null,
-    )
+        /** What each side must keep in the channel and cannot pay out (lnrpc local/remote_chan_reserve_sat). */
+        val localReserve: Long = 0, val remoteReserve: Long = 0,
+        /** Whether this node opened (funded) the channel: the opener pays the commitment's fees. */
+        val initiator: Boolean = false,
+        /** The commitment's fee rate (sat per 1000 weight): each extra HTLC costs its opener 172 weight of it. */
+        val feePerKw: Long = 0,
+        /** The most each side may have in flight towards the other at once, in msat (0 = not known). */
+        val sendCapMsat: Long = 0, val receiveCapMsat: Long = 0,
+        /** HTLCs in flight now: what is on its way out of / into this channel (sats). */
+        val outgoingInFlight: Long = 0, val incomingInFlight: Long = 0,
+    ) {
+        /** What this channel can take in one payment / pay out in one payment now (see [Liquidity]). */
+        val receivable: Long get() = Liquidity.receivable(this)
+        val sendable: Long get() = Liquidity.sendable(this)
+    }
 
     /** A splice in progress (lnrpc.PendingSplice). */
     data class Splice(
@@ -284,8 +298,18 @@ object Lnd {
             val sp = if (it.has(1003)) it.msg(1003).let { p ->
                 Splice(p.string(2), p.long(3), p.string(8), p.int(10), p.int(11), p.bool(14), p.string(15), p.long(18), p.long(5))
             } else null
+            val htlcs = it.msgs(15)
             Channel(it.bool(1), it.string(2), it.string(3), it.long(5), it.long(6), it.long(7), it.string(34), it.long(4),
-                it.string(1002), sp)
+                it.string(1002), sp,
+                // The reserves: the constraints' when present (LND fills them with the ones in force on the
+                // connection), else the older flat fields.
+                localReserve = (if (it.has(29)) it.msg(29).long(2) else 0L).takeIf { r -> r > 0 } ?: it.long(20),
+                remoteReserve = (if (it.has(30)) it.msg(30).long(2) else 0L).takeIf { r -> r > 0 } ?: it.long(21),
+                initiator = it.bool(18), feePerKw = it.long(10),
+                sendCapMsat = if (it.has(29)) it.msg(29).long(4) else 0L,
+                receiveCapMsat = if (it.has(30)) it.msg(30).long(4) else 0L,
+                outgoingInFlight = htlcs.filter { h -> !h.bool(1) }.sumOf { h -> h.long(2) },
+                incomingInFlight = htlcs.filter { h -> h.bool(1) }.sumOf { h -> h.long(2) })
         }
 
     /** What a splice would do (lnrpc.EstimateSpliceResponse); [refusal] is empty when it can go ahead. */

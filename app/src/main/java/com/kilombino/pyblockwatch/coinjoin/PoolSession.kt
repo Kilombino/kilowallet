@@ -197,6 +197,18 @@ class PoolSession(private val env: Env, private val s: State) {
          * window): the update prompt waits for it. Not one only holding signed coins after its time, nor a freed one.
          */
         fun busy(now: Long): Boolean = phase in setOf(Phase.VOTING, Phase.CLOSING, Phase.SIGNING) && !inHistory && !holdOver(now)
+        /**
+         * What the automatic update notice waits for (Kilombino TG 17122): a [busy] round whose window is still open.
+         * A round left behind (its vote, outputs or signing time long over, held after an abort or the end of the
+         * signing, or already released) is not waited on: before, a round stuck like that hid the notice for good.
+         */
+        fun holdsUpdate(now: Long): Boolean {
+            if (!busy(now) || releasing || freedAt > 0) return false
+            val end = if (phase == Phase.VOTING) voteDeadline else phaseDeadline
+            // A called-off round we never finished signing can't finish either.
+            if (phase == Phase.SIGNING && calledOff) return false
+            return end <= 0 || now <= end + UPDATE_SLACK
+        }
         /** Every one of our inputs is signed. */
         val signedAllInputs: Boolean get() = seat.coins.isNotEmpty() && seat.coins.all { it.outpoint in sigs }
         /** See [PoolSession.holdOver]: at [now] (epoch seconds). */
@@ -2072,6 +2084,8 @@ class PoolSession(private val env: Env, private val s: State) {
          * the last signatures still on their way (a phone waking up, a relay catching up).
          */
         @JvmField var RELEASE_GRACE = 3600L
+        /** How long past its window a round still holds back the update notice (its last messages may be on their way). */
+        const val UPDATE_SLACK = 180L
         /** Seconds past the outputs' deadline a member waits for the creator to call the round off or vote again. */
         @JvmField var MEMBER_GRACE = 600L
         /** New votes a creator opens by itself after one timed out with silent seats. */

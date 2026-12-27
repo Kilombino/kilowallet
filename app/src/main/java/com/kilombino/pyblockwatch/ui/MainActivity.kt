@@ -257,8 +257,11 @@ class MainActivity : FragmentActivity() {
                     // Never on top of something half done: a send being reviewed or signed, or a
                     // coinjoin round past "waiting for people". It shows once that is over.
                     val cjVersion by com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.version.collectAsState()
+                    // Looked at again every minute too: a round's window ends with the clock, not with a change of the hub.
+                    var cjTick by remember { mutableStateOf(0) }
+                    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cjTick++ } }
                     val busy = openFlows.intValue > 0 ||
-                        remember(cjVersion) { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.inRound() }
+                        remember(cjVersion, cjTick) { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.holdsUpdate() }
                     update?.takeIf { !busy || asked }?.let { r ->
                         if (upd is com.kilombino.pyblockwatch.data.AppUpdater.State.Idle) KwAlertDialog(
                             onDismissRequest = { update = null },

@@ -351,6 +351,15 @@ class XbtWidget : AppWidgetProvider() {
             if (step.slide) v.setDisplayedChild(R.id.jars_flipper, step.child)
         }
 
+        /**
+         * CALC opens the converter straight away (Kilombino TG 19566): a button that says what it does needs no
+         * "open this?" question, and it is there even at the widget's smallest size.
+         */
+        private fun calc(ctx: Context, v: RemoteViews, id: Int) = v.setOnClickPendingIntent(id, PendingIntent.getActivity(ctx, 2,
+            Intent(ctx, com.kilombino.pyblockwatch.ui.ConverterActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+
         private fun build(ctx: Context, m: MarketData?, fiat: String, size: Size, jars: JarsStep? = null): RemoteViews {
             val v = RemoteViews(ctx.packageName, when (size) {
                 Size.SMALL -> R.layout.widget_small
@@ -393,12 +402,10 @@ class XbtWidget : AppWidgetProvider() {
                 link(R.id.ysh, "YSH, the explorer's tool", "$explorer/es/tools/ysh")
                 link(R.id.chain, "The chain, on the explorer", explorer)
                 link(R.id.rent, "Hashrate rental prices, on MiningRigRentals", "https://www.miningrigrentals.com/rigs/blake2b")
-                ask(R.id.convert, 2, WidgetOpenActivity.TARGET_CONVERTER)
-                ask(R.id.convert_small, 3, WidgetOpenActivity.TARGET_CONVERTER)
-                val huge = (size == Size.HUGE || size == Size.TALL || size == Size.XTALL) && m?.recentBlocks != null
-                v.setViewVisibility(R.id.convert, if (huge) View.GONE else View.VISIBLE)
-                v.setViewVisibility(R.id.convert_small, if (huge) View.VISIBLE else View.GONE)
-            }
+                // CALC sits in the header at every large size (it used to be a big button at the bottom).
+                calc(ctx, v, R.id.convert_small)
+                v.setViewVisibility(R.id.convert, View.GONE)
+            } else calc(ctx, v, R.id.calc)
             if (nextTickElapsed > android.os.SystemClock.elapsedRealtime()) {
                 v.setChronometer(R.id.countdown, nextTickElapsed, null, true)
                 v.setChronometerCountDown(R.id.countdown, true)

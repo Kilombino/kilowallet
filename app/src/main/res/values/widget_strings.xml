@@ -14,5 +14,5 @@
     <string name="xbtw_label_fee">Next block fee</string>
     <string name="xbtw_jars">The last blocks, each a glass cube filled as full as the block, its sewage on top</string>
     <string name="xbtw_jars_credit">Full = 800,000 weight · sewage grades by cesspool.lol</string>
-    <string name="xbtw_convert">⇄  Convert  BTC · € · $</string>
+    <string name="xbtw_calc">CALC</string>
 </resources>

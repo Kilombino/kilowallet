@@ -318,7 +318,21 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
             val endpoint = store.endpoint(Chain.BLAKE2B)
             runCatching { withContext(Dispatchers.IO) { scanner.broadcast(r.signed.rawHex, endpoint, store.pinnedFingerprint(endpoint)) } }
                 .onSuccess { txid -> _state.update { it.copy(bondSpend = BondSpend.Sent(r.state, txid)) }; refresh() }
-                .onFailure { err -> _state.update { it.copy(bondSpend = r.copy(error = err.message ?: "The broadcast failed.")) } }
+                .onFailure { err -> _state.update { it.copy(bondSpend = r.copy(error = bondBroadcastError(err.message))) } }
+        }
+    }
+
+    companion object {
+        /**
+         * Why a bond's spend was refused, in words. Right after the unlock date the nodes still refuse it as
+         * "non-final": they measure time-locks by the median time of the last 11 blocks, about an hour behind the clock.
+         */
+        fun bondBroadcastError(message: String?): String = when {
+            message == null -> "The broadcast failed."
+            "non-final" in message || "non-BIP68-final" in message ->
+                "Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs " +
+                    "about an hour behind the clock. Nothing was sent; try SEND IT again in a while."
+            else -> message
         }
     }
 
