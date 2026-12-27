@@ -3070,5 +3070,7 @@
 "Prices from {0}, updated {1}. Poolcoins and Poolsats are the units of ": "Precios de {0}, actualizados {1}. Los Poolcoins y Poolsats son las unidades de ",
 "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).": "Spamcoin (1 Poolcoin = 100 000 000 Poolsats).",
 "The BTC, sats, Poolcoins, Poolsats, EUR and USD converter, over the home screen.": "El conversor de BTC, sats, Poolcoins, Poolsats, EUR y USD, sobre la pantalla de inicio.",
-"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Todavía no: la red mide la hora de desbloqueo del bond con la mediana de los 11 últimos bloques, que va como una hora por detrás del reloj. No se ha enviado nada; vuelve a pulsar ENVIARLA dentro de un rato."
+"Not yet: the network measures the bond's unlock time by the median time of the last 11 blocks, which runs about an hour behind the clock. Nothing was sent; try SEND IT again in a while.": "Todavía no: la red mide la hora de desbloqueo del bond con la mediana de los 11 últimos bloques, que va como una hora por detrás del reloj. No se ha enviado nada; vuelve a pulsar ENVIARLA dentro de un rato.",
+"A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.": "Una moneda que marcaste no está en la lista (aún cargando, o gastada): espera un momento o desmárcala.",
+"Could not delete the node: {0}": "No se pudo borrar el nodo: {0}"
 }

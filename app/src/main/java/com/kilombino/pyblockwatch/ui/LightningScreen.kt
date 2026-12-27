@@ -1266,7 +1266,11 @@ private fun DeleteEmptyNode(accent: Color, s: Lightning.Status.Running) {
                     // Asked again now, not from the last refresh.
                     val stillClosing = withContext(Dispatchers.IO) { runCatching { Lnd.pendingClose().isNotEmpty() }.getOrDefault(true) }
                     if (stillClosing) return@launch
-                    withContext(Dispatchers.IO) { Lightning.deleteNode(ctx) }; closeNow = true
+                    // A failure here (the node not stopping, a file it holds) is said, never a crash.
+                    withContext(Dispatchers.IO) { runCatching { Lightning.deleteNode(ctx) } }
+                        .onSuccess { closeNow = true }
+                        .onFailure { e -> android.widget.Toast.makeText(ctx, com.kilombino.pyblockwatch.ui.i18n.I18n.tr(
+                            "Could not delete the node: ${e.message ?: "unknown error"}"), android.widget.Toast.LENGTH_LONG).show() }
                 }
             }) { Text("DELETE", color = Warn) }
         },

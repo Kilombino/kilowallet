@@ -1139,12 +1139,18 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     jbError?.let { Text(it, color = Bad, style = small) }
                 }
 
+                // Coin control: every ticked coin must be in the list now. A ticked coin missing (the list
+                // reloading, or the coin spent meanwhile) used to leave an empty selection, which the send
+                // took as "pick coins for me" and spent others instead (RELEASE MY COIN included).
+                val ticked = if (coinControl) (state.utxos ?: emptyList()).filter { "${it.txid}:${it.vout}" in selectedOutpoints } else emptyList()
+                val tickedMissing = coinControl && ticked.size != selectedOutpoints.size
+                if (tickedMissing && selectedOutpoints.isNotEmpty())
+                    Text("A coin you ticked is not in the list (still loading, or spent): wait a moment, or untick it.", color = Warn, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        val sel = if (coinControl) {
-                            (state.utxos ?: emptyList()).filter { "${it.txid}:${it.vout}" in selectedOutpoints }
-                        } else emptyList()
+                        if (tickedMissing) return@Button
+                        val sel = ticked
                         vm.prepareSend(
                             to.trim(),
                             amount.toLongOrNull() ?: 0L,
@@ -1155,7 +1161,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                     },
                     enabled = to.isNotBlank() && (amount.toLongOrNull() ?: 0L) > 0 &&
                         (!multi || extraTo.indices.all { extraTo[it].isNotBlank() && (extraAmount[it].toLongOrNull() ?: 0L) > 0 }) &&
-                        (!coinControl || selectedOutpoints.isNotEmpty()),
+                        (!coinControl || (selectedOutpoints.isNotEmpty() && !tickedMissing)),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
                     shape = PillShape, modifier = Modifier.fillMaxWidth(),
                 ) { Text("REVIEW", style = MaterialTheme.typography.titleMedium) }
