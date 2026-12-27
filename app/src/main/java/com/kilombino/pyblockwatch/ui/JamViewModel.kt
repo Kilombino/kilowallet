@@ -359,6 +359,9 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ a plain send from the jars (SeedSigner, by QR)
 
+    /** Debug previews only (screenshots with made-up jars): the state as given, nothing read from the network. */
+    internal fun showForPreview(ui: JamUi) { _state.value = ui }
+
     /** Every coin that can be sent from here, with where its key sits (bonds, unconfirmed and immature rewards left out). */
     fun spendableJarCoins(): List<com.kilombino.pyblockwatch.data.JarSpend.JarCoin> {
         val st = _state.value

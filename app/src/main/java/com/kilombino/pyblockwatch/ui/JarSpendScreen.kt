@@ -92,13 +92,13 @@ fun JarSpendDialog(jvm: JamViewModel, accent: Color) {
 }
 
 @Composable
-private fun PlanSummary(p: JarSpend.Plan) {
+private fun PlanSummary(p: JarSpend.Plan, warn: Boolean = true) {
     val small = MaterialTheme.typography.bodySmall
     Text("From: " + p.jars.joinToString(", ") { JoinMarket.jarName(it) } + " · ${p.coins.size} coins", style = small, color = TextSoft)
     if (p.changeJar != null) Text(street("Change: ${groupSats(p.changeValue)} sats back to ${JoinMarket.jarName(p.changeJar)} (its change addresses)"),
         style = small, color = TextSoft)
     else Text("No change: everything picked goes out (less the fee).", style = small, color = TextSoft)
-    if (p.linksJars) WarnBox(JARS_LINKED)
+    if (warn && p.linksJars) WarnBox(JARS_LINKED)
 }
 
 @Composable
@@ -152,7 +152,7 @@ private fun JarDraft(jvm: JamViewModel, d: JarSpendFlow.Draft, accent: Color) {
     if (d.picked.isNotEmpty() && d.destination.isNotBlank() && (d.max || d.amount.isNotBlank()))
         jvm.jarPlan(d).onSuccess { p ->
             Text(street("Sends ${groupSats(p.amount)} sats · fee ${groupSats(p.fee)} sats"), color = TextMain, style = small)
-            PlanSummary(p)
+            PlanSummary(p, warn = false)   // the warning is already above, by the jars
         }.onFailure { Text(it.message ?: "", color = Warn, style = small) }
     d.error?.let { Text(it, color = Bad, style = small) }
     Row {

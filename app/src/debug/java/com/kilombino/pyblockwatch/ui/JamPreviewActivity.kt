@@ -102,6 +102,16 @@ class JamPreviewActivity : ComponentActivity() {
         val startJar = intent.getIntExtra("jar", -1).takeIf { it in 0..4 }
         val tab = intent.getStringExtra("tab")
         val bottom = intent.getStringExtra("bottom")
+        // 1.8.1: `--es send one|several` opens SEND FROM THE JARS WITH SEEDSIGNER with made-up coins.
+        val send = intent.getStringExtra("send")
+        if (send != null) {
+            jvm.showForPreview(js)
+            jvm.startJarSpend(if (send == "one") 2 else 0)
+            val ids = jvm.spendableJarCoins().filter { if (send == "one") it.jar == 2 else it.jar == 0 || it.jar == 2 }
+                .map { "${it.coin.txid}:${it.coin.vout}" }.toSet()
+            jvm.editJarDraft { it.copy(picked = ids, destination = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu", amount = "600000", feeRate = 2.0) }
+            if (intent.getStringExtra("step") == "qr") jvm.makeJarPsbt()
+        }
         setContent {
             PyBlockWatchTheme {
                 val accent = JamTeal
@@ -109,6 +119,7 @@ class JamPreviewActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(ScreenBrush).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Spacer(Modifier.height(24.dp))
+                    if (send != null) JarSpendDialog(jvm, accent)
                     if (bottom == null) JamWalletTabs(js, vm, accent, jar, onJar = { jar = it }, initialTab = tab) { }
                     JamBottomTabs(js, accent, jar, onJar = { jar = it }, initialTab = bottom,
                         earnings = { EarnsContent(js, jar, accent, "https://mempool.kilombino.com", vm) },
