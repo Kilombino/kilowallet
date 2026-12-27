@@ -58,7 +58,7 @@ internal fun KiloswapPanel(vm: WalletViewModel, accent: Color, s: Lightning.Stat
     var confirm by remember { mutableStateOf<Kiloswap.Swap?>(null) }
     val swaps by KiloswapRunner.swaps.collectAsState()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { KiloswapRunner.load(ctx) }; KiloswapRunner.follow(ctx) }
-    val canSend = s.channels.filter { it.active }.sumOf { it.local }
+    val canSend = s.channels.sumOf { it.sendable }
 
     Panel(accent = accent) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {

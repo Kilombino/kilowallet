@@ -47,6 +47,10 @@ import com.kilombino.pyblockwatch.ln.Lnd
 import com.kilombino.pyblockwatch.ln.LnMove
 import com.kilombino.pyblockwatch.ln.LnSeed
 import com.kilombino.pyblockwatch.ln.Inbound
+import com.kilombino.pyblockwatch.ln.Liquidity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -301,7 +305,7 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
         LnSheet.Fund -> FundSheet(vm, accent) { showTx = "On-chain transaction" to it }
         LnSheet.Open -> OpenSheet(accent, b?.onchainConfirmed ?: 0, onTx = { showTx = "Funding transaction" to it }) { sheet = LnSheet.None }
         LnSheet.Receive -> {
-            ReceiveLn(accent, i.syncedChain && s.channels.any { it.active })
+            ReceiveLn(accent, i.syncedChain && s.channels.any { it.active }, s.channels)
             ReusableOffer(accent)
             Movements(accent, book.filter { it.delta > 0 }, "Invoices paid to you")
         }
@@ -312,6 +316,7 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
     if (s.pending.isNotEmpty() || s.channels.isNotEmpty() || s.closing.isNotEmpty()) Panel(accent = accent) {
         SectionLabel("Channels (${s.channels.size}" + (if (s.pending.isNotEmpty()) " · ${s.pending.size} opening" else "") +
             (if (s.closing.isNotEmpty()) " · ${s.closing.size} closing" else "") + ")", accent)
+        if (s.channels.isNotEmpty()) LiquidityTotals(s.channels)
         s.pending.forEach { p ->
             Spacer(Modifier.height(6.dp))
             Text(p.peer.take(16) + "…  " + street(groupSats(p.capacity)) + " sats", style = MaterialTheme.typography.bodySmall, color = TextMain)
@@ -339,8 +344,12 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
                 Text(name + "  " + street(groupSats(c.capacity)) + " sats", style = MaterialTheme.typography.bodySmall, color = TextMain)
             } else
             Text(name + "  " + street(groupSats(c.capacity)) + " sats", style = MaterialTheme.typography.bodySmall, color = TextMain)
-            Text((if (c.active) "active" else "offline") + " · yours " + street(groupSats(c.local)) + " · can receive " + street(groupSats(c.remote)),
+            LiquidityBar(c, accent)
+            Text((if (c.active) "active" else "offline") + " · can send " + street(groupSats(c.sendable)) + " · can receive " + street(groupSats(c.receivable)),
                 style = MaterialTheme.typography.bodySmall, color = if (c.active) TextSoft else Warn)
+            if (c.localReserve > 0 || c.remoteReserve > 0)
+                Text("yours " + street(groupSats(c.local)) + " · reserve kept in the channel: " + street(groupSats(c.localReserve)) + " yours, " +
+                    street(groupSats(c.remoteReserve)) + " theirs", style = MaterialTheme.typography.labelSmall, color = TextFaint)
             if (!c.active && c.peer == Lightning.KILOMBINO_NODE && c == s.channels.first { it.peer == Lightning.KILOMBINO_NODE })
                 Lightning.linkError?.let { e ->
                     // While LND finishes starting every attempt fails the same way: that is a wait, not an error.
@@ -511,7 +520,7 @@ private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit
         }
         err?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { recover = !recover }) {
-            Text("↩ Recover coins sent from the other chain", color = accent, style = MaterialTheme.typography.bodySmall)
+            Text("↩ Recover coins sent from Spamcoin", color = accent, style = MaterialTheme.typography.bodySmall)
         }
     }
     if (recover) LnRecoverSheet(vm, accent) { recover = false }
@@ -651,7 +660,7 @@ private fun ReusableOffer(accent: Color) {
 }
 
 @Composable
-private fun ReceiveLn(accent: Color, ready: Boolean) {
+private fun ReceiveLn(accent: Color, ready: Boolean, channels: List<Lnd.Channel> = emptyList()) {
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     var amount by remember { mutableStateOf("") }
@@ -684,8 +693,18 @@ private fun ReceiveLn(accent: Color, ready: Boolean) {
         }
         Spacer(Modifier.height(6.dp))
         if (!ready) Explain("You need an active channel, and can receive only up to what the other side holds in it (\"can receive\" under Channels). A new channel you opened starts with everything on your side.")
+        val t = Liquidity.totals(channels)
+        if (ready) Text("You can receive up to ${groupSats(t.canReceive)} sats; at most ${groupSats(t.maxReceivePerPayment)} in one payment.",
+            style = MaterialTheme.typography.bodySmall, color = TextSoft)
         OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Sats") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        val want = amount.toLongOrNull() ?: 0L
+        if (ready && want > 0) when {
+            want > t.canReceive -> Text("More than your channels can receive (${groupSats(t.canReceive)} sats): the payment would fail.",
+                style = MaterialTheme.typography.bodySmall, color = Warn)
+            want > t.maxReceivePerPayment -> Text("More than one channel can take (${groupSats(t.maxReceivePerPayment)} sats): it arrives only if the payer splits it over several channels.",
+                style = MaterialTheme.typography.bodySmall, color = Warn)
+        }
         FiatAmountField(amount, { amount = it })
         OutlinedTextField(memo, { memo = it }, label = { Text("Note (optional, the payer sees it)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(enabled = !busy && (amount.toLongOrNull() ?: 0) > 0, modifier = Modifier.fillMaxWidth(),
@@ -810,7 +829,7 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                     if (r.offer != null) Text("To ${r.destination} · BOLT 12 offer", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     else Text("To ${r.destination.take(20)}…", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                     Text("Routing fee at most ${groupSats(feeLimit)} sats (change it in settings).", style = MaterialTheme.typography.bodySmall, color = TextSoft)
-                    val usable = channels.filter { it.active && it.local > payAmount }
+                    val usable = channels.filter { it.active && it.sendable >= payAmount }
                     if (usable.size > 1) {
                         Text("Pay through:", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -820,7 +839,7 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
                         usable.forEach { c ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.material3.RadioButton(selected = via == c.chanId, onClick = { via = c.chanId })
-                                Text(c.peerAlias.ifBlank { c.peer.take(12) + "…" } + " · " + groupSats(c.local) + " yours",
+                                Text(c.peerAlias.ifBlank { c.peer.take(12) + "…" } + " · can send " + groupSats(c.sendable),
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1951,4 +1970,35 @@ private fun InboundPanel(accent: Color, s: Lightning.Status.Running, onTx: (Stri
             },
             dismissButton = { TextButton(onClick = { quote = null }) { Text("CANCEL") } })
     }
+}
+
+/**
+ * One channel's liquidity: what this side can send (accent), the two reserves nobody can pay out
+ * (faint, each on its own side) and what it can receive (green). Offline channels draw greyed.
+ */
+@Composable
+internal fun LiquidityBar(c: Lnd.Channel, accent: Color) {
+    val send = c.sendable.coerceAtLeast(0); val recv = c.receivable.coerceAtLeast(0)
+    val mine = (c.local - send).coerceAtLeast(0)          // reserve, fee room and HTLCs in flight on this side
+    val theirs = (c.remote - recv).coerceAtLeast(0)
+    val parts = listOf(send to accent, mine to TextFaint.copy(alpha = 0.45f), theirs to TextFaint.copy(alpha = 0.3f), recv to Good)
+        .filter { it.first > 0 }
+    val dim = if (c.active) 1f else 0.4f
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(8.dp)
+        .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+        .background(TextFaint.copy(alpha = 0.15f))) {
+        parts.forEach { (v, col) ->
+            Box(Modifier.weight(v.toFloat()).fillMaxHeight().background(col.copy(alpha = col.alpha * dim)))
+        }
+    }
+}
+
+/** Over every channel: how much can come in (and the most in one payment) and how much can go out. */
+@Composable
+private fun LiquidityTotals(channels: List<Lnd.Channel>) {
+    val t = Liquidity.totals(channels)
+    Text("Can send " + street(groupSats(t.canSend)) + " · can receive " + street(groupSats(t.canReceive)) + " sats",
+        style = MaterialTheme.typography.bodySmall, color = TextMain)
+    Text("Max per payment: send " + street(groupSats(t.maxSendPerPayment)) + " · receive " + street(groupSats(t.maxReceivePerPayment)),
+        style = MaterialTheme.typography.labelSmall, color = TextFaint)
 }
