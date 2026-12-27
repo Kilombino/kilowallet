@@ -57,7 +57,7 @@ private fun NewerRelease(r: UpdateCheck.Release) {
     Text(Tr.t("A new version is out:", "Ha salido una versión nueva:") + " ${r.version} (" + Tr.t("this one:", "esta:") + " ${BuildInfo.VERSION})",
         color = Color.White, fontSize = 13.sp)
     val file = r.apkUrl?.substringAfterLast('/')
-    val cmds = if (r.apkUrl != null && file != null && r.sha256 != null) commands(r.apkUrl, file) else null
+    val cmds = remember(r) { if (r.apkUrl != null && file != null && r.sha256 != null) commands(r.apkUrl, file, Downloads.dir().path) else null }
     if (cmds == null) {
         TextButton(onClick = { runCatching { uri.openUri(r.url) } }) { Text(Tr.t("OPEN THE RELEASE PAGE", "ABRIR LA PÁGINA DE LA VERSIÓN"), color = Color(0xFF8AB4F8)) }
         return
@@ -69,11 +69,16 @@ private fun NewerRelease(r: UpdateCheck.Release) {
         color = Color(0xFF888888), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
 }
 
-/** The steps for this copy's kind of install, (what it does, the command). Null where a terminal does not apply. */
-internal fun commands(fileUrl: String, file: String): List<Pair<String, String>>? {
+/**
+ * The steps for this copy's kind of install, (what it does, the command), downloading into [dir]
+ * (the system's downloads folder: ~/Descargas on a Spanish system, where `cd ~/Downloads` failed).
+ * Null where a terminal does not apply.
+ */
+internal fun commands(fileUrl: String, file: String, dir: String): List<Pair<String, String>>? {
     val base = fileUrl.substringBeforeLast('/')
+    val d = Downloads.shellQuote(dir)
     val download = Tr.t("Download it and the signed sums", "Descarga el archivo y las sumas firmadas") to
-        "cd ~/Downloads && wget -N $fileUrl $base/SHA256SUMS"
+        "mkdir -p $d && cd $d && wget -N $fileUrl $base/SHA256SUMS"
     val check = Tr.t("Check it (must say OK)", "Compruébalo (debe decir OK)") to "sha256sum -c --ignore-missing SHA256SUMS"
     return when {
         file.endsWith("_amd64.deb") -> listOf(download, check,
