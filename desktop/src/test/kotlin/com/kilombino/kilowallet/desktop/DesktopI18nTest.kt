@@ -46,4 +46,22 @@ class DesktopI18nTest {
         AppI18n.lang.value = "es"
         assertEquals("Beta de escritorio para macOS", I18n.tr("Desktop beta for macOS"))
     }
+
+    /** 1.8.4: the node guide and the .local hint, said for a computer (no "Android can't resolve", no "arm64 phones"). */
+    @Test fun homeNodeSentencesForAComputer() {
+        val local = "Android often can't resolve .local names: use the node's IP address (e.g. 192.168.1.20) instead. The phone must be on the same Wi-Fi as the node."
+        val umbrel = "For the host, use your Umbrel's IP address (e.g. 192.168.1.20: your router's list of devices shows it); umbrel.local is the alternative, but Android often can't resolve it. " +
+            "For the port, open your Electrum server's app on the Umbrel and tap Connect: use the port your Electrum app on the Umbrel shows " +
+            "(50001 for Fulcrum and the official Electrs, 50201 for Paul's Electrs Pruned, 50601 for Kilombino's Electrs Pruned)."
+        AppI18n.lang.value = AppI18n.EN
+        assertEquals("If a .local name doesn't resolve, use the node's IP address (e.g. 192.168.1.20) instead. The computer must be on the same network as the node.", I18n.tr(local))
+        assertTrue(I18n.tr(umbrel).contains("if it resolves on your network"))
+        for (l in listOf("es", "zh", "fr", "it", "de", "ca", "pt")) {
+            AppI18n.lang.value = l
+            for (s in listOf(local, umbrel)) {
+                val t = I18n.tr(s)
+                assertFalse("$l: $t", t.contains("Android") || t.contains("For the host") || t.contains("If a .local"))
+            }
+        }
+    }
 }

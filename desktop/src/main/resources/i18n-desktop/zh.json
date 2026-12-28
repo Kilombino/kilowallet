@@ -55,5 +55,9 @@
  "Copy this link and open it in your browser:": "复制此链接并在浏览器中打开：",
  "Download it from its page (GITHUB opens it):": "从它的页面下载（GITHUB 可打开）：",
  "Could not connect to download it (is this computer online?).": "无法连接以下载（这台电脑联网了吗？）。",
- "The download stopped answering.": "下载停止响应。"
+ "The download stopped answering.": "下载停止响应。",
+ "For the host, use your Umbrel's IP address (e.g. 192.168.1.20: your router's list of devices shows it); umbrel.local is the alternative, if it resolves on your network. For the port, open your Electrum server's app on the Umbrel and tap Connect: use the port your Electrum app on the Umbrel shows (50001 for Fulcrum and the official Electrs, 50201 for Paul's Electrs Pruned, 50601 for Kilombino's Electrs Pruned).": "主机请用你的 Umbrel 的 IP 地址（例如 192.168.1.20：路由器的设备列表里能看到）；如果你的网络能解析，umbrel.local 是备选。端口请在 Umbrel 上打开你的 Electrum 服务器应用并点 Connect：使用 Umbrel 上你的 Electrum 应用显示的端口（Fulcrum 和官方 Electrs 为 50001，Paul 的 Electrs Pruned 为 50201，Kilombino 的 Electrs Pruned 为 50601）。",
+ "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. A .onion always goes through Kilowallet's own Tor, so no Orbot is needed. The \"Connect to the server through Tor\" switch is for away from home too: with it on, the other servers the app asks never see your address (an address on your home network still connects directly).": "在 Kilowallet 中：设置 › 你的节点，粘贴 .onion 地址并点“连接”。.onion 总是走 Kilowallet 自带的 Tor，所以不需要 Orbot。“通过 Tor 连接服务器”开关也用于不在家时：打开后，应用询问的其他服务器也永远看不到你的地址（家庭网络里的地址仍然直接连接）。",
+ "If a .local name doesn't resolve, use the node's IP address instead (e.g. 192.168.1.20:50001). The computer must be on the same network as the node.": "如果 .local 名称解析不了，请改用节点的 IP 地址（例如 192.168.1.20:50001）。电脑必须和节点在同一个网络。",
+ "If a .local name doesn't resolve, use the node's IP address (e.g. 192.168.1.20) instead. The computer must be on the same network as the node.": "如果 .local 名称解析不了，请改用节点的 IP 地址（例如 192.168.1.20）。电脑必须和节点在同一个网络。"
 }
