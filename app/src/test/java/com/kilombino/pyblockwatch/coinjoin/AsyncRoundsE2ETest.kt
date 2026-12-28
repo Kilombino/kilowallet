@@ -382,6 +382,35 @@ class AsyncRoundsE2ETest {
     }
 
     /**
+     * The gap 1.8.3 left (1.8.4): every output reached the creator and the round went on to SIGNING, but no
+     * acknowledgment came back before the round ended unsigned. The addresses were handed in all the same (the
+     * creator saw them): they stay reserved, never handed out again as receive addresses.
+     */
+    @Test fun anOutputHandedInButNeverAcknowledgedStaysReservedAfterAnAbort() {
+        PoolSession.OUTPUT_ACK_WAIT = 60
+        val (a, b, c) = threeInAPool()
+        relay.hold = { ev -> outputAck(a, ev) }
+        b.session.requestClose()
+        waitFor("voting") { listOf(a, b, c).all { it.st.phase == Phase.VOTING } }
+        c.session.vote(true)
+        a.session.vote(true)
+        allSigning(a, b, c)
+        waitFor("both acknowledgments held") { relay.published.count { outputAck(a, it) } >= 2 }
+        listOf(b, c).forEach { assertTrue("${it.name}: handed in, not acknowledged", it.st.outputSent && it.st.handedIn.isEmpty() && !it.st.postedOutput) }
+
+        // Nobody signs and the acknowledgments never arrive: past the signing time the round ends.
+        advance(a.st.phaseDeadline - now() + 180, stepMax = 3000)
+        waitFor("ended unsigned", 90) { listOf(b, c).all { it.st.phase == Phase.ABORTED } }
+        listOf(b, c).forEach {
+            assertTrue("${it.name}: never acknowledged", !it.st.postedOutput)
+            assertTrue("${it.name}'s address stays reserved", it.st.keepsMixScripts)
+            // And so after a restart, from what was kept.
+            assertTrue(PoolSession.State.parse(it.st.toJson()).keepsMixScripts)
+        }
+        assertEquals(0, chain.sent.size)
+    }
+
+    /**
      * Lost acknowledgments: the creator's first vote_ack to C is lost (and every snapshot of the vote), the first
      * output handed in never reaches the creator (so it never acknowledges it), and B never hears the relay's OK
      * for its first signature. Each is sent again and counted once.

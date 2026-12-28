@@ -73,7 +73,7 @@ class NodeAddressTest {
         assertTrue(NodeAddress.explain(Kind.RPC, r, "http://x:8332/ answered (HTTP 200), but it is not a Bitcoin node's RPC.").contains("Fulcrum"))
         assertTrue(NodeAddress.explain(Kind.RPC, r, "not on blake2b").contains("BLAKE2b"))
         val l = NodeAddress.parse("ssl://node.local:50002")
-        assertTrue(NodeAddress.explain(Kind.ELECTRUM, l, "java.net.UnknownHostException: Unable to resolve host").contains("at home"))
+        assertTrue(NodeAddress.explain(Kind.ELECTRUM, l, "java.net.UnknownHostException: Unable to resolve host").contains("IP address"))
         assertTrue(NodeAddress.explain(Kind.ELECTRUM, l, "java.net.ConnectException: Connection refused").contains("Check the port"))
         assertTrue(NodeAddress.explain(Kind.ELECTRUM, l, "Could not establish TLS with node.local:50002: Unexpected HTTP/1.1 answer").contains("node's RPC port"))
         assertTrue(NodeAddress.explain(Kind.ELECTRUM, l, "certificate changed").contains("don't accept"))

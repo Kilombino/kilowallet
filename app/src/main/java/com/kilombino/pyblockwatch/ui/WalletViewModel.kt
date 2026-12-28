@@ -1488,6 +1488,8 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                     com.kilombino.pyblockwatch.data.Scb.decode(it, com.kilombino.pyblockwatch.crypto.Bip32Priv.fromSeed(seed.entropy))
                 } ?: emptyList()
                 val r = com.kilombino.pyblockwatch.data.LndRescue(seed, channels)
+                // The result keeps public keys and paths only (LndRescue.Key): the seed goes now.
+                seed.entropy.fill(0)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val xbt = client(Chain.BLAKE2B)
                     val sha = client(Chain.SHA256)
@@ -1503,11 +1505,16 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun buildRescue(coins: List<com.kilombino.pyblockwatch.data.LndRescue.Coin>, toScript: ByteArray, amount: Long) =
+    /**
+     * The sweep of [coins], signed with the keys [keyOf] gives (derived again from the seed at the
+     * rescue; for the fee estimate any key: a signature has the same size).
+     */
+    private fun buildRescue(coins: List<com.kilombino.pyblockwatch.data.LndRescue.Coin>, toScript: ByteArray, amount: Long,
+                            keyOf: (com.kilombino.pyblockwatch.data.LndRescue.Key) -> java.math.BigInteger) =
         com.kilombino.pyblockwatch.crypto.TxBuilder.build(
             coins.map {
                 com.kilombino.pyblockwatch.crypto.TxBuilder.Input(
-                    it.txid, it.vout, it.value, it.key.privateKey, it.key.pubkey,
+                    it.txid, it.vout, it.value, keyOf(it.key), it.key.pubkey,
                     if (it.key.csv > 0) it.key.csv.toLong() else 0xfffffffdL, it.key.type,
                     witnessScript = it.key.witnessScript, witnessExtra = it.key.witnessExtra,
                 )
@@ -1519,20 +1526,29 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     /** Fee in sats for sweeping [coins] at [rate], from a real signature of the same shape. */
     fun rescueFee(coins: List<com.kilombino.pyblockwatch.data.LndRescue.Coin>, toAddress: String, rate: Double): Long? =
         runCatching {
-            val probe = buildRescue(coins, com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(toAddress), coins.sumOf { it.value })
+            val probe = buildRescue(coins, com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(toAddress), coins.sumOf { it.value }) { java.math.BigInteger.ONE }
             kotlin.math.ceil(probe.vbytes * rate.coerceIn(0.1, 1000.0)).toLong()
         }.getOrNull()
 
     /**
      * Replay the chosen closes on BLAKE2b, then sweep everything to [toAddress] in one
      * unified-sighash transaction. A replay the network refuses is reported and its outputs
-     * are left out of the sweep.
+     * are left out of the sweep. The keys come from [words] and [passphrase] again, read from the
+     * screen now (the reviewed result holds none), and must be the ones the scan found.
      */
-    fun rescueConfirm(toAddress: String, rate: Double, replay: Boolean) {
+    fun rescueConfirm(toAddress: String, rate: Double, replay: Boolean, words: List<String>, passphrase: String) {
         val res = (_rescue.value as? RescuePhase.Review)?.result ?: return
         com.kilombino.pyblockwatch.data.SpendGuard.launch(viewModelScope, "rescue") {
             runCatching {
                 val toScript = com.kilombino.pyblockwatch.crypto.Address.decodeToScriptPubKey(toAddress.trim())
+                require(words.any { it.isNotBlank() }) { "The seed words are no longer on screen: type them again and FIND BTC." }
+                _rescue.value = RescuePhase.Busy("deciphering the LND seed…")
+                val keys = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val seed = com.kilombino.pyblockwatch.crypto.Aezeed.decode(words, passphrase)
+                    try { com.kilombino.pyblockwatch.data.LndRescue(seed) } finally { seed.entropy.fill(0) }
+                }
+                // Every key the sweep may need is checked against the scan before anything is sent.
+                (res.coins + res.replays.flatMap { it.outputsToUs }).forEach { keys.privateKey(it.key) }
                 val ok = ArrayList<String>(); val errs = ArrayList<String>()
                 // Only what can be spent now: delayed channel outputs wait for their CSV.
                 val coins = ArrayList(res.spendable())
@@ -1561,10 +1577,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         _rescue.value = RescuePhase.Busy("signing and sending the sweep…")
                         val total = coins.sumOf { it.value }
-                        val probe = buildRescue(coins, toScript, total)
+                        val probe = buildRescue(coins, toScript, total, keys::privateKey)
                         val fee = kotlin.math.ceil(probe.vbytes * rate.coerceIn(0.1, 1000.0)).toLong()
                         require(total - fee > DUST_SATS) { "The coins found ($total sats) do not cover the fee ($fee sats)." }
-                        val signed = buildRescue(coins, toScript, total - fee)
+                        val signed = buildRescue(coins, toScript, total - fee, keys::privateKey)
                         val txid = xbt.broadcast(signed.rawHex)
                         _rescue.value = RescuePhase.Done(ok, errs, txid, total - fee,
                             pending.sumOf { it.value }, pending.maxOfOrNull { it.waitBlocks(res.tip) } ?: 0)

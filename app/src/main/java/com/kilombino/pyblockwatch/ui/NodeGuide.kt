@@ -84,23 +84,27 @@ internal fun NodeGuide(accent: Color, onClose: () -> Unit, startOs: Boolean = fa
                 SectionLabel("At home (same Wi-Fi)", accent)
                 Spacer(Modifier.height(6.dp))
                 if (!os) {
-                    Step(3, accent, "Open Fulcrum's app on the Umbrel and tap Connect: copy the local host and port (umbrel.local or the node's IP, port 50001).")
-                    NodeMockup(accent, "Connect", listOf("Host" to "umbrel.local", "Port" to "50001"))
+                    Step(3, accent, "For the host, use your Umbrel's IP address (e.g. 192.168.1.20: your router's list of devices shows it); umbrel.local is the alternative, but Android often can't resolve it. " +
+                        "For the port, open your Electrum server's app on the Umbrel and tap Connect: use the port your Electrum app on the Umbrel shows " +
+                        "(50001 for Fulcrum and the official Electrs, 50201 for Paul's Electrs Pruned, 50601 for Kilombino's Electrs Pruned).")
+                    NodeMockup(accent, "Connect", listOf("Host" to "192.168.1.20", "Port" to "50001"))
                 } else {
                     Step(3, accent, "Open Fulcrum › Interfaces › Electrum: copy the .local address with its SSL port (or use the node's IP).")
                     NodeMockup(accent, "Interfaces › Electrum", listOf("LAN" to "ssl://adjective-noun.local:50002"))
                 }
                 Step(4, accent, "In Kilowallet: Settings › Your node. Paste it (host:port, or the whole ssl://… or tcp://… line) or scan the QR, then tap CONNECT.")
-                KiloFieldMockup(accent, "umbrel.local:50001")
-                Text("It only works while the phone is on the same Wi-Fi as the node.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                KiloFieldMockup(accent, if (!os) "192.168.1.20:50001" else "ssl://adjective-noun.local:50002")
+                Text("At home you need neither Orbot nor the \"Connect to the server through Tor\" switch: an address on your home network always connects directly. " +
+                    "It only works while the phone is on the same Wi-Fi as the node.", style = MaterialTheme.typography.bodySmall, color = TextFaint)
             }
             Panel(accent = accent) {
                 SectionLabel("Away from home (recommended: Tor)", accent)
                 Spacer(Modifier.height(6.dp))
-                Step(3, accent, if (!os) "On the same Connect page, copy the Tor address: the server's .onion and its port (50001)."
+                Step(3, accent, if (!os) "On the same Connect page, copy the Tor address: the server's .onion and the port shown with it."
                     else "In Fulcrum › Interfaces › Electrum, copy the Tor address: the .onion with port 50001.")
                 NodeMockup(accent, if (!os) "Connect" else "Interfaces › Electrum", listOf("Tor" to "f3t2…k9qd.onion:50001"))
-                Step(4, accent, "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. Turn on \"Connect to the server through Tor\" in the same settings: Kilowallet has its own Tor (arm64 phones), so no Orbot is needed.")
+                Step(4, accent, "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. A .onion always goes through Kilowallet's own Tor (arm64 phones), so no Orbot is needed. " +
+                    "The \"Connect to the server through Tor\" switch is for away from home too: with it on, the other servers the app asks never see your address (an address on your home network still connects directly).")
                 KiloFieldMockup(accent, "f3t2…k9qd.onion:50001")
                 Text("Never open ports on your router for this: Tor reaches the node from anywhere without it.", style = MaterialTheme.typography.bodySmall, color = Warn)
             }
@@ -119,8 +123,9 @@ internal fun NodeGuide(accent: Color, onClose: () -> Unit, startOs: Boolean = fa
             Spacer(Modifier.height(6.dp))
             Problem("\"not on BLAKE2b\" or the wrong chain", "That server follows Spamcoin. Use the Electrum server of your Bitcoin BLAKE2b node.")
             Problem("A .onion doesn't answer", "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.")
-            Problem("SSL or not", "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (50001 on Umbrel and on a .onion). A mix-up shows as a closed or broken connection.")
-            Problem("umbrel.local or .local doesn't open", "The phone must be on the same Wi-Fi as the node. If the name still doesn't work, use the node's IP address, or its .onion.")
+            Problem("SSL or not", "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (the Umbrel's Electrum apps and most .onion addresses are plain: 50001, 50201, 50601). A mix-up shows as a closed or broken connection.")
+            Problem("umbrel.local or .local doesn't open", "Android often can't resolve .local names: use the node's IP address instead (e.g. 192.168.1.20:50001). The phone must be on the same Wi-Fi as the node.")
+            Problem("Nothing answers at home", "At home neither Orbot nor the Tor switch is needed. If Orbot's VPN (or another VPN) is on, turn it off: it blocks the way to your home network too. Check the port is the one your Electrum app on the node shows.")
             Problem("It connects but shows nothing", "The Electrum server is still indexing: it answers in full only once it has caught up with the chain.")
         }
         Spacer(Modifier.height(30.dp))

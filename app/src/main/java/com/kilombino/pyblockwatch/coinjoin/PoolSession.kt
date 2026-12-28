@@ -179,6 +179,12 @@ class PoolSession(private val env: Env, private val s: State) {
         var releaseTxid: String? = null,
         /** v6, held: confirmations of a spend of one of the round's coins other than the round (0 in the mempool), -1 none seen. */
         var conflictConfs: Int = -1,
+        /**
+         * One of our mixed outputs has gone out to the creator (handed in), acknowledged or not. Never cleared: an
+         * address the creator may have seen is never handed out again, even when the round then ends before the
+         * acknowledgment came ([keepsMixScripts]).
+         */
+        var outputSent: Boolean = false,
     ) {
         val poolId: String get() = terms.id
         /** What this seat is kept under on the phone: the pool's id, or with [seatId] for another seat in it. */
@@ -194,9 +200,9 @@ class PoolSession(private val env: Env, private val s: State) {
         val inHistory: Boolean get() = phase in setOf(Phase.CONFIRMED, Phase.ABORTED, Phase.REJECTED) || freedAt > 0
         /**
          * Our mixed addresses are still counted on (never handed out for anything else): a pool not ended, or one
-         * that ended after our outputs were handed in and acknowledged, since the creator has seen them.
+         * that ended after our outputs were handed in (acknowledged or not: [outputSent]), since the creator may have seen them.
          */
-        val keepsMixScripts: Boolean get() = !((phase == Phase.ABORTED || phase == Phase.REJECTED) && !postedOutput)
+        val keepsMixScripts: Boolean get() = !((phase == Phase.ABORTED || phase == Phase.REJECTED) && !postedOutput && !outputSent)
         /**
          * A round that wants the user's attention or the app's undivided time now (voting, closing, signing in its
          * window): the update prompt waits for it. Not one only holding signed coins after its time, nor a freed one.
@@ -272,6 +278,7 @@ class PoolSession(private val env: Env, private val s: State) {
             .also { if (freedAt > 0) it.put("freed_at", freedAt) }
             .also { if (releaseTxid != null) it.put("release_txid", releaseTxid) }
             .also { if (conflictConfs >= 0) it.put("conflict_confs", conflictConfs) }
+            .also { if (outputSent) it.put("output_sent", true) }
 
         companion object {
             private fun JSONObject.str(k: String): String? = optString(k).ifEmpty { null }
@@ -338,6 +345,8 @@ class PoolSession(private val env: Env, private val s: State) {
                     o.optInt("revotes"), o.map("last_msgs"), o.optInt("state_n"), o.optLong("signed_at"), o.optInt("confs"),
                     o.optLong("freed_at"),
                     o.str("release_txid"), o.optInt("conflict_confs", -1),
+                    // Not kept before 1.8.4: those rounds count on posted_output alone, as before.
+                    o.optBoolean("output_sent"),
                 )
             }
         }
@@ -1225,6 +1234,7 @@ class PoolSession(private val env: Env, private val s: State) {
                 else synchronized(this) {
                     outputScheduled -= i
                     if (s.phase == Phase.CLOSING && !s.postedOutput && i !in s.handedIn) {
+                        s.outputSent = true; save()
                         val ok = if (terms.v3) handInOutput(i)
                             else channel(JSONObject().put("type", "output").put("script", s.mixScript.toHex()))
                         if (ok) {
@@ -1847,6 +1857,8 @@ class PoolSession(private val env: Env, private val s: State) {
             seq = s.closeSeq
             val sig = s.outSigs.getOrNull(i); val round = s.roundId; val prefix = s.blindPrefixes.getOrNull(i)
             if (sig == null || round == null || prefix == null) { outputScheduled -= i; return }
+            // Out to the creator from now on: reserved for good, whatever becomes of the round or the acknowledgment.
+            if (!s.outputSent) { s.outputSent = true; save() }
             listOf(round, s.mixScripts[i].toHex(), prefix, sig)
         }
         val ok = handInOutputV6(job[0], job[1], job[2], job[3])

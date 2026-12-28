@@ -171,7 +171,9 @@ fun YourNodePanel(vm: WalletViewModel, accent: Color, onChanged: () -> Unit = {}
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = when { ok -> Good; busy -> TextFaint; else -> Bad }) }
         // Orbot (VPN mode) or another VPN: not needed, and Tor inside Tor is what usually fails.
-        if (vpnActive(ctx)) Text("A VPN is on (Orbot or another). Kilowallet doesn't need it: it has its own Tor for .onion addresses, " +
+        if (vpnActive(ctx)) Text(if (p != null && com.kilombino.pyblockwatch.chain.ElectrumClient.isLocal(p.host))
+                "A VPN is on (Orbot or another). An address on your home network doesn't need it, and the VPN can block the way to it: if the node doesn't answer, turn the VPN off."
+            else "A VPN is on (Orbot or another). Kilowallet doesn't need it: it has its own Tor for .onion addresses, " +
             "and Tor inside Tor (Orbot's VPN with a .onion) often fails. If the node doesn't answer, try with it off.",
             style = MaterialTheme.typography.bodySmall, color = Warn)
         Spacer(Modifier.height(4.dp))
