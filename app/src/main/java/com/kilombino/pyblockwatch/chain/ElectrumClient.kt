@@ -116,7 +116,8 @@ class ElectrumClient(
         /**
          * "Connect to the server through Tor": every Electrum server (the user's, the default one and the
          * spamchain's public ones) is reached through Tor, so it never sees this phone's address. TLS and
-         * the pin stay as they are. A .onion always goes through Tor, whatever this says.
+         * the pin stay as they are. A .onion always goes through Tor, whatever this says; a server on the
+         * user's own network ([isLocal]: 192.168.x.x, umbrel.local…) never does.
          */
         @Volatile var throughTor: Boolean = false
 
@@ -124,10 +125,43 @@ class ElectrumClient(
         private val plainOnions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
         fun isOnion(host: String): Boolean = host.trim().lowercase().trimEnd('.').endsWith(".onion")
+
+        /**
+         * A host on the user's own network: localhost, a one-word name, *.local (mDNS), *.lan,
+         * *.home.arpa, a private or link-local IPv4 (10/8, 127/8, 172.16/12, 192.168/16, 169.254/16)
+         * or IPv6 (::1, fc00::/7, fe80::/10). Such a host is always reached directly: Tor (the app's
+         * or Orbot's) can't reach the user's home network, so with "through Tor" on it used to fail
+         * with "SOCKS server general failure". 100.64/10 (carrier NAT, Tailscale) is not local here.
+         */
+        fun isLocal(host: String): Boolean {
+            val h = host.trim().lowercase().trimEnd('.').removePrefix("[").removeSuffix("]").substringBefore('%')
+            if (h.isEmpty() || isOnion(h)) return false
+            if (h == "localhost" || h.endsWith(".localhost")) return true
+            if (h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
+            if (':' in h) {
+                if (h == "::1") return true
+                // An IPv4 address mapped into IPv6 (::ffff:192.168.1.20).
+                if (h.startsWith("::ffff:") && '.' in h) return isLocal(h.removePrefix("::ffff:"))
+                val first = h.substringBefore(':')
+                if (first.length != 4 || first.any { it !in '0'..'9' && it !in 'a'..'f' }) return false
+                val v = first.toInt(16)
+                return v and 0xfe00 == 0xfc00 || v and 0xffc0 == 0xfe80
+            }
+            val parts = h.split('.')
+            if (parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all(Char::isDigit) }) {
+                val (a, b) = parts.map { it.toInt() }.also { o -> if (o.any { it > 255 }) return false }
+                return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254)
+            }
+            // A one-word name (the router's DNS for the home network: "umbrel", "start9").
+            return '.' !in h && h.any { it.isLetter() }
+        }
     }
 
-    /** Whether this connection goes through Tor. */
-    private val viaTor: Boolean get() = isOnion(endpoint.host) || throughTor
+    /**
+     * Whether this connection goes through Tor: a .onion always; any other server with
+     * [throughTor], except one on the user's own network ([isLocal]), which Tor can't reach.
+     */
+    private val viaTor: Boolean get() = isOnion(endpoint.host) || (throughTor && !isLocal(endpoint.host))
     private val readTimeout: Int get() = if (viaTor) TOR_READ_TIMEOUT_MS else READ_TIMEOUT_MS
 
     private var socket: Socket? = null
@@ -259,16 +293,6 @@ class ElectrumClient(
         writer = BufferedWriter(OutputStreamWriter(raw.outputStream, Charsets.UTF_8))
         negotiate()
         if (isOnion(endpoint.host)) plainOnions.add("${endpoint.host}:${endpoint.port}")
-    }
-
-    /** A private-network address (192.168.x.x, 10.x, 172.16–31.x, localhost, *.local, fd00::/8). */
-    private fun isLocal(host: String): Boolean {
-        val h = host.lowercase().trim('[', ']')
-        if (h == "localhost" || h.endsWith(".local") || h.startsWith("127.")) return true
-        if (h.startsWith("10.") || h.startsWith("192.168.")) return true
-        if (h.startsWith("172.")) h.split('.').getOrNull(1)?.toIntOrNull()?.let { if (it in 16..31) return true }
-        if (h.startsWith("fd") || h.startsWith("fe80:")) return true
-        return false
     }
 
     /**

@@ -1323,6 +1323,8 @@ internal fun SettingsPanel(
                             "Tor runs on ARM phones (arm64) only: on this one a .onion server can't be reached, and this stays off."
                             else "The server (yours, the default one, and the spamchain's public ones) never sees this phone's address. " +
                                 "TLS and the pinned certificate stay as they are. Slower; if Tor doesn't start, nothing is sent without it.")
+                        if (com.kilombino.pyblockwatch.chain.Tor.available)
+                            Explain("A server on your home network (192.168.x.x, umbrel.local…) always connects directly: Tor can't reach it, and it doesn't need it.")
                         if (chain == Chain.BLAKE2B && com.kilombino.pyblockwatch.chain.Tor.available)
                             Explain("Lightning's lookups at mempool.kilombino.com follow this switch too: on, they start Tor and go through it.")
                     }

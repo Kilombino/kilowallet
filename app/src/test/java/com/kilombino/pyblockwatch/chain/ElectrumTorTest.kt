@@ -30,7 +30,7 @@ class ElectrumTorTest {
         try { onion.connect(); fail() } catch (e: ElectrumException) { assertTrue(e.message!!.contains("needs Tor")) }
         // A clearnet server with "through Tor" on is not reached directly instead.
         ElectrumClient.throughTor = true
-        val clear = ElectrumClient(NodeEndpoint("127.0.0.1", 9, true), null)
+        val clear = ElectrumClient(NodeEndpoint("203.0.113.9", 9, true), null)
         try { clear.connect(); fail() } catch (e: ElectrumException) { assertTrue(e.message!!.contains("nothing was sent without it")) }
     }
 

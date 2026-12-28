@@ -697,14 +697,14 @@ class I18nTest {
             "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.",
             "Install Fulcrum for it and wait until it has indexed the whole chain.",
             "At home (same Wi-Fi)",
-            "Open Fulcrum's app on the Umbrel and tap Connect: copy the local host and port (umbrel.local or the node's IP, port 50001).",
+            "For the host, use your Umbrel's IP address (e.g. 192.168.1.20: your router's list of devices shows it); umbrel.local is the alternative, but Android often can't resolve it. For the port, open your Electrum server's app on the Umbrel and tap Connect: use the port your Electrum app on the Umbrel shows (50001 for Fulcrum and the official Electrs, 50201 for Paul's Electrs Pruned, 50601 for Kilombino's Electrs Pruned).",
             "Open Fulcrum › Interfaces › Electrum: copy the .local address with its SSL port (or use the node's IP).",
             "In Kilowallet: Settings › Your node. Paste it (host:port, or the whole ssl://… or tcp://… line) or scan the QR, then tap CONNECT.",
-            "It only works while the phone is on the same Wi-Fi as the node.",
+            "At home you need neither Orbot nor the \"Connect to the server through Tor\" switch: an address on your home network always connects directly. It only works while the phone is on the same Wi-Fi as the node.",
             "Away from home (recommended: Tor)",
-            "On the same Connect page, copy the Tor address: the server's .onion and its port (50001).",
+            "On the same Connect page, copy the Tor address: the server's .onion and the port shown with it.",
             "In Fulcrum › Interfaces › Electrum, copy the Tor address: the .onion with port 50001.",
-            "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. Turn on \"Connect to the server through Tor\" in the same settings: Kilowallet has its own Tor (arm64 phones), so no Orbot is needed.",
+            "In Kilowallet: Settings › Your node, paste the .onion address and tap CONNECT. A .onion always goes through Kilowallet's own Tor (arm64 phones), so no Orbot is needed. The \"Connect to the server through Tor\" switch is for away from home too: with it on, the other servers the app asks never see your address (an address on your home network still connects directly).",
             "Never open ports on your router for this: Tor reaches the node from anywhere without it.",
             "It worked when it says ✓ Connected to your Electrum server: the wallet then looks at everything again from your node. The line \"Now:\" shows which server is in use.",
             "Without an Electrum server: the node's RPC",
@@ -716,9 +716,11 @@ class I18nTest {
             "A .onion doesn't answer",
             "Kilowallet has its own Tor: Orbot isn't needed. Turn off Orbot's VPN (Tor inside Tor often fails) and give the first connection a minute.",
             "SSL or not",
-            "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (50001 on Umbrel and on a .onion). A mix-up shows as a closed or broken connection.",
+            "Use the port that matches: ssl:// with the SSL port, tcp:// with the plain one (the Umbrel's Electrum apps and most .onion addresses are plain: 50001, 50201, 50601). A mix-up shows as a closed or broken connection.",
             "umbrel.local or .local doesn't open",
-            "The phone must be on the same Wi-Fi as the node. If the name still doesn't work, use the node's IP address, or its .onion.",
+            "Android often can't resolve .local names: use the node's IP address instead (e.g. 192.168.1.20:50001). The phone must be on the same Wi-Fi as the node.",
+            "Nothing answers at home",
+            "At home neither Orbot nor the Tor switch is needed. If Orbot's VPN (or another VPN) is on, turn it off: it blocks the way to your home network too. Check the port is the one your Electrum app on the node shows.",
             "It connects but shows nothing",
             "The Electrum server is still indexing: it answers in full only once it has caught up with the chain.",
             "copy this",
@@ -727,6 +729,29 @@ class I18nTest {
             val o = JSONObject(File(dir, "$l.json").readText())
             keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
         }
+    }
+
+    /** 1.8.4: a server on the home network goes direct (never through Tor), the .local hint, the LND rescue's checks: every language. */
+    @Test fun homeNetworkAndRescue184Texts() {
+        val keys = listOf(
+            "Android often can't resolve .local names: use the node's IP address (e.g. 192.168.1.20) instead. The phone must be on the same Wi-Fi as the node.",
+            "{0} did not answer in time. Is the node on, and is this phone on the same Wi-Fi? If Orbot's VPN (or another VPN) is on, turn it off: it can block the way to your home network.",
+            "A VPN is on (Orbot or another). An address on your home network doesn't need it, and the VPN can block the way to it: if the node doesn't answer, turn the VPN off.",
+            "A server on your home network (192.168.x.x, umbrel.local…) always connects directly: Tor can't reach it, and it doesn't need it.",
+            "These seed words are not the ones the scan used: type them again and FIND BTC.",
+            "The seed words are no longer on screen: type them again and FIND BTC.",
+            "Could not read {0}… on the SHA-256 chain to check a close ({1}). Try again later.",
+            "{0}… has no output {1} on the SHA-256 chain.",
+            "Could not ask the BLAKE2b server whether a close is already there ({0}). Nothing was offered; try again later.")
+        for (l in I18n.LANGUAGES.map { it.first }.filter { it != I18n.EN }) {
+            val o = JSONObject(File(dir, "$l.json").readText())
+            keys.forEach { k -> assertTrue("$l lacks \"$k\"", o.has(k) && o.getString(k) != k) }
+        }
+        I18n.lang.value = I18n.ES
+        assertEquals("192.168.1.20:50001 no respondió a tiempo. ¿Está el nodo encendido y este móvil en la misma wifi? Si tienes activada la VPN de Orbot (u otra VPN), apágala: puede bloquear el camino a tu red de casa.",
+            I18n.tr("192.168.1.20:50001 did not answer in time. Is the node on, and is this phone on the same Wi-Fi? If Orbot's VPN (or another VPN) is on, turn it off: it can block the way to your home network."))
+        assertEquals("No se pudo leer aabbccdd… en la cadena SHA-256 para comprobar un cierre (timeout). Inténtalo más tarde.",
+            I18n.tr("Could not read aabbccdd… on the SHA-256 chain to check a close (timeout). Try again later."))
     }
 
     /** 1.8.1: channel liquidity (reserves, max per payment), Spamcoin wording and the converter, in every language. */
