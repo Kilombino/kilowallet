@@ -1,6 +1,7 @@
 package com.kilombino.pyblockwatch.data
 
 import com.kilombino.pyblockwatch.chain.ElectrumClient
+import com.kilombino.pyblockwatch.chain.OtherChain
 import com.kilombino.pyblockwatch.crypto.Address
 import com.kilombino.pyblockwatch.crypto.Aezeed
 import com.kilombino.pyblockwatch.crypto.Bech32
@@ -32,10 +33,16 @@ import java.math.BigInteger
  */
 class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emptyList()) {
 
-    /** A key and how to spend what it holds: a plain address, or a P2WSH script with a CSV. */
+    /**
+     * A key and how to spend what it holds: a plain address, or a P2WSH script with a CSV. It holds
+     * no private key: only where it comes from ([keyPath], and for our to_local the commitment point
+     * [tweak] that tweaks it), so a scan's result kept on screen while the user reviews it carries
+     * nothing that spends. [privateKey] derives it again from the seed when signing.
+     */
     class Key(
-        val path: String, val type: ScriptType, val privateKey: BigInteger, val pubkey: ByteArray,
+        val path: String, val type: ScriptType, val pubkey: ByteArray,
         val witnessScript: ByteArray? = null, val witnessExtra: List<ByteArray> = emptyList(), val csv: Int = 0,
+        val keyPath: String = path, val tweak: ByteArray? = null,
     ) {
         val script: ByteArray get() = witnessScript?.let { LnKeys.p2wsh(it) } ?: Address.scriptPubKey(pubkey, type)
         val address: String get() = witnessScript?.let { Bech32.encodeSegwit("bc", 0, script.copyOfRange(2, 34)) }
@@ -80,6 +87,18 @@ class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emp
     private val root = Bip32Priv.fromSeed(seed.entropy)
     private fun node(path: String) = Bip32Priv.derivePath(root, path)
 
+    /**
+     * The private key of [k], derived again from this seed. Throws when it isn't the seed [k] was
+     * found with (the words were changed between the scan and the rescue): nothing is signed then.
+     */
+    fun privateKey(k: Key): BigInteger {
+        val n = node(k.keyPath)
+        val priv = k.tweak?.let { LnKeys.tweakPriv(n.key, n.publicKey(), it) } ?: n.key
+        val pub = k.tweak?.let { LnKeys.tweakPub(n.publicKey(), it) } ?: n.publicKey()
+        check(pub.contentEquals(k.pubkey)) { "These seed words are not the ones the scan used: type them again and FIND BTC." }
+        return priv
+    }
+
     private val branches = listOf(
         "m/84'/0'/0'/0" to ScriptType.P2WPKH, "m/84'/0'/0'/1" to ScriptType.P2WPKH,
         "m/49'/0'/0'/0" to ScriptType.P2SH_P2WPKH, "m/49'/0'/0'/1" to ScriptType.P2SH_P2WPKH,
@@ -90,9 +109,9 @@ class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emp
     /** Keys at index [i] of a branch: the plain one, and for payment keys the anchor P2WSH too. */
     private fun keysAt(base: String, type: ScriptType, i: Int): List<Key> {
         val n = Bip32Priv.deriveChild(node(base), i)
-        val plain = Key("$base/$i", type, n.key, n.publicKey())
+        val plain = Key("$base/$i", type, n.publicKey())
         if (!base.startsWith("m/1017'/0'/3'")) return listOf(plain)
-        return listOf(plain, Key("$base/$i", type, n.key, n.publicKey(),
+        return listOf(plain, Key("$base/$i", type, n.publicKey(),
             witnessScript = LnKeys.toRemoteAnchorScript(n.publicKey()), csv = 1))
     }
 
@@ -153,7 +172,10 @@ class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emp
             val raw = runCatching { sha.transaction(txid) }.getOrNull() ?: return
             val tx = runCatching { TxParse.parse(raw) }.getOrNull() ?: return
             if (!TxParse.spendsChannelFunding(tx)) return
-            if (runCatching { xbt.transaction(txid) }.isSuccess) return // already on BLAKE2b
+            // Replayable only while every coin it spends is still unspent on BLAKE2b: already
+            // closed there (this close or another), there is nothing to replay. Asked the one
+            // fail-closed way (OtherChain): a server that can't tell stops the scan, never "not there".
+            if (!replayable(tx, sha, xbt)) return
             val forced = TxParse.isCommitment(tx)
             val toUs = ourOutputs(txid, tx)
             if (toUs.isNotEmpty()) replays += Replay(txid, raw, forced, toUs)
@@ -196,6 +218,28 @@ class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emp
         return Result(coins.values.toList(), replays, statuses, unmatchedForce, used, scanned, tip)
     }
 
+    /**
+     * Whether every input of the SHA-256 transaction [tx] is unspent on BLAKE2b ([xbt]): the coins
+     * it spends are read from the SHA-256 chain ([sha], where it is), then looked for on BLAKE2b
+     * with [OtherChain.unspentOn]. Throws when either chain can't tell.
+     */
+    private fun replayable(tx: TxParse.Tx, sha: ElectrumClient, xbt: ElectrumClient): Boolean =
+        replayable(tx, { txid, vout -> TxParse.parse(sha.transaction(txid)).outputs.getOrNull(vout) }, OtherChain.Lookup.of(xbt))
+
+    /** [replayable] with the SHA-256 chain's outputs read by [prevOut] (txid, vout), and BLAKE2b asked through [xbt]. */
+    internal fun replayable(tx: TxParse.Tx, prevOut: (String, Int) -> TxParse.Out?, xbt: OtherChain.Lookup): Boolean {
+        val spent = tx.inputs.map { i ->
+            val o = try { prevOut(i.txid, i.vout) } catch (e: Exception) {
+                throw IllegalStateException("Could not read ${i.txid.take(8)}… on the SHA-256 chain to check a close (${e.message}). Try again later.", e)
+            } ?: throw IllegalStateException("${i.txid.take(8)}… has no output ${i.vout} on the SHA-256 chain.")
+            OtherChain.Coin(i.txid, i.vout, o.value, o.scriptPubKey)
+        }
+        val unspent = try { OtherChain.unspentOn(xbt, spent) } catch (e: Exception) {
+            throw IllegalStateException("Could not ask the BLAKE2b server whether a close is already there (${e.message}). Nothing was offered; try again later.", e)
+        }
+        return spent.all { it.outpoint in unspent }
+    }
+
     /** Our to_local key in the commitment [tx] of channel [c], if it is our commitment. */
     private fun toLocalKey(c: Scb.Channel, tx: TxParse.Tx): Key? = runCatching {
         val pay = node("m/1017'/0'/3'/0/${c.localKeyIndex[3]}").publicKey()
@@ -204,11 +248,12 @@ class LndRescue(seed: Aezeed.Seed, private val channels: List<Scb.Channel> = emp
         val multisig = node("m/1017'/0'/0'/0/${c.localKeyIndex[0]}").publicKey()
         val revRoot = LnKeys.ecdh(node("m/1017'/0'/5'/0/${c.shaChainIndex}").key, multisig)
         val cp = LnKeys.commitmentPoint(LnKeys.commitmentSecret(revRoot, state))
-        val delay = node("m/1017'/0'/4'/0/${c.localKeyIndex[4]}")
+        val delayPath = "m/1017'/0'/4'/0/${c.localKeyIndex[4]}"
+        val delay = node(delayPath)
         val delayed = LnKeys.tweakPub(delay.publicKey(), cp)
         val script = LnKeys.toLocalScript(c.localCsvDelay, delayed, LnKeys.revocationPub(c.remoteRevocation, cp))
-        Key("to_local ${c.shortChannelId} state $state", ScriptType.P2WPKH,
-            LnKeys.tweakPriv(delay.key, delay.publicKey(), cp), delayed,
-            witnessScript = script, witnessExtra = listOf(ByteArray(0)), csv = c.localCsvDelay)
+        Key("to_local ${c.shortChannelId} state $state", ScriptType.P2WPKH, delayed,
+            witnessScript = script, witnessExtra = listOf(ByteArray(0)), csv = c.localCsvDelay,
+            keyPath = delayPath, tweak = cp)
     }.getOrNull()
 }

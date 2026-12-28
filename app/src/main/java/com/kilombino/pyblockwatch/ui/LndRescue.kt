@@ -166,7 +166,7 @@ fun LndRescuePanel(vm: WalletViewModel, accent: Color) {
                 RowLine2("Network fee", fee?.let { "${groupSats(it)} sats" } ?: "—", accent)
                 RowLine2("You receive", fee?.let { "${groupSats(total - it)} sats" } ?: "—", Good)
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { vm.rescueConfirm(dest, feeRate.toDoubleOrNull() ?: 2.0, replay) },
+                Button(onClick = { vm.rescueConfirm(dest, feeRate.toDoubleOrNull() ?: 2.0, replay, words.trim().lowercase().split(Regex("\\s+")), passphrase) },
                     enabled = (coins.isNotEmpty() && fee != null && total - fee > 294) || (replay && r.replays.isNotEmpty()),
                     colors = ButtonDefaults.buttonColors(containerColor = Warn, contentColor = Ink),
                     shape = PillShape, modifier = Modifier.fillMaxWidth(),
