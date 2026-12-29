@@ -3135,5 +3135,6 @@
 "{0} saved swap(s) can't be read now: this device's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} gespeicherte(r) Swap(s) gerade nicht lesbar: Der Schlüsselspeicher des Geräts hat ihre Geheimnisse verweigert. Sie bleiben, wie sie sind; öffne die App später erneut. Hält es an, setze weder die App noch ihre Daten zurück.",
 "Could not save the swap on this device. Nothing was paid.": "Der Swap konnte auf diesem Gerät nicht gespeichert werden. Es wurde nichts bezahlt.",
 "The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "Die Geheimnisse des Swaps ließen sich nicht aus dem Schlüsselspeicher zurücklesen. Es wurde nichts bezahlt.",
-"The swap's secrets are not safely saved on this device: not paid.": "Die Geheimnisse des Swaps sind auf diesem Gerät nicht sicher gespeichert: nicht bezahlt."
+"The swap's secrets are not safely saved on this device: not paid.": "Die Geheimnisse des Swaps sind auf diesem Gerät nicht sicher gespeichert: nicht bezahlt.",
+"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} Bestätigungen. Warte, bis beide Nodes es festschreiben; der Kanal funktioniert inzwischen."
 }

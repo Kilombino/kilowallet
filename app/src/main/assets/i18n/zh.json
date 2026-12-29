@@ -3124,5 +3124,6 @@
 "{0} saved swap(s) can't be read now: this device's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} 个已保存的兑换现在无法读取：设备的密钥库拒绝了它们的密钥。它们原样保留；请稍后再打开应用。如果一直这样，不要重置应用或清除其数据。",
 "Could not save the swap on this device. Nothing was paid.": "无法在这台设备上保存该兑换。没有支付任何东西。",
 "The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "无法从设备密钥库读回该兑换的密钥。没有支付任何东西。",
-"The swap's secrets are not safely saved on this device: not paid.": "该兑换的密钥没有安全地保存在这台设备上：未支付。"
+"The swap's secrets are not safely saved on this device: not paid.": "该兑换的密钥没有安全地保存在这台设备上：未支付。",
+"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} 次确认。正在等待双方节点锁定；在此期间通道照常工作。"
 }

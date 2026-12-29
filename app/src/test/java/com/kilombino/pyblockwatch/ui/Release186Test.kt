@@ -34,6 +34,8 @@ class Release186Test {
         assertEquals("Waiting for its first confirmation. The channel works meanwhile.", spliceLines(sp, null).second)
         assertFalse(spliceUnconfirmed(sp, 3))
         assertEquals("3/6 confirmations. The channel works meanwhile.", spliceLines(sp, 3).second)
+        // The report's case later on: deeper than this node's depth, not locked in yet.
+        assertEquals("17 confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.", spliceLines(sp, 17).second)
         assertEquals("Resizing+748816→1348816sats", spliceLines(sp, 3).first.filter { it.isLetterOrDigit() || it in "+→" })
         // Locked in by this node, the other one not yet: said so, whatever the count.
         assertEquals("Confirmed. Waiting for the other node to lock it in (it may wait for more confirmations).",

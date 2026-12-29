@@ -1455,6 +1455,8 @@ internal fun spliceLines(sp: Lnd.Splice, onChain: Int?): Pair<String, String> {
         sp.state == "negotiating" -> "Being agreed with the other node…"
         sp.state == "signed" -> "Signed, about to go out…"
         confs == 0 -> "Waiting for its first confirmation. The channel works meanwhile."
+        // Deep enough, not locked in yet (the other node may want more for coins added): no "17/6".
+        sp.lockDepth in 1..confs -> "$confs confirmations. Waiting for both nodes to lock it in; the channel works meanwhile."
         sp.lockDepth > 0 -> "$confs/${sp.lockDepth} confirmations. The channel works meanwhile."
         else -> "$confs confirmations. The channel works meanwhile."
     }
