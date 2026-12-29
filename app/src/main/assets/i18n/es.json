@@ -3160,11 +3160,11 @@
 "Waiting for its first confirmation. The channel works meanwhile.": "Esperando su primera confirmación. Mientras, el canal funciona.",
 "{0}/{1} confirmations. The channel works meanwhile.": "{0}/{1} confirmaciones. Mientras, el canal funciona.",
 "{0} confirmations. The channel works meanwhile.": "{0} confirmaciones. Mientras, el canal funciona.",
-"{0} saved swap(s) can't be read now: this phone's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} swap(s) guardado(s) no se pueden leer ahora: el almacén de claves del teléfono rechazó sus secretos. Se conservan tal cual; vuelve a abrir la app más tarde. Si sigue así, no restablezcas la app ni borres sus datos.",
 "This invoice is already being paid from this wallet, and isn't locked yet. Don't pay it again: this says so by itself once it is locked, or why not.": "Esta factura ya se está pagando desde este monedero y aún no está bloqueada. No la pagues otra vez: esto lo dirá solo cuando quede bloqueada, o por qué no.",
-"Could not save the swap on this phone. Nothing was paid.": "No se pudo guardar el swap en este teléfono. No se pagó nada.",
-"The swap's secrets could not be read back from this phone's keystore. Nothing was paid.": "Los secretos del swap no se pudieron releer del almacén de claves del teléfono. No se pagó nada.",
-"The swap's secrets are not safely saved on this phone: not paid.": "Los secretos del swap no están guardados con seguridad en este teléfono: no se paga.",
 "the time to sign is over: nothing was signed": "se acabó el tiempo para firmar: no se firmó nada",
-"the transaction changed since you checked it: nothing was signed": "la transacción cambió desde que la revisaste: no se firmó nada"
+"the transaction changed since you checked it: nothing was signed": "la transacción cambió desde que la revisaste: no se firmó nada",
+"{0} saved swap(s) can't be read now: this device's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} swap(s) guardado(s) no se pueden leer ahora: el almacén de claves del dispositivo rechazó sus secretos. Se conservan tal cual; vuelve a abrir la app más tarde. Si sigue así, no restablezcas la app ni borres sus datos.",
+"Could not save the swap on this device. Nothing was paid.": "No se pudo guardar el swap en este dispositivo. No se pagó nada.",
+"The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "Los secretos del swap no se pudieron releer del almacén de claves del dispositivo. No se pagó nada.",
+"The swap's secrets are not safely saved on this device: not paid.": "Los secretos del swap no están guardados con seguridad en este dispositivo: no se paga."
 }

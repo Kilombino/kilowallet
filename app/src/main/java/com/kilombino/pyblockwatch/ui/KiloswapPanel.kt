@@ -69,7 +69,7 @@ internal fun KiloswapPanel(vm: WalletViewModel, accent: Color, s: Lightning.Stat
         // Swaps under way are always shown, folded or not.
         swaps.filter { it.open || System.currentTimeMillis() / 1000 - it.created < 86400 }.forEach { w -> SwapRow(w, accent) }
         val unreadable by KiloswapRunner.unreadable.collectAsState()
-        if (unreadable.isNotEmpty()) Text("${unreadable.size} saved swap(s) can't be read now: this phone's keystore refused their secrets. " +
+        if (unreadable.isNotEmpty()) Text("${unreadable.size} saved swap(s) can't be read now: this device's keystore refused their secrets. " +
             "They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.",
             style = MaterialTheme.typography.bodySmall, color = Warn)
         if (!open) return@Panel

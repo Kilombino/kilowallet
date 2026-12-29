@@ -3118,11 +3118,11 @@
 "Waiting for its first confirmation. The channel works meanwhile.": "正在等待第一次确认。在此期间通道照常工作。",
 "{0}/{1} confirmations. The channel works meanwhile.": "{0}/{1} 次确认。在此期间通道照常工作。",
 "{0} confirmations. The channel works meanwhile.": "{0} 次确认。在此期间通道照常工作。",
-"{0} saved swap(s) can't be read now: this phone's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} 个已保存的兑换现在无法读取：手机的密钥库拒绝了它们的密钥。它们原样保留；请稍后再打开应用。如果一直这样，不要重置应用或清除其数据。",
 "This invoice is already being paid from this wallet, and isn't locked yet. Don't pay it again: this says so by itself once it is locked, or why not.": "这张发票已经在用本钱包支付，尚未锁定。不要再付一次：锁定后这里会自动显示，或者说明为什么没锁定。",
-"Could not save the swap on this phone. Nothing was paid.": "无法在这部手机上保存该兑换。没有支付任何东西。",
-"The swap's secrets could not be read back from this phone's keystore. Nothing was paid.": "无法从手机密钥库读回该兑换的密钥。没有支付任何东西。",
-"The swap's secrets are not safely saved on this phone: not paid.": "该兑换的密钥没有安全地保存在这部手机上：未支付。",
 "the time to sign is over: nothing was signed": "签名时间已过：没有签任何东西",
-"the transaction changed since you checked it: nothing was signed": "自你检查以来交易已改变：没有签任何东西"
+"the transaction changed since you checked it: nothing was signed": "自你检查以来交易已改变：没有签任何东西",
+"{0} saved swap(s) can't be read now: this device's keystore refused their secrets. They are kept as they are; open the app again later. If it lasts, don't reset the app or its data.": "{0} 个已保存的兑换现在无法读取：设备的密钥库拒绝了它们的密钥。它们原样保留；请稍后再打开应用。如果一直这样，不要重置应用或清除其数据。",
+"Could not save the swap on this device. Nothing was paid.": "无法在这台设备上保存该兑换。没有支付任何东西。",
+"The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "无法从设备密钥库读回该兑换的密钥。没有支付任何东西。",
+"The swap's secrets are not safely saved on this device: not paid.": "该兑换的密钥没有安全地保存在这台设备上：未支付。"
 }

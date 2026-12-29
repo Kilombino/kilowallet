@@ -74,8 +74,8 @@ object KiloswapRunner {
      */
     fun save(ctx: Context, s: Kiloswap.Swap) {
         val o = s.toJson().put("secret", seal(s.preimage + ":" + s.claimKey))
-        check(prefs(ctx).edit().putString(s.id, o.toString()).commit()) { "Could not save the swap on this phone. Nothing was paid." }
-        check(secretsKept(ctx, s)) { "The swap's secrets could not be read back from this phone's keystore. Nothing was paid." }
+        check(prefs(ctx).edit().putString(s.id, o.toString()).commit()) { "Could not save the swap on this device. Nothing was paid." }
+        check(secretsKept(ctx, s)) { "The swap's secrets could not be read back from this device's keystore. Nothing was paid." }
         _swaps.value = (_swaps.value.filter { it.id != s.id } + s).sortedByDescending { it.created }
     }
 
@@ -173,7 +173,7 @@ object KiloswapRunner {
         val app = ctx.applicationContext
         // The secrets must be on disk, as they are here, before a single sat goes out: without them
         // a restart could not claim the coins the payment makes Kiloswap lock.
-        check(secretsKept(app, s)) { "The swap's secrets are not safely saved on this phone: not paid." }
+        check(secretsKept(app, s)) { "The swap's secrets are not safely saved on this device: not paid." }
         val paid = s.copy(phase = Kiloswap.Phase.PAID, note = null)
         save(app, paid)
         scope.launch {
