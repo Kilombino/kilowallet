@@ -50,7 +50,8 @@ object CoinjoinHub {
         val a = JSONArray(); sessions.values.forEach { a.put(it.state.toJson()) }
         val e = prefs(ctx).edit().putString(KEY_SESSIONS, a.toString())
         // Kilojoin v6: a pool this phone runs acknowledges votes and outputs only once they are kept: on disk first.
-        if (sessions.values.any { it.state.creator && it.state.terms.v6 && !it.done }) e.commit() else e.apply()
+        // So is a v6 member's own signature: once the relay may have it, the coins stay reserved even after a crash.
+        if (sessions.values.any { it.state.terms.v6 && !it.done && (it.state.creator || it.state.signedAt > 0) }) e.commit() else e.apply()
         // Keys kept for rounds on their own: only while the round is live and still on its own.
         AutoKeyVault.keepOnly(ctx, sessions.values.filter { !it.done && it.autoKeys != null }.map { it.state.key }.toSet())
         _states.value = sessions.values.map { it.state }.sortedByDescending { it.created }

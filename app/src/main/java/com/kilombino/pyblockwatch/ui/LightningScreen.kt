@@ -323,17 +323,8 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
             Text(p.peer.take(16) + "…  " + street(groupSats(p.capacity)) + " sats", style = MaterialTheme.typography.bodySmall, color = TextMain)
             Text("opening" + (if (p.confirmationsLeft > 0) " · ${p.confirmationsLeft} confirmations left" else " · waiting for the first confirmation"),
                 style = MaterialTheme.typography.bodySmall, color = Warn)
-            Row {
-                TextButton(onClick = { showTx = "Funding transaction" to p.point.substringBefore(':') },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("VIEW FUNDING TX", color = accent, style = MaterialTheme.typography.labelSmall)
-                }
-                Spacer(Modifier.width(16.dp))
-                TextButton(onClick = { bumping = p.point.substringBefore(':') to null },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("SPEED UP", color = accent, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+            CardActions(accent, listOf("VIEW FUNDING TX" to { showTx = "Funding transaction" to p.point.substringBefore(':') },
+                "SPEED UP" to { bumping = p.point.substringBefore(':') to null }))
         }
         s.channels.forEach { c ->
             Spacer(Modifier.height(6.dp))
@@ -359,38 +350,20 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
                          else "Cannot reach it yet; it keeps trying. " + e.lines().first().substringAfter("desc = "),
                         style = MaterialTheme.typography.labelSmall, color = TextFaint)
                 }
-            c.splice?.let { sp ->
-                Text(spliceLine(sp), style = MaterialTheme.typography.bodySmall, color = if (sp.dead) Bad else Warn)
+            // The resize's depth as the wallet's own server sees it: the phone's node (neutrino) can't look it up.
+            val onChain = c.splice?.takeIf { !it.dead && it.txid.isNotEmpty() }?.let { sp ->
+                androidx.compose.runtime.produceState<Int?>(null, sp.txid, s.channels) { value = vm.chainConfirmations(sp.txid, sp.newVout) }.value
             }
-            Row {
-                TextButton(onClick = { showTx = "Funding transaction" to c.point.substringBefore(':') },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("VIEW FUNDING TX", color = accent, style = MaterialTheme.typography.labelSmall)
+            c.splice?.let { sp -> SpliceStatus(sp, onChain) }
+            CardActions(accent, buildList {
+                add("VIEW FUNDING TX" to { showTx = "Funding transaction" to c.point.substringBefore(':') })
+                if (c.splice == null) add("RESIZE" to { resizing = c })
+                else if (c.splice.txid.isNotEmpty()) {
+                    add("VIEW RESIZE TX" to { showTx = "Resize transaction" to c.splice.txid })
+                    if (spliceUnconfirmed(c.splice, onChain)) add("SPEED UP" to { bumping = c.splice.txid to c.splice.fee.takeIf { it > 0 } })
                 }
-                Spacer(Modifier.width(16.dp))
-                if (c.splice == null) {
-                    TextButton(onClick = { resizing = c }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("RESIZE", color = accent, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(16.dp))
-                } else if (c.splice.txid.isNotEmpty()) {
-                    TextButton(onClick = { showTx = "Resize transaction" to c.splice.txid },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("VIEW RESIZE TX", color = accent, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    if (c.splice.confirmations == 0 && !c.splice.dead) {
-                        TextButton(onClick = { bumping = c.splice.txid to c.splice.fee.takeIf { it > 0 } },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                            Text("SPEED UP", color = accent, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Spacer(Modifier.width(16.dp))
-                    }
-                }
-                TextButton(onClick = { closing = listOf(c) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("CLOSE CHANNEL", color = accent, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+                add("CLOSE CHANNEL" to { closing = listOf(c) })
+            })
         }
         if (s.channels.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
             if (!selecting) TextButton(onClick = { selecting = true }) { Text("CLOSE SEVERAL…", color = accent, style = MaterialTheme.typography.labelSmall) }
@@ -405,18 +378,10 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
             Spacer(Modifier.height(6.dp))
             Text(c.peer.take(16) + "…  " + street(groupSats(c.capacity)) + " sats", style = MaterialTheme.typography.bodySmall, color = TextMain)
             Text(c.note + " · yours " + street(groupSats(c.limbo)), style = MaterialTheme.typography.bodySmall, color = Warn)
-            if (c.txid.isNotEmpty()) Row {
-                TextButton(onClick = { showTx = "Closing transaction" to c.txid },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("VIEW CLOSING TX", color = accent, style = MaterialTheme.typography.labelSmall)
-                }
-                if (c.waiting) {
-                    Spacer(Modifier.width(16.dp))
-                    TextButton(onClick = { speeding = c }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("SPEED UP", color = accent, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
+            if (c.txid.isNotEmpty()) CardActions(accent, buildList {
+                add("VIEW CLOSING TX" to { showTx = "Closing transaction" to c.txid })
+                if (c.waiting) add("SPEED UP" to { speeding = c })
+            })
         }
     }
 
@@ -1470,15 +1435,55 @@ private fun Movements(accent: Color, moves: List<LnEntry>, title: String) {
     }
 }
 
-/** A resize in progress, in a line: how far it is and what it does to our side. */
-private fun spliceLine(sp: Lnd.Splice): String = when {
-    sp.dead -> "resize failed: one of its coins was spent elsewhere. The channel keeps working at its old size; a new resize can't start until it closes."
-    else -> "resizing " + (if (sp.localDelta >= 0) "+" else "") + groupSats(sp.localDelta) + " sats → " + groupSats(sp.newCapacity) +
-        " sats · " + when (sp.state) {
-            "confirmed" -> "${sp.confirmations}/${sp.lockDepth} confirmations"
-            "broadcast" -> "waiting for its first confirmation"
-            else -> sp.state
-        } + " · the channel keeps working meanwhile"
+/**
+ * Whether a resize can still be sped up: nothing has confirmed it yet, as the node or the wallet's own
+ * server ([onChain]) sees it. The phone's node (neutrino) never counts a resize's confirmations itself
+ * (LND looks the output up in the backend's UTXO set, which neutrino doesn't have): before it locks the
+ * resize in, it says "broadcast" with 0 confirmations even when the transaction is in a block.
+ */
+internal fun spliceUnconfirmed(sp: Lnd.Splice, onChain: Int?): Boolean =
+    !sp.dead && sp.state == "broadcast" && sp.confirmations == 0 && (onChain ?: 0) == 0
+
+/** A resize in progress, in two short lines: what it does, then how far it is. */
+internal fun spliceLines(sp: Lnd.Splice, onChain: Int?): Pair<String, String> {
+    if (sp.dead) return "Resize failed: one of its coins was spent elsewhere." to
+        "The channel keeps its old size. To resize it again, close it and open a new one."
+    val head = "Resizing " + (if (sp.localDelta >= 0) "+" else "−") + groupSats(kotlin.math.abs(sp.localDelta)) + " → " + groupSats(sp.newCapacity) + " sats"
+    val confs = maxOf(sp.confirmations, onChain ?: 0)
+    val how = when {
+        sp.weLocked && !sp.peerLocked -> "Confirmed. Waiting for the other node to lock it in (it may wait for more confirmations)."
+        sp.state == "negotiating" -> "Being agreed with the other node…"
+        sp.state == "signed" -> "Signed, about to go out…"
+        confs == 0 -> "Waiting for its first confirmation. The channel works meanwhile."
+        // Deep enough, not locked in yet (the other node may want more for coins added): no "17/6".
+        sp.lockDepth in 1..confs -> "$confs confirmations. Waiting for both nodes to lock it in; the channel works meanwhile."
+        sp.lockDepth > 0 -> "$confs/${sp.lockDepth} confirmations. The channel works meanwhile."
+        else -> "$confs confirmations. The channel works meanwhile."
+    }
+    return head to how
+}
+
+@Composable
+internal fun SpliceStatus(sp: Lnd.Splice, onChain: Int?) {
+    val (head, how) = spliceLines(sp, onChain)
+    Text(head, style = MaterialTheme.typography.bodySmall, color = if (sp.dead) Bad else Warn)
+    Text(how, style = MaterialTheme.typography.labelSmall, color = TextSoft)
+}
+
+/**
+ * The actions under a channel: they flow onto a second line on a narrow phone (or in a longer language),
+ * each one whole on one line, instead of squeezing the last one into a column of letters.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun CardActions(accent: Color, actions: List<Pair<String, () -> Unit>>) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        actions.forEach { (label, onClick) ->
+            TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text(label, color = accent, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+            }
+        }
+    }
 }
 
 /** Why a channel can't be resized now (lnrpc Channel.splice_status), in words. */

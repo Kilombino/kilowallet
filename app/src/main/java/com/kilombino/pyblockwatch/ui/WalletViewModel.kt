@@ -157,6 +157,13 @@ data class ChainState(
      * not yet checked against the server this run. Cleared by the first look that completes.
      */
     val stale: Boolean = false,
+    /** When the wallet's server (or node) last answered a look this run (ms since 1970; 0: not yet). */
+    val answeredAt: Long = 0,
+    /**
+     * Why the last look got no answer (null: it answered). Only the server the user chose is ever
+     * asked: the wallet never goes to another one by itself, so this says plainly it isn't answering.
+     */
+    val unreachable: String? = null,
 ) {
     val confirmed: Long get() = rows.sumOf { it.confirmed }
     val unconfirmed: Long get() = rows.sumOf { it.unconfirmed }
@@ -427,7 +434,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                             if (now - lastShown > 300) { lastShown = now; updateIf(xpub, chain) {
                                 it.copy(refreshing = "${if (ev.chainIndex == 0) "receive" else "change"} ${ev.path} · $checked checked")
                             } } }
-                        is ScanEvent.Failed -> updateIf(xpub, chain) { it.copy(refreshing = null) }
+                        is ScanEvent.Failed -> updateIf(xpub, chain) { it.copy(refreshing = null, unreachable = ev.message) }
                         // Shown even on a silent refresh: the user has to decide about it.
                         is ScanEvent.CertificateChanged -> updateIf(xpub, chain) {
                             it.copy(fingerprint = ev.fingerprint, fingerprintChanged = true, phase = ScanPhase.Error(ev.message))
@@ -449,10 +456,12 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                         runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.ownTxids(getApplication()) }.getOrDefault(emptySet()))
                 }
                 updateIf(xpub, chain) {
-                    it.copy(rows = rows, transactions = doneTxs, height = tip, phase = ScanPhase.Complete, stale = false)
+                    it.copy(rows = rows, transactions = doneTxs, height = tip, phase = ScanPhase.Complete, stale = false,
+                        answeredAt = System.currentTimeMillis(), unreachable = null)
                 }
                 saveSnapshot(chain)
-            }.onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) updateIf(xpub, chain) { it.copy(stale = true) } }
+            }.onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) updateIf(xpub, chain) {
+                it.copy(stale = true, unreachable = it.unreachable ?: (e.message ?: "no answer")) } }
             } finally { updateIf(xpub, chain) { it.copy(refreshing = null) } }
         }
     }
@@ -713,6 +722,41 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         try { client.connect(); client.transaction(txid) } finally { runCatching { client.close() } }
     }
 
+    /** Confirmations of channel resizes as the wallet's own server sees them: txid → (when asked, confirmations). */
+    private val chainConfs = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
+
+    /**
+     * How deep [txid]'s output [vout] is on the BTC chain, from the wallet's own server or node (null: not
+     * asked, or no answer). For a channel resize: the phone's node runs on neutrino, which can't look up
+     * an output, so it reports a confirmed resize as "waiting for its first confirmation" until both
+     * nodes lock it in. Asked at most once a minute per transaction, and only of a server the wallet may
+     * contact anyway.
+     */
+    suspend fun chainConfirmations(txid: String, vout: Int): Int? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!mayContact(Chain.BLAKE2B)) return@withContext null
+        val now = System.currentTimeMillis()
+        chainConfs[txid]?.let { (at, n) -> if (now - at < 60_000) return@withContext n }
+        val endpoint = store.endpoint(Chain.BLAKE2B)
+        val n = runCatching {
+            val rpc = endpoint.rpc
+            if (rpc != null) {
+                val b = com.kilombino.pyblockwatch.chain.NodeRpcBackend(rpc).also { it.connectChain() }
+                (b.rpc("gettxout", listOf(txid, vout, true)) as? org.json.JSONObject)?.optInt("confirmations")
+            } else {
+                val client = com.kilombino.pyblockwatch.chain.ElectrumClient(endpoint, store.pinnedFingerprint(endpoint))
+                try {
+                    client.connect()
+                    val out = com.kilombino.pyblockwatch.crypto.TxParse.parse(client.transaction(txid)).outputs.getOrNull(vout)
+                    val h = out?.let { o -> client.history(com.kilombino.pyblockwatch.crypto.Address.electrumScriptHash(o.scriptPubKey))
+                        .firstOrNull { it.txid == txid } }
+                    when { h == null -> null; h.height <= 0 -> 0; else -> client.blockHeight() - h.height + 1 }
+                } finally { runCatching { client.close() } }
+            }
+        }.getOrNull()
+        if (n != null) { if (chainConfs.size > 50) chainConfs.clear(); chainConfs[txid] = now to n }
+        n
+    }
+
     // ------------------------------------------------------------------ your own node by RPC
 
     fun rpcConns(): List<com.kilombino.pyblockwatch.chain.RpcConn> = store.rpcConns
@@ -874,9 +918,10 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
                             st.copy(
                                 phase = ScanPhase.Complete, rows = ev.rows,
                                 height = ev.height, transactions = ev.txs, stale = false,
+                                answeredAt = System.currentTimeMillis(), unreachable = null,
                             )
                         }
-                        is ScanEvent.Failed -> st.copy(phase = ScanPhase.Error(ev.message))
+                        is ScanEvent.Failed -> st.copy(phase = ScanPhase.Error(ev.message), unreachable = ev.message)
                         is ScanEvent.CertificateChanged -> st.copy(phase = ScanPhase.Error(ev.message),
                             fingerprint = ev.fingerprint, fingerprintChanged = true)
                     }
@@ -2875,13 +2920,15 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         require(coins.all { it.type == tag }) { "all the coins of a seat must be of one address type" }
         val xpub = xpubFor(tag) ?: error("no wallet")
         val type = typeFor(tag)
-        val secret = seedVault.revealSecret(decryptCipher)
-        val master = com.kilombino.pyblockwatch.crypto.Bip32Priv
-            .fromSeed(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
-        val picked = coins.map { u ->
-            val path = coinPath(u)
-            com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.PickCoin(u.txid, u.vout, u.value,
-                com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, path), path)
+        val purpose = Scanner.purposeFor(type)
+        val (picked, branch, changeBranch) = withMaster(seedVault.revealSecret(decryptCipher)) { master ->
+            Triple(coins.map { u ->
+                val path = coinPath(u)
+                com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.PickCoin(u.txid, u.vout, u.value,
+                    com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, path), path)
+            },
+                if (perpetual) com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/$purpose'/0'/0'/0") else null,
+                if (perpetual) com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/$purpose'/0'/0'/1") else null)
         }
         // Held by the pool's saved state (coinjoinReservedTop), not marked used: if the pool is
         // cancelled before anything is posted, the next payment or pool takes them again.
@@ -2893,7 +2940,6 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         } ?: (0 until outputs).map { j ->
             com.kilombino.pyblockwatch.crypto.Address.scriptPubKey(childPubkey(xpub, 0, mixIndex + j), type)
         }
-        val branch = if (perpetual) com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/0") else null
         // The branch must be the one the wallet shows: its first address is checked against the account's.
         branch?.let { b ->
             val pub = com.kilombino.pyblockwatch.crypto.Bip32Priv.deriveChild(b, mixIndex).publicKey()
@@ -2901,7 +2947,7 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
         }
         return com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.Pick(picked, type, mixes, changeScriptPubKey(changeIndex, tag),
             mixIndex = if (mixScripts == null && outputs == 1) mixIndex else -1, perpBranch = branch,
-            perpChangeBranch = if (perpetual) com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/1") else null)
+            perpChangeBranch = changeBranch)
     }
 
     /**
@@ -3119,11 +3165,23 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The private keys of a seat's coins (paths in order), from one unlock of the seed. */
-    fun coinjoinKeys(decryptCipher: javax.crypto.Cipher, coinPaths: List<String>): List<java.math.BigInteger> {
-        val secret = seedVault.revealSecret(decryptCipher)
-        val master = com.kilombino.pyblockwatch.crypto.Bip32Priv
-            .fromSeed(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
-        return coinPaths.map { com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, it).key }
+    fun coinjoinKeys(decryptCipher: javax.crypto.Cipher, coinPaths: List<String>): List<java.math.BigInteger> =
+        withMaster(seedVault.revealSecret(decryptCipher)) { master ->
+            coinPaths.map { p -> com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, p).let { n -> n.chainCode.fill(0); n.key } }
+        }
+
+    /**
+     * [f] with the master key of [secret]'s words: the seed and the master chain code are wiped
+     * afterwards, whatever [f] does (a key that doesn't match throws). The scalars are BigIntegers,
+     * which can't be wiped: they are dropped as soon as the caller is done with them.
+     */
+    private inline fun <T> withMaster(secret: com.kilombino.pyblockwatch.data.SeedVault.Secret,
+                                      f: (com.kilombino.pyblockwatch.crypto.Bip32Priv.ExtendedPrivKey) -> T): T {
+        val seed = com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase)
+        try {
+            val master = com.kilombino.pyblockwatch.crypto.Bip32Priv.fromSeed(seed)
+            try { return f(master) } finally { master.chainCode.fill(0) }
+        } finally { seed.fill(0) }
     }
 
     /**
@@ -3132,24 +3190,19 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun perpetualBranches(decryptCipher: javax.crypto.Cipher, type: ScriptType):
         Pair<com.kilombino.pyblockwatch.crypto.Bip32Priv.ExtendedPrivKey, com.kilombino.pyblockwatch.crypto.Bip32Priv.ExtendedPrivKey> {
-        val secret = seedVault.revealSecret(decryptCipher)
-        val master = com.kilombino.pyblockwatch.crypto.Bip32Priv
-            .fromSeed(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
-        val b = com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/0")
         val xpub = (if (type == ScriptType.P2TR) _state.value.taprootXpub else _state.value.xpub) ?: error("no wallet")
-        check(com.kilombino.pyblockwatch.crypto.Bip32Priv.deriveChild(b, 0).publicKey().contentEquals(childPubkey(xpub, 0, 0))) {
-            "the wallet's keys do not match its addresses"
+        return withMaster(seedVault.revealSecret(decryptCipher)) { master ->
+            val b = com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/0")
+            check(com.kilombino.pyblockwatch.crypto.Bip32Priv.deriveChild(b, 0).publicKey().contentEquals(childPubkey(xpub, 0, 0))) {
+                b.chainCode.fill(0); "the wallet's keys do not match its addresses"
+            }
+            b to com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/1")
         }
-        return b to com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, "m/${Scanner.purposeFor(type)}'/0'/0'/1")
     }
 
     /** The coin's private key again, for signing the round at the end. */
-    fun coinjoinKey(decryptCipher: javax.crypto.Cipher, coinPath: String): java.math.BigInteger {
-        val secret = seedVault.revealSecret(decryptCipher)
-        val master = com.kilombino.pyblockwatch.crypto.Bip32Priv
-            .fromSeed(com.kilombino.pyblockwatch.crypto.Bip39.toSeed(secret.words, secret.passphrase))
-        return com.kilombino.pyblockwatch.crypto.Bip32Priv.derivePath(master, coinPath).key
-    }
+    fun coinjoinKey(decryptCipher: javax.crypto.Cipher, coinPath: String): java.math.BigInteger =
+        coinjoinKeys(decryptCipher, listOf(coinPath)).single()
 
     /** [update], but only while [xpub] is still the wallet on screen (a switch drops late results). */
     private fun updateIf(xpub: String, chain: Chain, f: (ChainState) -> ChainState) {

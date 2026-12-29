@@ -295,12 +295,20 @@ object Lnd {
     data class Splice(
         val state: String, val localDelta: Long, val txid: String, val confirmations: Int, val lockDepth: Int,
         val dead: Boolean, val relayStatus: String, val newCapacity: Long, val fee: Long = 0,
-    )
+        /** splice_locked sent by this node / received from the other one. */
+        val weLocked: Boolean = false, val peerLocked: Boolean = false,
+        /** The channel's output in the resize transaction ("txid:index"). */
+        val newPoint: String = "",
+    ) {
+        /** The output's index in [txid] (0 when not given). */
+        val newVout: Int get() = newPoint.substringAfter(':', "0").toIntOrNull() ?: 0
+    }
 
     suspend fun channels(): List<Channel> =
         call { Lndmobile.listChannels(Pb().bool(6, true).build(), it) }.msgs(11).map {
             val sp = if (it.has(1003)) it.msg(1003).let { p ->
-                Splice(p.string(2), p.long(3), p.string(8), p.int(10), p.int(11), p.bool(14), p.string(15), p.long(18), p.long(5))
+                Splice(p.string(2), p.long(3), p.string(8), p.int(10), p.int(11), p.bool(14), p.string(15), p.long(18), p.long(5),
+                    weLocked = p.bool(12), peerLocked = p.bool(13), newPoint = p.string(17))
             } else null
             val htlcs = it.msgs(15)
             Channel(it.bool(1), it.string(2), it.string(3), it.long(5), it.long(6), it.long(7), it.string(34), it.long(4),

@@ -67,21 +67,42 @@ object KiloswapRunner {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Saves [s] with its secrets, and reads them back: it throws when they aren't on disk as they are
+     * in memory (a full disk, a Keystore that won't encrypt or decrypt). The swap is only shown, and
+     * only paid, once this has passed: a claim after a restart needs the preimage and the claim key.
+     */
     fun save(ctx: Context, s: Kiloswap.Swap) {
         val o = s.toJson().put("secret", seal(s.preimage + ":" + s.claimKey))
-        prefs(ctx).edit().putString(s.id, o.toString()).commit()
+        check(prefs(ctx).edit().putString(s.id, o.toString()).commit()) { "Could not save the swap on this device. Nothing was paid." }
+        check(secretsKept(ctx, s)) { "The swap's secrets could not be read back from this device's keystore. Nothing was paid." }
         _swaps.value = (_swaps.value.filter { it.id != s.id } + s).sortedByDescending { it.created }
     }
 
+    /** True when [s]'s saved record opens to the very secrets it holds in memory. */
+    fun secretsKept(ctx: Context, s: Kiloswap.Swap): Boolean = runCatching {
+        val o = JSONObject(prefs(ctx).getString(s.id, null) ?: return false)
+        open(o.getString("secret")) == s.preimage + ":" + s.claimKey
+    }.getOrDefault(false)
+
+    /**
+     * Swaps saved on this phone whose secrets can't be opened now (the keystore refused): kept as they
+     * are, never deleted, and named on the Lightning tab so the user knows one is waiting.
+     */
+    private val _unreadable = MutableStateFlow<List<String>>(emptyList())
+    val unreadable: StateFlow<List<String>> = _unreadable.asStateFlow()
+
     fun load(ctx: Context): List<Kiloswap.Swap> {
-        val list = prefs(ctx).all.values.mapNotNull { v ->
+        val bad = ArrayList<String>()
+        val list = prefs(ctx).all.entries.mapNotNull { (id, v) ->
             runCatching {
                 val o = JSONObject(v as String)
                 val (pre, key) = open(o.getString("secret")).split(':', limit = 2)
                 Kiloswap.Swap.fromJson(o, pre, key)
-            }.getOrNull()
+            }.onFailure { bad += id }.getOrNull()
         }.sortedByDescending { it.created }
         _swaps.value = list
+        _unreadable.value = bad
         return list
     }
 
@@ -136,7 +157,8 @@ object KiloswapRunner {
                 val w = wallet(app)
                 for (s in _swaps.value.filter { it.open }) {
                     val next = runCatching { Kiloswap.step(s, Kiloswap.Http, w) }.getOrElse { s.copy(note = it.message) }
-                    if (next != s) save(app, next)
+                    // A save that fails keeps the previous record (and its secrets) on disk: tried again next round.
+                    if (next != s) runCatching { save(app, next) }.onFailure { _swaps.value = _swaps.value.map { if (it.id == s.id) next else it } }
                 }
                 delay(20_000)
             }
@@ -149,6 +171,9 @@ object KiloswapRunner {
      */
     fun pay(ctx: Context, s: Kiloswap.Swap) {
         val app = ctx.applicationContext
+        // The secrets must be on disk, as they are here, before a single sat goes out: without them
+        // a restart could not claim the coins the payment makes Kiloswap lock.
+        check(secretsKept(app, s)) { "The swap's secrets are not safely saved on this device: not paid." }
         val paid = s.copy(phase = Kiloswap.Phase.PAID, note = null)
         save(app, paid)
         scope.launch {
@@ -157,7 +182,7 @@ object KiloswapRunner {
                     // Not paid at all (no route, no balance): nothing is locked for us, nothing to claim.
                     val cur = _swaps.value.firstOrNull { it.id == s.id } ?: return@onFailure
                     if (cur.phase == Kiloswap.Phase.PAID && cur.lockupTxid == null)
-                        save(app, cur.copy(phase = Kiloswap.Phase.FAILED, note = "the payment failed: ${e.message}"))
+                        runCatching { save(app, cur.copy(phase = Kiloswap.Phase.FAILED, note = "the payment failed: ${e.message}")) }
                 }
         }
         follow(app)

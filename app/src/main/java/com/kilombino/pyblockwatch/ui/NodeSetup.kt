@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,10 @@ fun YourNodePanel(vm: WalletViewModel, accent: Color, onChanged: () -> Unit = {}
             now.isCustom -> "Now: your Electrum server ${now.host}:${now.port}"
             else -> "Now: Kilombino's server ${now.host}:${now.port}, meant for emergencies. One person, one node: put yours here."
         }, style = MaterialTheme.typography.bodySmall, color = if (byRpc || now.isCustom) Good else Warn)
+        // How that server answered the wallet's last look: "Now:" alone only says which one is set.
+        val cs = vm.state.collectAsState().value.chains[Chain.BLAKE2B]
+        ServerStatus.answered(cs)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (cs?.unreachable != null) Warn else TextSoft) }
+        if (now.isCustom || byRpc) Explain("The wallet only uses this server, wherever you are: if it can't be reached, it shows the last balance seen and says so. It never switches to another server by itself. Lightning has its own connection.")
         Explain("Paste or scan the address your node shows: Fulcrum's (ssl://… or tcp://…) or the node's RPC (http(s)://…, with " +
             "its user and password). The app works out which one it is. A .onion works too: Kilowallet has its own Tor.")
         OutlinedTextField(value = address, onValueChange = { address = it; msg = null; ok = false },

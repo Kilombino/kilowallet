@@ -790,7 +790,7 @@ private fun WalletScreen(state: UiState, vm: WalletViewModel, onToggleNotificati
         }
 
         // How the look is going, right under the tabs and above the balance it explains.
-        ScanStatus(cs, accent, onRetry = { vm.scan(chain) })
+        ScanStatus(cs, accent, onRetry = { vm.scan(chain) }, endpoint = vm.endpointFor(chain))
 
         BalanceCard(vm, chain, cs, accent, if (state.isHot && state.receiveTaproot && state.taprootXpub != null) ScriptType.P2TR else state.scriptType, state.nextRefreshAt, state.market, state.fiat, vm::setFiat)
 
@@ -988,7 +988,8 @@ private fun BalanceCard(
 }
 
 @Composable
-internal fun ScanStatus(cs: ChainState, accent: Color, onRetry: () -> Unit, onChangeNode: (() -> Unit)? = null) {
+internal fun ScanStatus(cs: ChainState, accent: Color, onRetry: () -> Unit, onChangeNode: (() -> Unit)? = null,
+                        endpoint: com.kilombino.pyblockwatch.chain.NodeEndpoint? = null) {
     Panel(accent = accent) {
         AnimatedContent(
             targetState = cs.phase,
@@ -1027,6 +1028,9 @@ internal fun ScanStatus(cs: ChainState, accent: Color, onRetry: () -> Unit, onCh
                         Text(if (cs.stale) (if (cs.refreshing != null) "last known · checking every address again" else "last known · not checked yet")
                              else "scan complete", style = MaterialTheme.typography.bodyMedium, color = if (cs.stale) Warn else Good)
                     }
+                    (cs.endpoint ?: endpoint)?.let { e -> if (cs.stale && cs.unreachable != null) {
+                        Spacer(Modifier.height(4.dp)); ServerNotAnswering(cs, e, detail = true)
+                    } }
                     cs.refreshing?.let {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {

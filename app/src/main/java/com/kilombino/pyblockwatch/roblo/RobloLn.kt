@@ -75,13 +75,23 @@ object RobloLn {
      * escrow locked), [onFailed] if it never gets there. The payment is then followed to its end in
      * the background.
      */
-    fun pay(ctx: Context, bolt11: String, order: String, onLocked: () -> Unit, onFailed: (String) -> Unit) {
+    fun pay(ctx: Context, bolt11: String, order: String, onLocked: () -> Unit, onFailed: (String) -> Unit,
+            onPending: (String) -> Unit = onFailed) {
         val app = ctx.applicationContext
         notReady(app)?.let { onFailed(it); return }
         scope.launch {
             val req = runCatching { Lnd.decode(bolt11) }.getOrElse { onFailed("Not a Lightning invoice: ${it.message}"); return@launch }
             if (!req.blake2b) { onFailed("This invoice is not for Bitcoin (BLAKE2b)."); return@launch }
-            if (owns(app, req.hash) || following.contains(req.hash)) { onLocked(); return@launch }
+            if (owns(app, req.hash) || following.contains(req.hash)) {
+                // Paid from here already. Locked only once an HTLC of it was seen out: before that it is a payment
+                // under way (or one a restart interrupted), never paid twice, and its follow-up says how it ends.
+                if (held(app).firstOrNull { it.hash == req.hash }?.locked == true) { onLocked(); return@launch }
+                waiters.getOrPut(req.hash) { java.util.concurrent.CopyOnWriteArrayList() }.add(Waiter(onLocked, onFailed))
+                onPending(PENDING)
+                if (owns(app, req.hash) && following.add(req.hash))
+                    scope.launch { ended(app, req.hash, runCatching { Lnd.trackHold(req.hash, onLocked = { locked(app, it) }) }.exceptionOrNull()) }
+                return@launch
+            }
             keep(app, Held(req.hash, order, req.sats, System.currentTimeMillis() / 1000, false))
             following.add(req.hash)
             // the watcher keeps the process (and the node) up while it is held
@@ -89,13 +99,27 @@ object RobloLn {
             var answered = false
             val r = runCatching {
                 Lnd.payHold(bolt11, Lightning.feeLimit(app, req.sats), onLocked = {
-                    keep(app, Held(req.hash, order, req.sats, System.currentTimeMillis() / 1000, true))
+                    locked(app, req.hash)
                     if (!answered) { answered = true; onLocked() }
                 })
             }
             r.onFailure { e -> if (!answered) { answered = true; onFailed(Lnd.payError(e)) } }
             ended(app, req.hash, r.exceptionOrNull())
         }
+    }
+
+    /** What a sheet says for an invoice this wallet is already paying, before its HTLC is out. */
+    const val PENDING = "This invoice is already being paid from this wallet, and isn't locked yet. Don't pay it again: " +
+        "this says so by itself once it is locked, or why not."
+
+    /** A sheet waiting on a payment already under way. */
+    private class Waiter(val onLocked: () -> Unit, val onFailed: (String) -> Unit)
+    private val waiters = ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<Waiter>>()
+
+    /** An HTLC of [hash] is out: kept as locked, and whoever waits for it is told. */
+    private fun locked(ctx: Context, hash: String) {
+        held(ctx).firstOrNull { it.hash == hash }?.let { if (!it.locked) keep(ctx, it.copy(locked = true)) }
+        waiters.remove(hash)?.forEach { runCatching { it.onLocked() } }
     }
 
     /**
@@ -107,7 +131,7 @@ object RobloLn {
         if (Lightning.status.value !is Lightning.Status.Running) return
         for (h in held(app)) {
             if (!following.add(h.hash)) continue
-            scope.launch { ended(app, h.hash, runCatching { Lnd.trackHold(h.hash, onLocked = {}) }.exceptionOrNull()) }
+            scope.launch { ended(app, h.hash, runCatching { Lnd.trackHold(h.hash, onLocked = { locked(app, it) }) }.exceptionOrNull()) }
         }
     }
 
@@ -118,6 +142,8 @@ object RobloLn {
      */
     internal fun ended(ctx: Context, hash: String, outcome: Throwable?) {
         if (keepFollowing(outcome)) { following.remove(hash); return }
+        // Charged (it was locked, then settled) or finally failed (nothing locked any more): a waiting sheet hears which.
+        waiters.remove(hash)?.forEach { w -> runCatching { if (outcome == null) w.onLocked() else w.onFailed(Lnd.payError(outcome)) } }
         drop(ctx, hash)
         scope.launch { runCatching { Lightning.refresh() } }
     }
