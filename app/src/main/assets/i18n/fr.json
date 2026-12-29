@@ -2967,7 +2967,6 @@
 "One person, one node: with your own node, nobody else sees your addresses. Kilowallet talks to the Electrum server of your Bitcoin BLAKE2b (BTC) node (simplest), or to the node itself by RPC.": "Une personne, un nœud : avec ton propre nœud, personne d'autre ne voit tes adresses. Kilowallet parle au serveur Electrum de ton nœud Bitcoin BLAKE2b (BTC) (le plus simple), ou au nœud lui-même par RPC.",
 "First: the node and its Electrum server": "D'abord : le nœud et son serveur Electrum",
 "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.": "Sur ton Umbrel, depuis la boutique d'apps de Kilombino, installe Bitcoin Knots BLAKE2b (le nœud de Bitcoin BLAKE2b, BTC) et laisse-le se synchroniser entièrement. Un nœud de l'autre chaîne (SHA-256) ne convient pas.",
-"Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.": "Installe Fulcrum depuis la même boutique (kilombino-fulcrum), ou Electrs si ton nœud est élagué, et attends qu'il ait indexé toute la chaîne.",
 "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.": "Sur StartOS, depuis le registre de Kilombino (registry.kilombino.com), installe Bitcoin Knots BLAKE2b (le nœud de Bitcoin BLAKE2b, BTC) et laisse-le se synchroniser entièrement. Un nœud de l'autre chaîne (SHA-256) ne convient pas.",
 "Install Fulcrum for it and wait until it has indexed the whole chain.": "Installe Fulcrum pour lui et attends qu'il ait indexé toute la chaîne.",
 "At home (same Wi-Fi)": "À la maison (même Wi-Fi)",
@@ -3110,5 +3109,6 @@
 "The seed words are no longer on screen: type them again and FIND BTC.": "Les mots de la seed ne sont plus à l'écran : retape-les et touche TROUVER DES BTC.",
 "Could not read {0}… on the SHA-256 chain to check a close ({1}). Try again later.": "Impossible de lire {0}… sur la chaîne SHA-256 pour vérifier une fermeture ({1}). Réessaie plus tard.",
 "{0}… has no output {1} on the SHA-256 chain.": "{0}… n'a pas de sortie {1} sur la chaîne SHA-256.",
-"Could not ask the BLAKE2b server whether a close is already there ({0}). Nothing was offered; try again later.": "Impossible de demander au serveur BLAKE2b si une fermeture y est déjà ({0}). Rien n'a été proposé ; réessaie plus tard."
+"Could not ask the BLAKE2b server whether a close is already there ({0}). Nothing was offered; try again later.": "Impossible de demander au serveur BLAKE2b si une fermeture y est déjà ({0}). Rien n'a été proposé ; réessaie plus tard.",
+"Install Fulcrum from the same store (kilombino-fulcrum), or Electrs Pruned if your node is pruned (it works with Kilowallet 1.8.5 and later), and wait until it has indexed the whole chain.": "Installe Fulcrum depuis la même boutique (kilombino-fulcrum), ou Electrs Pruned si ton nœud est élagué (il marche avec Kilowallet 1.8.5 et suivantes), et attends qu'il ait indexé toute la chaîne."
 }
