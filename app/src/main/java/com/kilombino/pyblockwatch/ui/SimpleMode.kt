@@ -223,6 +223,7 @@ fun SimpleScreen(state: UiState, vm: WalletViewModel, onToggleNotifications: (Bo
         if (state.chains[chain]?.stale == true) Text(
             if (state.chains[chain]?.refreshing != null) "Last known balance, checking it now…" else "Last known balance, not checked yet: pull down to try again.",
             style = MaterialTheme.typography.bodySmall, color = Warn)
+        state.chains[chain]?.let { c -> if (c.stale && c.unreachable != null && c.refreshing == null) ServerNotAnswering(c, vm.endpointFor(chain)) }
 
         SimpleBalance(vm, chain, cs, state.market, state.fiat, accent, state.nextRefreshAt, onFiat = vm::setFiat)
 
