@@ -1237,7 +1237,8 @@ private fun MyPoolCard(
                     btn("SIGN", true, Modifier.fillMaxWidth()) {
                         runCatching { vm.seedDecryptCipher() }.onSuccess { cipher ->
                             Biometric.authenticate(activity, "Sign the coinjoin", "Unlock to sign your coins' inputs", cipher,
-                                onSuccess = { authed -> act { session?.sign(vm.coinjoinKeys(authed, st.coinPaths)) } },
+                                onSuccess = { authed -> act { session?.sign(vm.coinjoinKeys(authed, st.coinPaths),
+                                    plan?.let { com.kilombino.pyblockwatch.coinjoin.CoinjoinTx.txid(it) }) } },
                                 onError = onMessage)
                         }.onFailure { onMessage(it.message ?: "could not unlock") }
                     }
