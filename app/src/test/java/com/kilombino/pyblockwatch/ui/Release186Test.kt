@@ -14,7 +14,7 @@ import java.io.File
 
 /** 1.8.6: the server's state said truthfully, a resize's depth from the wallet's own server, and their texts. */
 class Release186Test {
-    private val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n")).first { it.isDirectory }
+    private val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n"), File("../app/src/main/assets/i18n")).first { it.isDirectory }
 
     @Before fun tables() {
         I18n.loader = { l -> File(dir, "$l.json").takeIf { it.exists() }?.readText() }
