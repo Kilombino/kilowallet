@@ -41,6 +41,7 @@ import com.kilombino.pyblockwatch.ui.TextMain
 import com.kilombino.pyblockwatch.ui.TextSoft
 import com.kilombino.pyblockwatch.ui.UiState
 import com.kilombino.pyblockwatch.ui.WalletViewModel
+import com.kilombino.pyblockwatch.ui.Warn
 import com.kilombino.pyblockwatch.ui.i18n.Text
 import kotlinx.coroutines.launch
 
@@ -203,6 +204,8 @@ private fun LnPaySheet(r: RobloWallet.Request.PayInvoice) {
     var error by remember(r) { mutableStateOf<String?>(null) }
     var starting by remember(r) { mutableStateOf(true) }
     var busy by remember(r) { mutableStateOf(false) }
+    // Already being paid from here, not locked yet: no second payment, no "pay by hand" either.
+    var pending by remember(r) { mutableStateOf<String?>(null) }
     LaunchedEffect(r) {
         error = RobloLn.awaitReady(ctx); starting = false
         if (error == null) runCatching { com.kilombino.pyblockwatch.ln.Lnd.decode(r.bolt11) }.onSuccess { info = it }.onFailure { error = it.message }
@@ -215,16 +218,19 @@ private fun LnPaySheet(r: RobloWallet.Request.PayInvoice) {
                 "while it is locked (up to ${it.cltv} blocks).", style = MaterialTheme.typography.bodySmall, color = TextSoft)
         }
         if (starting) Text("Starting your Lightning node…", color = TextSoft, style = MaterialTheme.typography.bodySmall)
-        if (busy) Text("Sending the payment…", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+        if (busy && pending == null) Text("Sending the payment…", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+        pending?.let { Text(it, color = Warn, style = MaterialTheme.typography.bodySmall) }
         error?.let { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
     }, buttons = {
-        if (!busy) TextButton(onClick = { RobloWallet.finish(r, false, "cancelled") }) { Text("CANCEL", color = TextSoft) }
+        if (!busy || pending != null) TextButton(onClick = { RobloWallet.finish(r, false, "cancelled") }) { Text(if (pending != null) "CLOSE" else "CANCEL", color = TextSoft) }
         if (info != null && error == null && !busy) TextButton(onClick = {
             Biometric.confirm(activity, "Lock " + orderText(r.orderRef), "Confirm it is you", onSuccess = {
                 busy = true
+                // Only for the request still on screen: a sheet closed meanwhile has had its answer.
                 RobloLn.pay(ctx, r.bolt11, r.orderRef,
-                    onLocked = { activity.runOnUiThread { RobloWallet.finish(r, true, "locked") } },
-                    onFailed = { why -> activity.runOnUiThread { busy = false; error = why } })
+                    onLocked = { activity.runOnUiThread { if (RobloWallet.request.value === r) RobloWallet.finish(r, true, "locked") } },
+                    onFailed = { why -> activity.runOnUiThread { busy = false; pending = null; error = why } },
+                    onPending = { why -> activity.runOnUiThread { pending = why } })
             }, onError = {})
         }) { Text("LOCK", color = RobloAccent) }
     })
