@@ -2955,7 +2955,6 @@
 "One person, one node: with your own node, nobody else sees your addresses. Kilowallet talks to the Electrum server of your Bitcoin BLAKE2b (BTC) node (simplest), or to the node itself by RPC.": "一人一节点：用你自己的节点，别人看不到你的地址。Kilowallet 连接你的 Bitcoin BLAKE2b (BTC) 节点的 Electrum 服务器（最简单），或通过 RPC 直接连接节点。",
 "First: the node and its Electrum server": "首先：节点和它的 Electrum 服务器",
 "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.": "在你的 Umbrel 上，从 Kilombino 的应用商店安装 Bitcoin Knots BLAKE2b（Bitcoin BLAKE2b (BTC) 的节点），并等它完全同步。另一条链 (SHA-256) 的节点不行。",
-"Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.": "从同一个商店安装 Fulcrum（kilombino-fulcrum），如果你的节点是修剪模式则安装 Electrs，并等它索引完整条链。",
 "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A node of the other chain (SHA-256) won't do.": "在 StartOS 上，从 Kilombino 的注册表（registry.kilombino.com）安装 Bitcoin Knots BLAKE2b（Bitcoin BLAKE2b (BTC) 的节点），并等它完全同步。另一条链 (SHA-256) 的节点不行。",
 "Install Fulcrum for it and wait until it has indexed the whole chain.": "为它安装 Fulcrum，并等它索引完整条链。",
 "At home (same Wi-Fi)": "在家（同一个 Wi-Fi）",
@@ -3098,5 +3097,6 @@
 "The seed words are no longer on screen: type them again and FIND BTC.": "助记词已不在屏幕上：请重新输入并点“查找 BTC”。",
 "Could not read {0}… on the SHA-256 chain to check a close ({1}). Try again later.": "无法在 SHA-256 链上读取 {0}… 来检查一次关闭（{1}）。请稍后再试。",
 "{0}… has no output {1} on the SHA-256 chain.": "{0}… 在 SHA-256 链上没有输出 {1}。",
-"Could not ask the BLAKE2b server whether a close is already there ({0}). Nothing was offered; try again later.": "无法询问 BLAKE2b 服务器某次关闭是否已在那里（{0}）。未提供任何操作；请稍后再试。"
+"Could not ask the BLAKE2b server whether a close is already there ({0}). Nothing was offered; try again later.": "无法询问 BLAKE2b 服务器某次关闭是否已在那里（{0}）。未提供任何操作；请稍后再试。",
+"Install Fulcrum from the same store (kilombino-fulcrum), or Electrs Pruned if your node is pruned (it works with Kilowallet 1.8.5 and later), and wait until it has indexed the whole chain.": "从同一个商店安装 Fulcrum（kilombino-fulcrum），如果你的节点是修剪模式则安装 Electrs Pruned（Kilowallet 1.8.5 及以后版本可用），并等它索引完整条链。"
 }

@@ -74,7 +74,7 @@ internal fun NodeGuide(accent: Color, onClose: () -> Unit, startOs: Boolean = fa
                 Spacer(Modifier.height(6.dp))
                 if (!os) {
                     Step(1, accent, "On your Umbrel, from Kilombino's app store, install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.")
-                    Step(2, accent, "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs if your node is pruned, and wait until it has indexed the whole chain.")
+                    Step(2, accent, "Install Fulcrum from the same store (kilombino-fulcrum), or Electrs Pruned if your node is pruned (it works with Kilowallet 1.8.5 and later), and wait until it has indexed the whole chain.")
                 } else {
                     Step(1, accent, "On StartOS, from Kilombino's registry (registry.kilombino.com), install Bitcoin Knots BLAKE2b (the node for Bitcoin BLAKE2b, BTC) and let it sync fully. A Spamcoin node won't do.")
                     Step(2, accent, "Install Fulcrum for it and wait until it has indexed the whole chain.")

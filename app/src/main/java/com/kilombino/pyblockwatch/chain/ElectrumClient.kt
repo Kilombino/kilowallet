@@ -23,8 +23,12 @@ data class ScriptHashBalance(val confirmed: Long, val unconfirmed: Long) {
 
 open class ElectrumException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** The server answered [method] with a JSON-RPC error (the connection itself is fine). */
+class ElectrumServerError(val method: String, val error: Any?) : ElectrumException("$method: $error")
+
 /**
- * A minimal Electrum protocol 1.4 client.
+ * A minimal Electrum client, protocol 1.4 up to 1.8 (1.8: variable-length block headers,
+ * paulscode/electrs-pruned docs/electrum-header-v2.md).
  *
  * Three things here are not obvious and were established by probing the real
  * servers rather than read from a spec:
@@ -127,6 +131,53 @@ class ElectrumClient(
         fun isOnion(host: String): Boolean = host.trim().lowercase().trimEnd('.').endsWith(".onion")
 
         /**
+         * The headers of a blockchain.block.headers answer, in either form: `headers` (a list,
+         * each one its own string) or `hex` with `count` (one string). Every header is checked
+         * to be as long as its version says ([headerBytes]).
+         */
+        internal fun headersFrom(o: JSONObject): List<String> {
+            val n = o.optInt("count", -1)
+            o.optJSONArray("headers")?.let { a ->
+                val list = (0 until a.length()).map { a.getString(it) }
+                if (n >= 0 && n != list.size) throw ElectrumException("block.headers: $n headers announced, ${list.size} sent")
+                list.forEach { h ->
+                    val size = headerBytes(h) ?: throw ElectrumException("block.headers: a header too short to read")
+                    if (h.length != size * 2) throw ElectrumException("block.headers: a header of ${h.length / 2} bytes, its version says $size")
+                }
+                return list
+            }
+            if (n <= 0) return emptyList()
+            return splitHeaders(o.getString("hex"), n)
+        }
+
+        /**
+         * Bytes in the header whose hex starts [hex] at [at]: 164 when bit 31 of its version (the
+         * first four bytes, little-endian) is set, 80 otherwise; null when fewer than four bytes
+         * are left. A run of headers can mix both (a batch across the activation height), so it
+         * is walked rather than cut on a stride (electrum-header-v2, section 3).
+         */
+        internal fun headerBytes(hex: String, at: Int = 0): Int? {
+            if (hex.length - at < 8) return null
+            val top = hex.substring(at + 6, at + 8).toIntOrNull(16) ?: return null   // the version's last byte (little-endian)
+            return if (top and 0x80 != 0) 164 else 80
+        }
+
+        /** [count] headers out of one concatenated hex string, walked by [headerBytes]; it must use up the string exactly. */
+        internal fun splitHeaders(hex: String, count: Int): List<String> {
+            val out = ArrayList<String>(count)
+            var at = 0
+            while (out.size < count) {
+                val size = headerBytes(hex, at) ?: throw ElectrumException("block.headers: ${hex.length / 2} bytes for $count headers")
+                val end = at + size * 2
+                if (end > hex.length) throw ElectrumException("block.headers: ${hex.length / 2} bytes for $count headers")
+                out += hex.substring(at, end)
+                at = end
+            }
+            if (at != hex.length) throw ElectrumException("block.headers: ${hex.length / 2} bytes for $count headers")
+            return out
+        }
+
+        /**
          * A host on the user's own network: localhost, a one-word name, *.local (mDNS), *.lan,
          * *.home.arpa, a private or link-local IPv4 (10/8, 127/8, 172.16/12, 192.168/16, 169.254/16)
          * or IPv6 (::1, fc00::/7, fe80::/10). Such a host is always reached directly: Tor (the app's
@@ -180,19 +231,21 @@ class ElectrumClient(
     var serverVersion: String? = null
         private set
 
-    /** The protocol version the server agreed to: "1.4" up to "1.6". */
+    /** The protocol version the server agreed to: "1.4" up to "1.8". */
     var protocol: String = "1.4"
         private set
 
     /**
-     * Agree on a protocol version: anything from 1.4 to 1.6. A server whose chain has headers
-     * that are not 80 bytes (BLAKE2b's are 164) sends them in batches only from 1.6 on, so
-     * one that refuses blockchain.block.headers below it (Shulcrum 2.1) can still be verified;
+     * Agree on a protocol version: anything from 1.4 to 1.8. 1.8 is the version that says
+     * "headers are 80 or 164 bytes, read from bit 31 of their version" (electrum-header-v2):
+     * a server on a chain with 164-byte headers that follows it (paulscode's Electrs Pruned)
+     * refuses anything below, and Shulcrum 2.1 refuses blockchain.block.headers below 1.6;
      * a server that knows only 1.4 keeps it. Nothing the app calls changes between them but
-     * blockchain.relayfee, gone in 1.6 (see [relayFeePerKb]); headers are read in either form.
+     * blockchain.relayfee, gone in 1.6 for some servers and kept by others (see
+     * [relayFeePerKb]); headers are read in either form at any version ([splitHeaders]).
      */
     private fun negotiate() {
-        val version = call("server.version", JSONArray().put("PyBlockWatch").put(JSONArray().put("1.4").put("1.6")))
+        val version = call("server.version", JSONArray().put("PyBlockWatch").put(JSONArray().put("1.4").put("1.8")))
         serverVersion = (version as? JSONArray)?.optString(0) ?: version?.toString()
         protocol = (version as? JSONArray)?.optString(1)?.takeIf { it.isNotEmpty() } ?: "1.4"
     }
@@ -405,7 +458,7 @@ class ElectrumClient(
 
             val obj = try { JSONObject(line) } catch (e: Exception) { continue }
             if (obj.has("error") && !obj.isNull("error")) {
-                throw ElectrumException("$method: ${obj.get("error")}")
+                throw ElectrumServerError(method, obj.get("error"))
             }
             if (obj.optInt("id", -1) != id) continue   // notification, not our answer
             return obj.opt("result")
@@ -548,16 +601,22 @@ class ElectrumClient(
         return (r as? Number)?.toDouble() ?: -1.0
     }
 
-    /** The server's minimum relay fee, in BTC per kilobyte — the floor a transaction must clear. */
+    /**
+     * The server's minimum relay fee, in BTC per kilobyte — the floor a transaction must clear.
+     * blockchain.relayfee is gone in 1.6 (ElectrumX drops it there) and mempool.get_info
+     * carries the same number; but a server may agree to 1.6 or 1.8 and keep the 1.4 method
+     * set (Electrs Pruned at 1.8 has relayfee and no mempool.get_info). So the one the version
+     * points at is asked first, and the other when the server says it doesn't know it.
+     */
     fun relayFeePerKb(): Double {
         node?.let { return it.relayFeePerKb() }
-        if (protocolAtLeast("1.6")) {
-            // blockchain.relayfee is gone in 1.6; mempool.get_info carries the same number.
+        val viaInfo = {
             val info = call("mempool.get_info", JSONArray()) as? JSONObject
-            return info?.optDouble("minrelaytxfee", 0.0)?.takeIf { !it.isNaN() } ?: 0.0
+            info?.optDouble("minrelaytxfee", 0.0)?.takeIf { !it.isNaN() } ?: 0.0
         }
-        val r = call("blockchain.relayfee", JSONArray())
-        return (r as? Number)?.toDouble() ?: 0.0
+        val viaRelayFee = { (call("blockchain.relayfee", JSONArray()) as? Number)?.toDouble() ?: 0.0 }
+        val (first, second) = if (protocolAtLeast("1.6")) viaInfo to viaRelayFee else viaRelayFee to viaInfo
+        return try { first() } catch (e: ElectrumServerError) { second() }
     }
 
     private fun protocolAtLeast(v: String): Boolean {
@@ -594,19 +653,15 @@ class ElectrumClient(
 
     /**
      * Raw headers (hex, one per block) from [start], at most [count]; servers cap a call
-     * (usually at 2016) and stop at their tip. Protocol 1.4 answers one hex string, 1.6 a list.
+     * (usually at 2016) and stop at their tip. Either form at any negotiated version: one hex
+     * string (1.4, and any server that keeps it, Electrs Pruned at 1.8 included) or a list
+     * (1.6 on Fulcrum and ElectrumX). See [splitHeaders].
      */
     fun headers(start: Int, count: Int): List<String> {
         if (node != null) throw ElectrumException("no header batches from a node")
         val o = call("blockchain.block.headers", JSONArray().put(start).put(count)) as? JSONObject
             ?: throw ElectrumException("unexpected response from block.headers")
-        o.optJSONArray("headers")?.let { a -> return (0 until a.length()).map { a.getString(it) } }
-        val n = o.optInt("count")
-        if (n <= 0) return emptyList()
-        val hex = o.getString("hex")
-        if (hex.length % n != 0) throw ElectrumException("block.headers: ${hex.length / 2} bytes for $n headers")
-        val size = hex.length / n
-        return (0 until n).map { hex.substring(it * size, (it + 1) * size) }
+        return headersFrom(o)
     }
 
     /** The raw header (hex) of block [height]. */
