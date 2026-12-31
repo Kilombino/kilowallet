@@ -587,7 +587,7 @@ object Ark {
             DepositTx(t.getString("txid"), t.optLong("balance_change_sat"),
                 t.optLong("onchain_fee_sat", -1).takeIf { it >= 0 },
                 t.optJSONObject("confirmation")?.optInt("height"))
-        }.reversed()
+        }.reversed().also { l -> com.kilombino.pyblockwatch.ui.MovementTags.Registry.mark(com.kilombino.pyblockwatch.ui.MovementTags.ARK, l.map { it.txid }) }
     }.getOrDefault(emptyList())
 
     /**

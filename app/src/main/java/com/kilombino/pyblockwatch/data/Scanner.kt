@@ -61,7 +61,15 @@ sealed interface ScanEvent {
 data class TxConf(val txid: String, val confirmations: Int, val pending: Boolean, val amount: Long? = null,
                   val spv: Boolean? = null,
                   /** The miners' fee, known when every input is this wallet's (null: a foreign input, a coinbase, not looked up). */
-                  val fee: Long? = null) {
+                  val fee: Long? = null,
+                  /** 1.8.9: a mined reward (its only input is the coinbase). */
+                  val coinbase: Boolean = false,
+                  /**
+                   * 1.8.9: the Electrum script hashes of the outputs that are NOT this wallet's (where a
+                   * send went), from the transaction the look already fetched; null when not known.
+                   * Matched only against the phone's own wallets (see ui/MovementTags), never asked about.
+                   */
+                  val foreignOuts: List<String>? = null) {
     /**
      * For a send: what went to the recipient(s), the fee left out ([amount] is what the wallet
      * lost, fee included). Null when it is not a send or the fee is unknown.
@@ -243,7 +251,8 @@ class Scanner(
             }
             val t1 = System.currentTimeMillis()
             // Confirmations from the tip: height <= 0 is still in the mempool (0 conf).
-            val amounts = netAmounts(client, txHeights.keys, rows.map { it.scriptHash }.toSet())
+            val ours = rows.map { it.scriptHash }.toSet()
+            val amounts = netAmounts(client, txHeights.keys, ours)
             val t2 = System.currentTimeMillis()
             val proof = prover(client, height)
             // Newest first, so the proofs a look has room for go to the latest payments.
@@ -251,7 +260,9 @@ class Scanner(
                 .associate { (id, h) -> id to proof(id, h, amounts[id]?.first) }
             val txs = txHeights.map { (id, h) ->
                 val a = amounts[id]
-                TxConf(id, if (h <= 0) 0 else height - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second)
+                val sh = shapeOf(id, ours)
+                TxConf(id, if (h <= 0) 0 else height - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second,
+                    coinbase = sh?.first ?: false, foreignOuts = sh?.second)
             }.sortedWith(compareBy({ !it.pending }, { it.confirmations }))
             // (Not on a plain JVM, where a look runs in the tests against a regtest node.)
             runCatching { android.util.Log.i("Kilowallet", "scan timing: connect+walk ${t1 - t0} ms, amounts ${t2 - t1} ms, spv ${System.currentTimeMillis() - t2} ms") }
@@ -312,14 +323,17 @@ class Scanner(
                 hist.forEach { txHeights[it.txid] = it.height }
                 r.copy(confirmed = bal.confirmed, unconfirmed = bal.unconfirmed, txCount = hist.size)
             }
-            val amounts = netAmounts(client, txHeights.keys, rows.map { it.scriptHash }.toSet())
+            val ours = rows.map { it.scriptHash }.toSet()
+            val amounts = netAmounts(client, txHeights.keys, ours)
             val proof = prover(client, tip)
             // Newest first, so the proofs a look has room for go to the latest payments.
             val spv = txHeights.entries.sortedByDescending { if (it.value <= 0) Int.MAX_VALUE else it.value }
                 .associate { (id, h) -> id to proof(id, h, amounts[id]?.first) }
             val txs = txHeights.map { (id, h) ->
                 val a = amounts[id]
-                TxConf(id, if (h <= 0) 0 else tip - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second)
+                val sh = shapeOf(id, ours)
+                TxConf(id, if (h <= 0) 0 else tip - h + 1, pending = h <= 0, amount = a?.first, spv = spv[id], fee = a?.second,
+                    coinbase = sh?.first ?: false, foreignOuts = sh?.second)
             }.sortedWith(compareBy({ !it.pending }, { it.confirmations }))
             saveDisk()
             Triple(updated, txs, tip)
@@ -367,6 +381,15 @@ class Scanner(
      * coin of this wallet (so its previous transaction is among [txids], already fetched), its fee:
      * inputs minus outputs. No extra request: only the transactions the wallet already reads.
      */
+    /**
+     * 1.8.9: from a transaction already fetched (cache only, nothing asked): whether it is a mined
+     * reward, and the script hashes of its outputs that are not in [ours].
+     */
+    private fun shapeOf(txid: String, ours: Set<String>): Pair<Boolean, List<String>>? {
+        val tx = cachedTx(txid) ?: return null
+        return isCoinbase(tx) to tx.outputs.map { Address.electrumScriptHash(it.scriptPubKey) }.filter { it !in ours }
+    }
+
     private fun netAmounts(client: ElectrumClient, txids: Collection<String>, ours: Set<String>): Map<String, Pair<Long, Long?>> {
         val txs = txids.mapNotNull { id -> tx(client, id)?.let { id to it } }.toMap()
         fun mine(o: TxParse.Out?) = o != null && Address.electrumScriptHash(o.scriptPubKey) in ours

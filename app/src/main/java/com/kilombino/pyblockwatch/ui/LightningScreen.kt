@@ -414,6 +414,7 @@ private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit
             txs = runCatching {
                 withContext(Dispatchers.IO) {
                     val list = Lnd.transactions()
+                    MovementTags.Registry.mark(MovementTags.LIGHTNING, list.map { it.txid })
                     // Those LND cannot follow (they pay elsewhere): ask the explorer.
                     val ext = Lnd.explorerConfirmations(ctxF, list.filter { it.confirmations == 0 }.map { it.txid })
                     // A close paid to another address moves nothing in the node's wallet: show

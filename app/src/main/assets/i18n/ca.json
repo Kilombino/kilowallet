@@ -3152,5 +3152,14 @@
 "Could not save the swap on this device. Nothing was paid.": "No s'ha pogut desar el swap en aquest dispositiu. No s'ha pagat res.",
 "The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "Els secrets del swap no s'han pogut rellegir del magatzem de claus del dispositiu. No s'ha pagat res.",
 "The swap's secrets are not safely saved on this device: not paid.": "Els secrets del swap no estan desats amb seguretat en aquest dispositiu: no es paga.",
-"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} confirmacions. Esperant que els dos nodes el fixin; mentrestant, el canal funciona."
+"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} confirmacions. Esperant que els dos nodes el fixin; mentrestant, el canal funciona.",
+"awaiting confirmation": "esperant confirmació",
+"Done": "Fet",
+"{0} conf": "{0} conf.",
+"min {0} people": "mín. {0} persones",
+"min {0}": "mín. {0}",
+"MINING": "MINERIA",
+"SELF": "PROPI",
+"EXTERNAL": "EXTERN",
+"POOL": "POOL"
 }

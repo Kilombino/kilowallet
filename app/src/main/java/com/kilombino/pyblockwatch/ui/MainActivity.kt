@@ -134,6 +134,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MovementTags.Registry.init(this)
         // A debuggable build (never a published one) also watches JoinMarket wallets of the test
         // networks, so a fidelity bond can be spent end to end against a regtest node.
         com.kilombino.pyblockwatch.data.JoinMarket.testNetworksAllowed =
@@ -1606,8 +1607,16 @@ private fun DerivationSelector(current: ScriptType?, accent: Color, onSelect: (S
 internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm: WalletViewModel, isHot: Boolean, unit: String = "sats",
                           balance: Long? = null,
                           /** The wallet's ACTIVITY tab: amounts in the balance's unit (sats/BTC), and [WalletTabsLogic.PAGE] more on request instead of "… and N more". */
-                          inTab: Boolean = false) {
+                          inTab: Boolean = false,
+                          /** 1.8.9: whose movements these are, for the tag chips (HOT, WATCH, JAM); "" draws none. */
+                          tagsFor: String? = null) {
     val chain = if (unit == "sats") Chain.BLAKE2B else Chain.SHA256
+    // 1.8.9: where each movement went or came from, from what this phone already knows (MovementTags).
+    val self = tagsFor ?: if (isHot) MovementTags.HOT else MovementTags.WATCH
+    val tagCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val tagSources by androidx.compose.runtime.produceState(MovementTags.Sources(), txs, chain) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { MovementTags.gather(tagCtx, chain) }.getOrDefault(MovementTags.Sources()) }
+    }
     val amountOf: (Long) -> String = if (inTab) ({ BalanceUnit.amount(it, chain) }) else ({ groupSats(it) + " $unit" })
     var shown by remember(inTab) { mutableStateOf(if (inTab) WalletTabsLogic.PAGE else 15) }
     // Tapping a movement asks before leaving the app: opening it reveals the txid (and so
@@ -1661,6 +1670,7 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                         "${t.txid.take(8)}…${t.txid.takeLast(6)}",
                         style = MaterialTheme.typography.bodySmall, color = TextFaint,
                     )
+                    if (self.isNotEmpty()) MovementChips(MovementTags.classify(t, self, tagSources), accent)
                 }
                 if (t.pending) {
                     // Status above, actions below: side by side they squeezed the amount column.

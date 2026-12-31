@@ -87,13 +87,54 @@ fun Modifier.itemCard(onClick: (() -> Unit)? = null): Modifier = this
     .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     .padding(horizontal = 12.dp, vertical = 10.dp)
 
-/** A movement's sign as a small round badge: ↙ in green for money in, ↗ for money out. */
+/**
+ * A movement's sign as a round badge: an arrow down-left in green for money in, up-right for money
+ * out. 1.8.9: drawn (thick, filling most of the circle) instead of the "↙"/"↗" characters, which
+ * were almost invisible at that size.
+ */
 @Composable
 fun DirectionBadge(incoming: Boolean, accent: Color) {
     val c = if (incoming) Good else accent
-    Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = 0.16f)),
+    Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.copy(alpha = 0.20f))
+            .border(1.5.dp, c.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape),
         contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Text(if (incoming) "↙" else "↗", color = c, style = MaterialTheme.typography.titleMedium)
+        androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+            val w = size.width; val stroke = w * 0.16f
+            val (from, to) = if (incoming) Offset(w * 0.85f, w * 0.15f) to Offset(w * 0.18f, w * 0.82f)
+                else Offset(w * 0.15f, w * 0.85f) to Offset(w * 0.82f, w * 0.18f)
+            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(c, from, to, stroke, cap)
+            // the head: two strokes along the axes from the tip
+            val head = w * 0.48f
+            val dx = if (incoming) head else -head
+            val dy = if (incoming) -head else head
+            drawLine(c, to, Offset(to.x + dx, to.y), stroke, cap)
+            drawLine(c, to, Offset(to.x, to.y + dy), stroke, cap)
+        }
+    }
+}
+
+/**
+ * 1.8.9: the tags of a movement ([MovementTags]): where it went or came from (JAM, WATCH, HOT, SELF,
+ * EXTERNAL, LIGHTNING, ARK, POOL, MINING) and the way (CJ, JB), as small chips.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun MovementChips(tags: List<String>, accent: Color) {
+    if (tags.isEmpty()) return
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        tags.forEach { t ->
+            val c = when (t) {
+                MovementTags.EXTERNAL -> TextSoft
+                MovementTags.MINING -> Warn
+                MovementTags.CJ, MovementTags.JB -> Good
+                else -> accent
+            }
+            Text(MovementTags.label(t), style = MaterialTheme.typography.labelSmall, color = c,
+                modifier = Modifier.clip(PillShape).background(c.copy(alpha = 0.14f))
+                    .border(1.dp, c.copy(alpha = 0.40f), PillShape).padding(horizontal = 7.dp, vertical = 1.dp))
+        }
     }
 }
 
