@@ -245,7 +245,7 @@ data class UiState(
 }
 
 class WalletViewModel(app: Application) : AndroidViewModel(app) {
-    init { MovementTags.Registry.init(app) }
+    init { com.kilombino.pyblockwatch.data.MovementRegistry.init(app) }
 
     /**
      * The wallet on screen: the hot one (from the seed) or the separate watch-only xpub.
