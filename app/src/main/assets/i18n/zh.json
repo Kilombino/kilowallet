@@ -3125,5 +3125,14 @@
 "Could not save the swap on this device. Nothing was paid.": "无法在这台设备上保存该兑换。没有支付任何东西。",
 "The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "无法从设备密钥库读回该兑换的密钥。没有支付任何东西。",
 "The swap's secrets are not safely saved on this device: not paid.": "该兑换的密钥没有安全地保存在这台设备上：未支付。",
-"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} 次确认。正在等待双方节点锁定；在此期间通道照常工作。"
+"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} 次确认。正在等待双方节点锁定；在此期间通道照常工作。",
+"awaiting confirmation": "等待确认",
+"Done": "完成",
+"{0} conf": "{0} 次确认",
+"min {0} people": "至少 {0} 人",
+"min {0}": "至少 {0}",
+"MINING": "挖矿",
+"SELF": "自己",
+"EXTERNAL": "外部",
+"POOL": "池"
 }

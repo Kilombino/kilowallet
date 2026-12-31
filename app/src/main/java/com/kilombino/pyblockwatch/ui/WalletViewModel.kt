@@ -245,6 +245,7 @@ data class UiState(
 }
 
 class WalletViewModel(app: Application) : AndroidViewModel(app) {
+    init { MovementTags.Registry.init(app) }
 
     /**
      * The wallet on screen: the hot one (from the seed) or the separate watch-only xpub.
@@ -968,12 +969,16 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             cs.transactions.forEach { t ->
                 txs.put(org.json.JSONObject().put("id", t.txid).put("cf", t.confirmations).put("p", t.pending)
                     .put("a", t.amount ?: org.json.JSONObject.NULL).put("v", t.spv ?: org.json.JSONObject.NULL)
-                    .put("f", t.fee ?: org.json.JSONObject.NULL))
+                    .put("f", t.fee ?: org.json.JSONObject.NULL).put("cb", t.coinbase)
+                    .put("fo", t.foreignOuts?.let { org.json.JSONArray(it) } ?: org.json.JSONObject.NULL))
             }
             f.parentFile?.mkdirs()
             val tmp = java.io.File(f.path + ".tmp")
             tmp.writeText(org.json.JSONObject().put("rows", rows).put("txs", txs).put("h", cs.height).toString())
             tmp.renameTo(f)
+            // 1.8.9: what this wallet owns, for the other wallets' movement tags (MovementTags).
+            MovementTags.OwnIndex.save(getApplication(), if (_state.value.isHot) MovementTags.HOT else MovementTags.WATCH, chain,
+                cs.rows.map { it.scriptHash }, cs.transactions.map { it.txid to (it.amount ?: 0L) })
         }.onFailure { android.util.Log.w("Kilowallet", "snapshot not saved: $it") }
     }
 
@@ -993,7 +998,9 @@ class WalletViewModel(app: Application) : AndroidViewModel(app) {
             val txs = (0 until ta.length()).map { val t = ta.getJSONObject(it)
                 TxConf(t.getString("id"), t.getInt("cf"), t.getBoolean("p"),
                     if (t.isNull("a")) null else t.getLong("a"), if (t.isNull("v")) null else t.getBoolean("v"),
-                    if (!t.has("f") || t.isNull("f")) null else t.getLong("f"))
+                    if (!t.has("f") || t.isNull("f")) null else t.getLong("f"),
+                    coinbase = t.optBoolean("cb"),
+                    foreignOuts = t.optJSONArray("fo")?.let { a -> (0 until a.length()).map { a.getString(it) } })
             }
             Snapshot(xpub, rows, txs, o.optInt("h")).takeIf { rows.isNotEmpty() }
         }.getOrNull()

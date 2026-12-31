@@ -697,6 +697,7 @@ class TakerSession(
         val hex = signed.toHex()
         val (viaMaker, seen) = broadcast(client, makers, signed, hex, txid, unsigned.outputs[0].scriptPubKey)
         if (!seen && !viaMaker) fail(TakerText.NOT_BROADCAST)
+        com.kilombino.pyblockwatch.ui.MovementTags.Registry.mark(com.kilombino.pyblockwatch.ui.MovementTags.JB, listOf(txid))
         return TakerResult.Sent(txid, hex, makers.size, makerFees, txFee, totalIn - totalOut, if (change > Fees.TAKER_DUST) change else 0,
             viaMaker, seen)
     }

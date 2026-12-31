@@ -77,7 +77,7 @@ internal fun JamWalletTabs(js: JamUi, vm: WalletViewModel, accent: Color, jar: I
         val explorer = vm.explorerFor(Chain.BLAKE2B)
         when (tab) {
             Tab.ACTIVITY -> if (moves.isEmpty()) Explain("No movements yet.")
-                else MovementList(moves, accent, explorer, vm, isHot = false, balance = JamTabsLogic.balance(js, jar), inTab = true)
+                else MovementList(moves, accent, explorer, vm, isHot = false, balance = JamTabsLogic.balance(js, jar), inTab = true, tagsFor = MovementTags.JAM)
             Tab.COINS -> JamCoinsTab(js, coins, accent, onOpenCoin)
             Tab.MINED -> JamMinedTab(js, vm, mined, accent)
             Tab.ADDRESSES -> JamAddressesTab(js, vm, jar, accent)

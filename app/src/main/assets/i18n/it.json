@@ -3136,5 +3136,14 @@
 "Could not save the swap on this device. Nothing was paid.": "Impossibile salvare lo swap su questo dispositivo. Non è stato pagato nulla.",
 "The swap's secrets could not be read back from this device's keystore. Nothing was paid.": "I segreti dello swap non si sono potuti rileggere dal keystore del dispositivo. Non è stato pagato nulla.",
 "The swap's secrets are not safely saved on this device: not paid.": "I segreti dello swap non sono salvati in modo sicuro su questo dispositivo: non pagato.",
-"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} conferme. In attesa che entrambi i nodi lo blocchino; intanto il canale funziona."
+"{0} confirmations. Waiting for both nodes to lock it in; the channel works meanwhile.": "{0} conferme. In attesa che entrambi i nodi lo blocchino; intanto il canale funziona.",
+"awaiting confirmation": "in attesa di conferma",
+"Done": "Fatto",
+"{0} conf": "{0} conf.",
+"min {0} people": "min. {0} persone",
+"min {0}": "min. {0}",
+"MINING": "MINING",
+"SELF": "PROPRIO",
+"EXTERNAL": "ESTERNO",
+"POOL": "POOL"
 }

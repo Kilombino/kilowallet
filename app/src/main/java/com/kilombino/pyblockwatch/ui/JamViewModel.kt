@@ -252,6 +252,9 @@ class JamViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Movements by jar, coins and maker earnings, from the transactions a look fetched (memory or phone). */
     private suspend fun ledger(txs: List<TxConf>, rows: List<AddressRow>): Ledger = withContext(Dispatchers.IO) {
+        // 1.8.9: what the JoinMarket wallet owns, for the other wallets' movement tags.
+        runCatching { MovementTags.OwnIndex.save(getApplication(), MovementTags.JAM, Chain.BLAKE2B,
+            rows.map { it.scriptHash }, txs.map { it.txid to (it.amount ?: 0L) }) }
         Ledger(JamWatch.jarNets(txs, rows), JamLedger.coins(rows, txs) { Scanner.cachedTx(it) }, JamLedger.makerEarnings(rows, txs) { Scanner.cachedTx(it) })
     }
 

@@ -48,7 +48,7 @@ object RoundNotifications {
         (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
     }
 
-    private fun stepOf(st: PoolSession.State): Int = when (st.phase) {
+    private fun stepOf(st: PoolSession.State): Int = when (RoundView.shown(st)) {
         PoolSession.Phase.JOINING, PoolSession.Phase.OPEN -> 1
         PoolSession.Phase.VOTING -> 2
         PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING -> 3
@@ -72,27 +72,27 @@ object RoundNotifications {
         val people = if (st.round.isNotEmpty()) st.round.size else st.seats.size
         // The people first: "Step 1 of 5" read as one person of five when the line was cut short.
         // The bar of dots already says the step.
-        val status = when (st.phase) {
+        // 1.8.9: done from the first confirmation (the session still waits for DEPTH, see RoundView).
+        val shown = RoundView.shown(st)
+        val status = when (shown) {
             PoolSession.Phase.JOINING -> "Asking to join"
             // The fewest it needs to close, not "waiting for more": whether it can already close is below.
-            PoolSession.Phase.OPEN -> "$people/${st.terms.maxPeers} people · min. ${st.terms.minPeers}"
+            // 1.8.9: numbers first, so a narrow card never cuts the minimum off.
+            PoolSession.Phase.OPEN -> RoundView.peopleLine(people, st.terms.maxPeers, st.terms.minPeers)
             PoolSession.Phase.VOTING -> "$people people · closing vote"
             PoolSession.Phase.CLOSING -> "$people people · collecting outputs"
             PoolSession.Phase.SIGNING -> if (held) "$people people · the round stopped · coins held"
                 else if (st.postedSig) "$people people · signed, waiting for the others" else "$people people · signing"
             PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
-                else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}" else "Sent · waiting for a block"
-            PoolSession.Phase.CONFIRMED -> "Done · Confirmed"
+                else RoundView.AWAITING
+            PoolSession.Phase.CONFIRMED -> RoundView.confirmedLabel(st.confs)
             PoolSession.Phase.ABORTED -> "Cancelled"
             PoolSession.Phase.REJECTED -> "Refused"
         }
         // A payment through the pool: its outputs went to the recipients, not to this wallet.
         val pay = Destination.of(ctx, st.key) == Destination.Kind.PAY
-        val where = when (st.phase) {
-            PoolSession.Phase.BROADCAST -> if (st.confs > 0) {
-                    if (pay) "The payment left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
-                    else "Your coin left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
-                } else if (pay) "The payment left in the group transaction. Waiting for a block."
+        val where = when (shown) {
+            PoolSession.Phase.BROADCAST -> if (pay) "The payment left in the group transaction. Waiting for a block."
                 else "Your coin left in the group transaction. Waiting for a block."
             PoolSession.Phase.SIGNING -> if (held && st.freedAt > 0) "You freed your coins: they are yours to spend."
                 else if (held) "Your coins are safe but held: open the app to see why, or to free them."
@@ -126,9 +126,9 @@ object RoundNotifications {
 
         fun views(layout: Int, big: Boolean) = RemoteViews(ctx.packageName, layout).apply {
             // Folded there is room for one line: the amount and the people (the dots say the step).
-            setTextViewText(R.id.cj_title, com.kilombino.pyblockwatch.ui.i18n.I18n.tr(if (big) title else "${sats(st.terms.amount, masked)} sats · " + when (st.phase) {
+            setTextViewText(R.id.cj_title, com.kilombino.pyblockwatch.ui.i18n.I18n.tr(if (big) title else "${sats(st.terms.amount, masked)} sats · " + when (shown) {
                 PoolSession.Phase.JOINING -> "joining"
-                PoolSession.Phase.OPEN -> "$people/${st.terms.maxPeers} · min. ${st.terms.minPeers}"
+                PoolSession.Phase.OPEN -> RoundView.peopleShort(people, st.terms.maxPeers, st.terms.minPeers)
                 PoolSession.Phase.VOTING -> "$people people · vote"
                 PoolSession.Phase.CLOSING -> "$people people · signing"
                 PoolSession.Phase.SIGNING -> if (held) "$people people · coins held" else "$people people · signing"

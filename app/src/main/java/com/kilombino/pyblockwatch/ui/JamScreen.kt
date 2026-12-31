@@ -257,7 +257,7 @@ internal fun EarnsContent(js: JamUi, jar: Int?, accent: Color, explorer: String,
         Explain("In each CoinJoin where you were a maker: what came back to you over what you put in " +
             "(the maker's fee less your part of the mining fee). Each one counts in the jar its coins came from.")
         Spacer(Modifier.height(4.dp))
-        MovementList(e.joins.map { TxConf(it.txid, it.confirmations, it.pending, it.earned) }, accent, explorer, vm, isHot = false)
+        MovementList(e.joins.map { TxConf(it.txid, it.confirmations, it.pending, it.earned) }, accent, explorer, vm, isHot = false, tagsFor = "")
     }
 }
 

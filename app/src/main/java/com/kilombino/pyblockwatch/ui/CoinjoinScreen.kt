@@ -1045,7 +1045,7 @@ private fun MyPoolCard(
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val session = CoinjoinHub.session(st.key)
-    val color = when (st.phase) {
+    val color = when (com.kilombino.pyblockwatch.coinjoin.RoundView.shown(st)) {
         PoolSession.Phase.CONFIRMED -> Good
         PoolSession.Phase.ABORTED, PoolSession.Phase.REJECTED -> Bad
         PoolSession.Phase.SIGNING, PoolSession.Phase.VOTING -> Warn
@@ -1062,9 +1062,10 @@ private fun MyPoolCard(
                 style = MaterialTheme.typography.titleMedium, color = TextMain, modifier = Modifier.weight(1f))
             Text((if (st.terms.private) "🔒 " else "") + (if (st.creator) "your pool" else "joined"), style = MaterialTheme.typography.bodySmall, color = TextFaint)
         }
-        Text(when (st.phase) {
+        Text(when (com.kilombino.pyblockwatch.coinjoin.RoundView.shown(st)) {
             PoolSession.Phase.JOINING -> "Asking to join…"
-            PoolSession.Phase.OPEN -> "Waiting for people · $people/${st.terms.maxPeers} · closes in ${remaining(st.terms.expiresAt)}"
+            PoolSession.Phase.OPEN -> com.kilombino.pyblockwatch.coinjoin.RoundView.peopleLine(people, st.terms.maxPeers, st.terms.minPeers) +
+                " · closes in ${remaining(st.terms.expiresAt)}"
             PoolSession.Phase.VOTING -> "Close now with $people people?"
             PoolSession.Phase.CLOSING -> "Closing with $people people · collecting outputs"
             PoolSession.Phase.SIGNING -> if (session?.holdOver == true) {
@@ -1072,9 +1073,8 @@ private fun MyPoolCard(
                 }
                 else "Ready: sign within ${remaining(st.phaseDeadline)}"
             PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
-                else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}"
-                else "Sent · waiting for the first confirmation"
-            PoolSession.Phase.CONFIRMED -> "Confirmed ✅"
+                else com.kilombino.pyblockwatch.coinjoin.RoundView.AWAITING
+            PoolSession.Phase.CONFIRMED -> com.kilombino.pyblockwatch.coinjoin.RoundView.confirmedLabel(st.confs, "Confirmed ✅")
             PoolSession.Phase.ABORTED -> "Cancelled: ${st.reason}. Your coin did not move."
             PoolSession.Phase.REJECTED -> "Refused: ${st.reason}"
         }, style = MaterialTheme.typography.bodySmall, color = color)
@@ -1678,7 +1678,7 @@ private fun TelegramAlertsPanel(accent: Color, mine: List<com.kilombino.pyblockw
 private const val STEPS = 5
 
 /** Where a round is, 1..5: people, closing vote, outputs and signatures, sent, confirmed. */
-private fun stepOf(st: PoolSession.State): Int = when (st.phase) {
+private fun stepOf(st: PoolSession.State): Int = when (com.kilombino.pyblockwatch.coinjoin.RoundView.shown(st)) {
     PoolSession.Phase.JOINING, PoolSession.Phase.OPEN -> 1
     PoolSession.Phase.VOTING -> 2
     PoolSession.Phase.CLOSING, PoolSession.Phase.SIGNING -> 3
@@ -1874,28 +1874,26 @@ private fun RoundCard(
     val color = if (over) Bad else if (step == STEPS) Good else accent
     // v6: signed, and the round can no longer finish on time (called off, or the time to sign is over).
     val held = st.holdOver(System.currentTimeMillis() / 1000)
-    val status = when (st.phase) {
+    val shown = com.kilombino.pyblockwatch.coinjoin.RoundView.shown(st)
+    val status = when (shown) {
         PoolSession.Phase.JOINING -> "Asking to join"
         // The countdown at the top right says when it closes; here the fewest people it needs to close.
-        PoolSession.Phase.OPEN -> "Waiting for people · $people/${st.terms.maxPeers} people · min. ${st.terms.minPeers}"
+        PoolSession.Phase.OPEN -> com.kilombino.pyblockwatch.coinjoin.RoundView.peopleLine(people, st.terms.maxPeers, st.terms.minPeers)
         PoolSession.Phase.VOTING -> if (needsMe(st)) "Closing vote · your answer, by ${hhmm(st.voteDeadline)}" else "Closing vote · $people people"
         PoolSession.Phase.CLOSING -> "Closing · $people people · collecting outputs"
         PoolSession.Phase.SIGNING -> if (held) heldStatus(st, CoinjoinHub.session(st.key)?.freed == true)
             else if (st.postedSig) "Signed · waiting for the others" else if (needsMe(st)) "Ready to sign" else "Signing"
         PoolSession.Phase.BROADCAST -> if (st.reason.startsWith(PoolSession.NOT_SENT)) "Signed · not sent yet, it goes again"
-                else if (st.confs > 0) "Sent · confirmed ${st.confs}/${PoolSession.DEPTH}" else "Sent · waiting for a block"
-        PoolSession.Phase.CONFIRMED -> "Confirmed"
+                else com.kilombino.pyblockwatch.coinjoin.RoundView.AWAITING
+        PoolSession.Phase.CONFIRMED -> com.kilombino.pyblockwatch.coinjoin.RoundView.confirmedLabel(st.confs, "Confirmed")
         PoolSession.Phase.ABORTED -> "Cancelled"
         PoolSession.Phase.REJECTED -> "Refused"
     }
     // A payment through the pool: its outputs are the recipients', never this wallet's.
     val pay = remember(st.key) { Destination.of(activity.applicationContext, st.key) == Destination.Kind.PAY }
-    val where = when (st.phase) {
-        // Once in a block, what it waits for is the depth at which the round counts as done.
-        PoolSession.Phase.BROADCAST -> if (st.confs > 0) {
-                if (pay) "The payment left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
-                else "Your coin left in the group transaction. Waiting for ${PoolSession.DEPTH} confirmations."
-            } else if (pay) "The payment left in the group transaction. Waiting for a block."
+    val where = when (shown) {
+        // 1.8.9: done from its first confirmation (the session still waits for DEPTH, see RoundView).
+        PoolSession.Phase.BROADCAST -> if (pay) "The payment left in the group transaction. Waiting for a block."
             else "Your coin left in the group transaction. Waiting for a block."
         PoolSession.Phase.CONFIRMED -> if (pay) "Done: paid ${groupSats(st.terms.mixTotal)} sats to the recipients."
             else if (st.terms.outputs > 1) "Done: your ${st.terms.outputs} mixed coins of ${groupSats(st.terms.amount)} sats are in your wallet."
