@@ -134,7 +134,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MovementTags.Registry.init(this)
+        com.kilombino.pyblockwatch.data.MovementRegistry.init(this)
         // A debuggable build (never a published one) also watches JoinMarket wallets of the test
         // networks, so a fidelity bond can be spent end to end against a regtest node.
         com.kilombino.pyblockwatch.data.JoinMarket.testNetworksAllowed =

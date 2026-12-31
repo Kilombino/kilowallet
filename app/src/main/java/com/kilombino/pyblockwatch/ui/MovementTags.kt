@@ -2,6 +2,7 @@ package com.kilombino.pyblockwatch.ui
 
 import android.content.Context
 import com.kilombino.pyblockwatch.chain.Chain
+import com.kilombino.pyblockwatch.data.MovementRegistry
 import com.kilombino.pyblockwatch.data.TxConf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,47 +119,19 @@ object MovementTags {
         }
     }
 
-    /** Transactions the Lightning, Ark and JoinBlaket parts of the app made or saw, by tag (this phone only). */
-    object Registry {
-        private const val PREFS = "movement_tags"
-        private const val MAX = 2000
-        @Volatile var app: Context? = null
-
-        fun init(ctx: Context) { app = ctx.applicationContext }
-
-        fun mark(tag: String, txids: Collection<String>) {
-            val c = app ?: return
-            val ids = txids.filter { it.length == 64 }
-            if (ids.isEmpty()) return
-            runCatching {
-                val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val cur = LinkedHashSet(p.getString(tag, "")!!.split(',').filter { it.isNotEmpty() })
-                if (cur.containsAll(ids)) return
-                cur.addAll(ids)
-                p.edit().putString(tag, cur.toList().takeLast(MAX).joinToString(",")).apply()
-            }
-        }
-
-        fun of(tag: String): Set<String> {
-            val c = app ?: return emptySet()
-            return runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(tag, "")!!.split(',').filter { it.isNotEmpty() }.toSet() }
-                .getOrDefault(emptySet())
-        }
-    }
-
     /** Everything [classify] needs, from this phone only (files and memory; nothing asked to a server). */
     fun gather(ctx: Context, chain: Chain): Sources {
         val ownScripts = HashMap<String, Set<String>>(); val ownTxs = HashMap<String, Map<String, Long>>()
         for (w in listOf(HOT, WATCH, JAM)) OwnIndex.load(ctx, w, chain)?.let { (s, t) -> ownScripts[w] = s; ownTxs[w] = t }
         val rounds = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value.mapNotNull { it.txid } }.getOrDefault(emptyList())
-        Registry.mark(POOL, rounds)
+        MovementRegistry.mark(POOL, rounds)
         val swaps = runCatching {
             com.kilombino.pyblockwatch.ln.KiloswapRunner.swaps.value.flatMap { listOfNotNull(it.claimTxid, it.lockupTxid) }
         }.getOrDefault(emptyList())
         return Sources(ownScripts, ownTxs,
-            lightning = Registry.of(LIGHTNING) + swaps,
-            ark = Registry.of(ARK),
-            pools = Registry.of(POOL) + rounds,
-            joinblaket = Registry.of(JB))
+            lightning = MovementRegistry.of(LIGHTNING) + swaps,
+            ark = MovementRegistry.of(ARK),
+            pools = MovementRegistry.of(POOL) + rounds,
+            joinblaket = MovementRegistry.of(JB))
     }
 }
