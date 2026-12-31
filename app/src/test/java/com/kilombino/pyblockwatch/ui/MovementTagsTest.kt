@@ -84,7 +84,7 @@ class MovementTagsTest {
     @Test fun theMinimumIsNeverCutOff() {
         assertEquals("2/5 · min 3 people", RoundView.peopleLine(2, 5, 3))
         assertEquals("2/5 · min 3", RoundView.peopleShort(2, 5, 3))
-        val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n")).first { it.isDirectory }
+        val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n"), File("../app/src/main/assets/i18n")).first { it.isDirectory }
         I18n.loader = { l -> File(dir, "$l.json").takeIf { it.exists() }?.readText() }
         I18n.lang.value = I18n.ES
         assertEquals("2/5 · mín. 3 personas", I18n.tr(RoundView.peopleLine(2, 5, 3)))
