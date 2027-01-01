@@ -195,11 +195,17 @@ class MainActivity : FragmentActivity() {
                         else {
                             // 1.8.11 (Kilombino TG 20308): the client loads behind the fingerprint
                             // prompt, and a loading screen (not the wallet, not black) shows meanwhile.
+                            // Order matters: the loading screen is drawn first (creating a WebView holds the
+                            // main thread for a second or two on a cold start: whatever was drawn last stays
+                            // on screen meanwhile), then the prompt (drawn by the system), then the WebView.
                             robloOpening = true
-                            com.kilombino.pyblockwatch.roblo.RobloWeb.preload(this@MainActivity)
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
                             Biometric.confirm(this@MainActivity, "Open Roblosats", "Unlock to see your robots and orders",
                                 onSuccess = { robloOpening = false; vm.viewRoblo(); com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow() },
                                 onError = { robloOpening = false })
+                            kotlinx.coroutines.delay(300)
+                            com.kilombino.pyblockwatch.roblo.RobloWeb.preload(this@MainActivity)
                         }
                     }
                 }
