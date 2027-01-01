@@ -59,6 +59,20 @@ class DesktopRobloTest {
         assertTrue(st.clearnet()); assertEquals(setOf("kilobot.kilombino.com"), st.clearnetHosts())
     }
 
+    /** 1.8.10: the page's WebSocket protocol since Roblosats 0.9.19 (a socket per connection id, closeWS). */
+    @Test fun webSocketCallsByConnectionId() {
+        val (b, h, _) = bridge()
+        // a send on an id with no socket: the page is told that connection closed (it reconnects)
+        assertTrue(RobloShim.dispatch(msg("sendWsMessage", uuid, "[\"REQ\"]"), b, all))
+        assertEquals("window.AndroidRobosats && window.AndroidRobosats.onWsClose('$uuid')", h.js.poll(5, TimeUnit.SECONDS))
+        assertTrue(RobloShim.dispatch(msg("closeWS", uuid), b, all))
+        assertEquals(null, h.js.poll(500, TimeUnit.MILLISECONDS))
+        // the page gets a synchronous sendWsMessage (answers true) and a closeWS
+        val js = RobloShim.script("{}", "", "", emptyList(), "kwQuery")
+        assertTrue(js.contains("A.sendWsMessage=function(id,m){q('sendWsMessage',[id,m]);return true;};"))
+        assertTrue(js.contains("'closeWS'"))
+    }
+
     @Test fun unknownCallsAndJavaNamesAreRefused() {
         val (b, _, _) = bridge()
         for (m in listOf("close", "dropConnections", "getClass", "hashCode", "wait", "evaluate", "", "toString"))

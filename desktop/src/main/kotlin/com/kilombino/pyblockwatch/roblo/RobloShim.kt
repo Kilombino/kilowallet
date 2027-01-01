@@ -12,7 +12,7 @@ object RobloShim {
     /** Every async method of [RobloBridge] the page may call (the closed list [dispatch] knows). */
     val ASYNC = listOf("generateRoboname", "generateRobohash", "copyToClipboard", "shareText", "keepScreenOn", "getTorStatus",
         "getRecentLogs", "restart", "getEncryptedStorage", "setEncryptedStorage", "deleteEncryptedStorage", "sendRequest", "sendBinary",
-        "getBinary", "sendText", "openWS", "sendWsMessage")
+        "getBinary", "sendText", "openWS", "sendWsMessage", "closeWS")
 
     fun script(infoJson: String, explorer: String, navigation: String, features: List<String>, query: String): String {
         val e = RobloBridge::encodeForJavaScript
@@ -23,6 +23,10 @@ object RobloShim {
             """hostExplorer:function(){return explorer;},takePendingNavigation:function(){var n=nav;nav='';return n;},""" +
             """setNetworkMode:function(p,c,h){info.clearnet=!!c;q('setNetworkMode',[!!p,!!c,String(h==null?'':h)]);}};""" +
             """[$methods].forEach(function(m){A[m]=function(){q(m,Array.prototype.slice.call(arguments));};});""" +
+            // 1.8.10: the page's sendWsMessage(id, message) expects an answer at once; JCEF's is
+            // asynchronous, so it says "sent" and a send with no socket behind it closes that
+            // connection from the native side instead (sendWsMessageOrClose).
+            """A.sendWsMessage=function(id,m){q('sendWsMessage',[id,m]);return true;};""" +
             """Object.defineProperty(window,'AndroidAppRobosats',{value:Object.freeze(A),writable:false,configurable:false});""" +
             """Object.defineProperty(window,'__kwNavigate',{value:function(n){nav=String(n||'');},writable:false,configurable:false});})();"""
     }
@@ -55,7 +59,8 @@ object RobloShim {
             "getBinary" -> b.getBinary(s(0), s(1))
             "sendText" -> b.sendText(s(0), s(1), s(2), s(3), s(4))
             "openWS" -> b.openWS(s(0), s(1))
-            "sendWsMessage" -> b.sendWsMessage(s(0), s(1), s(2))
+            "sendWsMessage" -> b.sendWsMessageOrClose(s(0), s(1))
+            "closeWS" -> b.closeWS(s(0))
             "walletPay" -> if ("walletPay" in features) b.walletPay(s(0), s(1), d(2), s(3), d(4)) else return false
             "walletPayInvoice" -> if ("walletPayInvoice" in features) b.walletPayInvoice(s(0), s(1), s(2)) else return false
             "walletAddress" -> if ("walletAddress" in features) b.walletAddress(s(0), s(1), s(2)) else return false
