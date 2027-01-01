@@ -139,6 +139,25 @@ fun MovementChips(tags: List<String>, accent: Color) {
 }
 
 /**
+ * 1.8.10: one movement as a card, as in the HOT wallet: the in/out arrow circle, the amount, the lines
+ * under it, the chips ([MovementChips]) and, on the right, [trailing] (confirmations, a status). Used by
+ * the wallets' movement lists and by the Lightning tab's FUND and PAY lists.
+ */
+@Composable
+fun MovementRow(incoming: Boolean?, accent: Color, amount: String?, amountColor: Color, lines: List<Pair<String, Color>>,
+                tags: List<String>, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.itemCard(onClick), verticalAlignment = Alignment.CenterVertically) {
+        incoming?.let { DirectionBadge(it, accent); androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp)) }
+        Column(Modifier.weight(1f)) {
+            amount?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = amountColor) }
+            lines.forEach { (l, c) -> Text(l, style = MaterialTheme.typography.bodySmall, color = c) }
+            MovementChips(tags, accent)
+        }
+        trailing()
+    }
+}
+
+/**
  * One item of a list (a movement, a coin, an address) as its own small card, so the items stand
  * apart from each other instead of running together as lines.
  */
@@ -527,6 +546,11 @@ fun KwAlertDialog(
     @Suppress("UNUSED_PARAMETER") titleContentColor: Color = TextMain,
     textContentColor: Color = TextSoft,
     accent: Color = Purple,
+    /**
+     * 1.8.10: the buttons one under another, full width ([confirmButton] first, in the accent; then
+     * [dismissButton], which lays out its own column): for dialogs with more actions than fit in a row.
+     */
+    stackedButtons: Boolean = false,
 ) {
     androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
         Column(
@@ -559,6 +583,11 @@ fun KwAlertDialog(
                 }
                 androidx.compose.foundation.layout.Spacer(Modifier.size(18.dp))
             }
+            if (stackedButtons) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().clip(PillShape).background(accent.copy(alpha = 0.16f)).border(1.dp, accent.copy(alpha = 0.55f), PillShape),
+                    contentAlignment = Alignment.Center) { confirmButton() }
+                dismissButton?.invoke()
+            } else
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (dismissButton != null) {
                     Box(Modifier.clip(PillShape)) { dismissButton() }

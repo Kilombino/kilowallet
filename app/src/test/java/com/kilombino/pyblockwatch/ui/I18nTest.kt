@@ -27,6 +27,22 @@ class I18nTest {
         I18n.lang.value = I18n.ES
     }
 
+    /** 1.8.10: the open-channel and resize confirmations, and the Lightning lists' lines. */
+    @Test fun channelConfirmation1810Texts() {
+        I18n.lang.value = I18n.ES
+        assertEquals("¿Abrir este canal?", I18n.tr("Open this channel?"))
+        assertEquals("unos 444 sats · 2 sat/vB · ~222 vB", I18n.tr("about 444 sats · 2 sat/vB · ~222 vB"))
+        assertEquals("Sale del monedero on-chain del nodo: 100,444 sats", I18n.tr("Leaves the node's on-chain wallet: 100,444 sats"))
+        assertEquals("29,556 sats vuelven al nodo como una sola moneda (las monedas se consolidan)",
+            I18n.tr("29,556 sats back to the node as one coin (the coins consolidate)"))
+        assertEquals("ACEPTAR · ABRIR CANAL", I18n.tr("ACCEPT · OPEN CHANNEL"))
+        assertEquals("50,000 sats a tu monedero BTC", I18n.tr("50,000 sats to your BTC wallet"))
+        assertEquals("1 dic 14:02 · quedan 120,000", I18n.tr("1 dic 14:02 · left 120,000"))
+        I18n.lang.value = "de"
+        assertEquals("Diesen Kanal öffnen?", I18n.tr("Open this channel?"))
+        I18n.lang.value = I18n.ES
+    }
+
     /** The JoinMarket wallet's texts, as the code builds them (values, upper-case labels, " · " pieces). */
     @Test fun joinMarketTexts() {
         I18n.lang.value = I18n.ES

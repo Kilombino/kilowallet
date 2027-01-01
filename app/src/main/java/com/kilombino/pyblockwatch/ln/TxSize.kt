@@ -41,3 +41,55 @@ data class TxSize(val vsize: Long, val outputs: Long) {
         }
     }
 }
+
+/**
+ * 1.8.10: what opening a channel will do, for the confirmation before it goes (Kilombino TG 20273),
+ * worked out on the phone from the node's coins: the coins spent, the channel's size, the change that
+ * comes back to the node as one coin, the mining fee (an estimate: the node signs the real one) and
+ * the total that leaves the node's on-chain wallet (channel + fee; the change stays).
+ */
+data class OpenPlan(val inputs: List<Long>, val channel: Long, val change: Long, val vsize: Long, val fee: Long,
+                    val nodeChooses: Boolean) {
+    val leaving: Long get() = channel + fee
+
+    companion object {
+        /** Below this the change is not worth an output: it goes to the fee. */
+        const val DUST = 330L
+        private const val OVERHEAD_X2 = 21L      // 10.5 vB: version, counts, locktime, segwit marker
+        private const val FUNDING_OUT = 43L      // the channel's P2WSH / P2TR output
+        private const val CHANGE_OUT = 43L
+
+        /** Input size ×2 (in half vB) by address: Taproot key path 57.5 vB, SegWit v0 68 vB. */
+        fun inputX2(address: String): Long = if (address.substringAfterLast('1', "").startsWith("p")) 115L else 136L
+
+        private fun vsize(inputsX2: Long, change: Boolean) = (OVERHEAD_X2 + inputsX2 + 2 * (FUNDING_OUT + if (change) CHANGE_OUT else 0L) + 1) / 2
+
+        /**
+         * [amount] 0 = all the ticked coins. [chosen] the ticked coins (sats to address); none ticked: the
+         * node chooses from [all], estimated here as the largest first, like LND.
+         */
+        fun of(amount: Long, chosen: List<Pair<Long, String>>, all: List<Pair<Long, String>>, rate: Long): OpenPlan {
+            val r = rate.coerceAtLeast(1)
+            val nodeChooses = chosen.isEmpty()
+            val ins: List<Pair<Long, String>> = if (!nodeChooses) chosen else {
+                val picked = ArrayList<Pair<Long, String>>()
+                for (c in all.sortedByDescending { it.first }) {
+                    picked += c
+                    val v = vsize(picked.sumOf { inputX2(it.second) }, true)
+                    if (picked.sumOf { it.first } >= amount + v * r) break
+                }
+                picked
+            }
+            val total = ins.sumOf { it.first }
+            val x2 = ins.sumOf { inputX2(it.second) }
+            if (amount <= 0) {
+                val v = vsize(x2, false); val fee = v * r
+                return OpenPlan(ins.map { it.first }, maxOf(0, total - fee), 0, v, fee, nodeChooses)
+            }
+            val withChange = vsize(x2, true)
+            val change = total - amount - withChange * r
+            return if (change > DUST) OpenPlan(ins.map { it.first }, amount, change, withChange, withChange * r, nodeChooses)
+            else { val v = vsize(x2, false); OpenPlan(ins.map { it.first }, amount, 0, v, maxOf(v * r, total - amount), nodeChooses) }
+        }
+    }
+}

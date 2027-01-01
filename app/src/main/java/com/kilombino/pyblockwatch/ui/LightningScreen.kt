@@ -1,6 +1,7 @@
 package com.kilombino.pyblockwatch.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -404,6 +405,10 @@ private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit
     var err by remember { mutableStateOf<String?>(null) }
     var coins by remember { mutableStateOf<List<Lnd.Utxo>>(emptyList()) }
     var txs by remember { mutableStateOf<List<Lnd.ChainTx>>(emptyList()) }
+    // 1.8.10: the chips, from what this phone already knows (MovementTags); nothing asked to a server.
+    val tagSources by androidx.compose.runtime.produceState(MovementTags.Sources(), txs.size) {
+        value = withContext(Dispatchers.IO) { runCatching { MovementTags.gather(ctxF, com.kilombino.pyblockwatch.chain.Chain.BLAKE2B) }.getOrDefault(MovementTags.Sources()) }
+    }
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { Lnd.newAddress() } }
             .onSuccess { addr = it; Lightning.rememberFundAddress(ctxF, it) }.onFailure { err = it.message }
@@ -454,20 +459,7 @@ private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit
             // What was left on-chain in the node after each movement, worked back from now.
             var running = coins.sumOf { it.sats } + txs.filter { it.label == "incoming" }.sumOf { it.sats }
             val lefts = txs.map { t -> running.also { running -= t.sats } }
-            txs.take(30).forEachIndexed { idx, t ->
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth().clickable { onTx(t.txid) }, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(txKind(t), style = MaterialTheme.typography.bodySmall, color = TextMain)
-                        Text((if (t.time > 0) fmt.format(java.util.Date(t.time * 1000)) + " · " else "") +
-                            (if (t.confirmations > 0) "${t.confirmations} conf" else "unconfirmed") + " · left " + street(groupSats(lefts[idx])),
-                            style = MaterialTheme.typography.labelSmall, color = if (t.confirmations > 0) TextFaint else Warn)
-                    }
-                    val shown = if (t.label == "external-close") t.fee else t.sats
-                    Text((if (shown >= 0 && t.label != "external-close") "+" else "−") + street(groupSats(kotlin.math.abs(shown))),
-                        style = MaterialTheme.typography.bodyMedium, color = if (shown >= 0 && t.label != "external-close") Good else TextSoft)
-                }
-            }
+            LnChainRows(accent, txs.take(30), lefts, fmt, tagSources, onTx)
         }
     }
     Panel(accent = accent) {
@@ -559,8 +551,9 @@ private fun OpenSheet(accent: Color, onchain: Long, onTx: (String) -> Unit, onDo
         if (openRate > HIGH_FEE_RATE) FeeGate("This fee is high: $openRate sat/vB.", openFeeOk) { openFeeOk = !openFeeOk }
         Spacer(Modifier.height(6.dp))
         val useAll = chosen.isNotEmpty() && amount.isBlank()
-        Button(enabled = !busy && (openRate <= HIGH_FEE_RATE || openFeeOk) && ((amount.toLongOrNull() ?: 0) >= 20_000 || (useAll && chosen.sumOf { it.sats } > 20_000)), modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = accent), onClick = {
+        // 1.8.10 (Kilombino TG 20273): OPEN CHANNEL first shows what will happen; only ACCEPT opens it.
+        var confirming by remember { mutableStateOf(false) }
+        val doOpen: () -> Unit = {
                 busy = true; msg = null
                 com.kilombino.pyblockwatch.data.SpendGuard.launch(scope, "ln-open") {
                     runCatching {
@@ -590,8 +583,79 @@ private fun OpenSheet(accent: Color, onchain: Long, onTx: (String) -> Unit, onDo
                      .onFailure { msg = (it.message ?: "could not open the channel") to false }
                     busy = false
                 }
-            }) { Text(if (busy) "OPENING…" else "OPEN CHANNEL") }
+            }
+        Button(enabled = !busy && (openRate <= HIGH_FEE_RATE || openFeeOk) && ((amount.toLongOrNull() ?: 0) >= 20_000 || (useAll && chosen.sumOf { it.sats } > 20_000)), modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = accent), onClick = { confirming = true }) { Text(if (busy) "OPENING…" else "OPEN CHANNEL") }
+        if (confirming) {
+            val plan = remember(chosen, coins, amount, openRate) {
+                com.kilombino.pyblockwatch.ln.OpenPlan.of(amount.toLongOrNull() ?: 0, chosen.map { it.sats to it.address },
+                    coins.filter { it.confirmations > 0 }.map { it.sats to it.address }, openRate)
+            }
+            OpenConfirmDialog(accent, if (custom) node else "Kilombino (" + Lightning.KILOMBINO_NODE.take(12) + "…)", plan, openRate,
+                coinsLine = if (chosen.isNotEmpty()) chosen.joinToString("\n") { street(groupSats(it.sats)) + " · " + it.outpoint.take(10) + "…:" + it.outpoint.substringAfter(':') } else null,
+                onAccept = { confirming = false; doOpen() }, onCancel = { confirming = false })
+        }
         msg?.let { (t, ok) -> Text(t, color = if (ok) Good else Bad, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/** 1.8.10: the node's on-chain movements (FUND) as the HOT wallet's cards: arrow, amount, chips. */
+@Composable
+internal fun LnChainRows(accent: Color, txs: List<Lnd.ChainTx>, lefts: List<Long>, fmt: java.text.SimpleDateFormat,
+                         tagSources: MovementTags.Sources, onTx: (String) -> Unit) {
+            txs.forEachIndexed { idx, t ->
+                // 1.8.10: the same card as the HOT wallet's movements: arrow, amount, chips.
+                val out = t.label == "external-close" || t.sats < 0
+                val shown = if (t.label == "external-close") t.fee else t.sats
+                MovementRow(!out, accent, (if (out) "−" else "+") + street(groupSats(kotlin.math.abs(shown))) + " sats",
+                    if (out) TextMain else Good,
+                    listOf(txKind(t) to TextSoft,
+                        ((if (t.time > 0) fmt.format(java.util.Date(t.time * 1000)) + " · " else "") + "left " + street(groupSats(lefts[idx]))) to TextFaint,
+                        "${t.txid.take(8)}…${t.txid.takeLast(6)}" to TextFaint),
+                    MovementTags.lightningChain(t.txid, t.sats, t.label, tagSources),
+                    onClick = { onTx(t.txid) }) {
+                    Text(if (t.confirmations > 0) "${t.confirmations} conf" + (if (t.confirmations >= 6) "  ✓" else "") else "in mempool · 0 conf",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (t.confirmations >= 6) Good else if (t.confirmations > 0) TextSoft else Warn)
+                }
+            }
+}
+
+/**
+ * 1.8.10: what opening the channel will do, before it is opened: the peer, the channel's size, the coins
+ * it spends and the change that comes back, the mining fee (estimated here; the node signs the real one),
+ * public or private, and the total that leaves the node's on-chain wallet. ACCEPT opens it.
+ */
+@Composable
+internal fun OpenConfirmDialog(accent: Color, peer: String, plan: com.kilombino.pyblockwatch.ln.OpenPlan, rate: Long, coinsLine: String?,
+                              onAccept: () -> Unit, onCancel: () -> Unit) {
+    KwAlertDialog(onDismissRequest = onCancel, accent = accent,
+        title = { Text("Open this channel?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                ConfirmLine("Peer", peer)
+                ConfirmLine("Channel", street(groupSats(plan.channel)) + " sats")
+                ConfirmLine("Coins used", coinsLine ?: ("chosen by the node (about " + plan.inputs.size + ": " +
+                    plan.inputs.joinToString(" + ") { street(groupSats(it)) } + " sats)"))
+                if (plan.change > 0) ConfirmLine("Change", street(groupSats(plan.change)) + " sats back to the node as one coin (the coins consolidate)")
+                ConfirmLine("Mining fee", "about " + street(groupSats(plan.fee)) + " sats · $rate sat/vB · ~${plan.vsize} vB")
+                ConfirmLine("Visibility", "Private: not announced, nobody routes payments through it")
+                Spacer(Modifier.height(4.dp))
+                Text("Leaves the node's on-chain wallet: " + street(groupSats(plan.leaving)) + " sats",
+                    style = MaterialTheme.typography.titleSmall, color = TextMain)
+            }
+        },
+        stackedButtons = true,
+        confirmButton = { TextButton(onClick = onAccept, modifier = Modifier.fillMaxWidth()) { Text("ACCEPT · OPEN CHANNEL", color = accent, maxLines = 1, softWrap = false) } },
+        dismissButton = { StackedAction("CANCEL", TextSoft, onCancel) })
+}
+
+/** One fact of a confirmation: its name small, its value under it. */
+@Composable
+internal fun ConfirmLine(name: String, value: String) {
+    Column {
+        Text(name, style = MaterialTheme.typography.labelSmall, color = TextFaint)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = TextMain)
     }
 }
 
@@ -1392,46 +1456,52 @@ private fun BalanceLine(label: String, sats: Long, color: Color, note: String? =
 }
 
 /** [delta] is what the channels lost or gained, routing fee included; [fee] is that fee, shown apart. */
-private data class LnEntry(val time: Long, val delta: Long, val label: String, val left: Long, val fee: Long = 0)
+internal data class LnEntry(val time: Long, val delta: Long, val label: String, val left: Long, val fee: Long = 0, val hash: String? = null)
 
 /**
  * Received invoices and sent payments, newest first, each with what was left in the channels
  * after it: worked back from the balance now (channel opens and closes are not in it).
  */
 private fun ledger(s: Lightning.Status.Running): List<LnEntry> {
-    data class E(val time: Long, val delta: Long, val label: String, val fee: Long = 0)
+    data class E(val time: Long, val delta: Long, val label: String, val fee: Long = 0, val hash: String? = null)
     // A payment over a blinded path to this phone pays the path's fee to us on top of the
     // invoice: shown apart, like a payment's routing fee, so the line says what was asked.
     val events = s.invoices.filter { it.state == 1 && it.paid > 0 }
         .map { E(it.settled, it.paid, it.memo.ifBlank { "invoice" }, if (it.sats in 1 until it.paid) it.paid - it.sats else 0) } +
-        s.payments.filter { it.status == 2 }.map { E(it.timeSec, -(it.sats + it.fee), "payment", it.fee) }
+        s.payments.filter { it.status == 2 }.map { E(it.timeSec, -(it.sats + it.fee), "payment", it.fee, it.hash) }
     var running = s.balances?.channels ?: 0L
     return events.sortedByDescending { it.time }.map { e ->
-        LnEntry(e.time, e.delta, e.label, running, e.fee).also { running -= e.delta }
+        LnEntry(e.time, e.delta, e.label, running, e.fee, e.hash).also { running -= e.delta }
     }
 }
 
 @Composable
-private fun Movements(accent: Color, moves: List<LnEntry>, title: String) {
+internal fun Movements(accent: Color, moves: List<LnEntry>, title: String, sources: MovementTags.Sources? = null) {
     if (moves.isEmpty()) return
     val fmt = remember { java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()) }
+    val ctx = LocalContext.current.applicationContext
+    // 1.8.10: chips from this phone's own records (Kiloswap swaps, the wallets' addresses); no lookups.
+    val tagSources by androidx.compose.runtime.produceState(MovementTags.Sources(), moves.size) {
+        value = sources ?: withContext(Dispatchers.IO) { runCatching { MovementTags.gather(ctx, com.kilombino.pyblockwatch.chain.Chain.BLAKE2B) }.getOrDefault(MovementTags.Sources()) }
+    }
+    val swapTo = remember(moves.size) {
+        runCatching {
+            com.kilombino.pyblockwatch.ln.KiloswapRunner.swaps.value.associate { sw ->
+                sw.paymentHash.joinToString("") { "%02x".format(it) } to
+                    com.kilombino.pyblockwatch.crypto.Address.let { it.electrumScriptHash(it.decodeToScriptPubKey(sw.toAddress)) }
+            }
+        }.getOrDefault(emptyMap())
+    }
     Panel(accent = accent) {
         SectionLabel(title, accent)
         moves.take(20).forEach { m ->
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(m.label, style = MaterialTheme.typography.bodySmall, color = TextMain, maxLines = 1)
-                    Text(fmt.format(java.util.Date(m.time * 1000)) + " · left " + street(groupSats(m.left)),
-                        style = MaterialTheme.typography.labelSmall, color = TextFaint)
-                }
-                // What was paid first; the routing fee on its own, smaller, under it.
-                Column(horizontalAlignment = Alignment.End) {
-                    Text((if (m.delta > 0) "+" else "−") + street(groupSats(kotlin.math.abs(m.delta) - m.fee)),
-                        style = MaterialTheme.typography.bodyMedium, color = if (m.delta > 0) Good else TextSoft)
-                    if (m.fee > 0) Text("fee " + street(groupSats(m.fee)), style = MaterialTheme.typography.labelSmall, color = TextFaint)
-                }
-            }
+            // The same card as the HOT wallet's movements: arrow, amount (what was paid; the routing fee apart), chips.
+            MovementRow(m.delta > 0, accent,
+                (if (m.delta > 0) "+" else "−") + street(groupSats(kotlin.math.abs(m.delta) - m.fee)) + " sats" +
+                    (if (m.fee > 0) " · fee " + street(groupSats(m.fee)) else ""),
+                if (m.delta > 0) Good else TextMain,
+                listOf(m.label to TextSoft, (fmt.format(java.util.Date(m.time * 1000)) + " · left " + street(groupSats(m.left))) to TextFaint),
+                MovementTags.lightningPayment(m.hash, tagSources, swapTo))
         }
     }
 }
@@ -1478,11 +1548,14 @@ internal fun SpliceStatus(sp: Lnd.Splice, onChain: Int?) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CardActions(accent: Color, actions: List<Pair<String, () -> Unit>>) {
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // 1.8.10: outlined pills with room between them (they ran together as plain words); closing in the warning colour, last.
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEach { (label, onClick) ->
-            TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                Text(label, color = accent, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-            }
+            val c = if (label.startsWith("CLOSE")) Warn else accent
+            Text(label, color = c, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
+                modifier = Modifier.clip(PillShape).border(1.dp, c.copy(alpha = 0.5f), PillShape)
+                    .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
 }
@@ -1530,6 +1603,40 @@ private fun ResizeChannelDialog(c: Lnd.Channel, accent: Color, vm: WalletViewMod
     var estError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // 1.8.10 (Kilombino TG 20273): ADD / TAKE OUT first shows what will happen; only ACCEPT sends the resize.
+    var reviewing by remember { mutableStateOf(false) }
+    val doSplice: () -> Unit = {
+        busy = true; msg = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { Lnd.splice(c.point, out, sats, rate, to) } }
+                .onSuccess { txid -> msg = "Resize sent. It locks after its confirmations; the channel keeps working." to true; onTx(txid) }
+                .onFailure { msg = (it.message ?: "The resize failed") to false }
+            busy = false
+        }
+    }
+    if (reviewing) est?.let { e ->
+        KwAlertDialog(onDismissRequest = { reviewing = false }, accent = accent,
+            title = { Text(if (out) "Take this out of the channel?" else "Add this to the channel?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ConfirmLine("Channel", c.peerAlias.ifBlank { c.peer.take(16) + "…" } + " · now " + street(groupSats(c.capacity)) + " sats")
+                    ConfirmLine(if (out) "Out" else "In", street(groupSats(e.amount)) + " sats" +
+                        if (out) " to " + when (dest) { 0 -> "your BTC wallet"; 2 -> pasted.take(14) + "…"; else -> "the node's on-chain coins" }
+                        else " from the node's on-chain coins")
+                    ConfirmLine("Mining fee", street(groupSats(e.fee)) + " sats · " + e.satPerVbyte + " sat/vB")
+                    ConfirmLine("Channel after", street(groupSats(e.newCapacity)) + " sats · yours " + street(groupSats(e.newLocal)))
+                    ConfirmLine("Visibility", "unchanged")
+                    Spacer(Modifier.height(4.dp))
+                    Text((if (out) "Leaves the channel: " + street(groupSats(e.amount + e.fee))
+                          else "Leaves the node's on-chain wallet: " + street(groupSats(e.amount + e.fee))) + " sats",
+                        style = MaterialTheme.typography.titleSmall, color = TextMain)
+                }
+            },
+            stackedButtons = true,
+            confirmButton = { TextButton(onClick = { reviewing = false; doSplice() }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (out) "ACCEPT · TAKE OUT" else "ACCEPT · ADD", color = accent, maxLines = 1, softWrap = false) } },
+            dismissButton = { StackedAction("CANCEL", TextSoft) { reviewing = false } })
+    }
     LaunchedEffect(out, sats, rate, to) {
         est = null; estError = null
         if (c.spliceStatus != "ok" && c.spliceStatus != "peer_not_announcing") return@LaunchedEffect
@@ -1600,15 +1707,7 @@ private fun ResizeChannelDialog(c: Lnd.Channel, accent: Color, vm: WalletViewMod
             val ok = c.spliceStatus == "ok" || c.spliceStatus == "peer_not_announcing"
             if (msg?.second == true) TextButton(onClick = onDone) { Text("OK", color = accent) }
             else if (ok) TextButton(enabled = !busy && est != null && est!!.refusal.isEmpty() && rate >= 1 &&
-                (!out || dest != 2 || pasted.length > 20) && (rate <= HIGH_FEE_RATE || feeOk), onClick = {
-                busy = true; msg = null
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { Lnd.splice(c.point, out, sats, rate, to) } }
-                        .onSuccess { txid -> msg = "Resize sent. It locks after its confirmations; the channel keeps working." to true; onTx(txid) }
-                        .onFailure { msg = (it.message ?: "The resize failed") to false }
-                    busy = false
-                }
-            }) { Text(if (busy) "RESIZING…" else if (out) "TAKE OUT" else "ADD", color = accent) }
+                (!out || dest != 2 || pasted.length > 20) && (rate <= HIGH_FEE_RATE || feeOk), onClick = { reviewing = true }) { Text(if (busy) "RESIZING…" else if (out) "TAKE OUT" else "ADD", color = accent) }
         },
         dismissButton = { if (!busy && msg?.second != true) TextButton(onClick = onDone) { Text("CANCEL", color = TextSoft) } },
         containerColor = PanelBg, titleContentColor = TextMain, textContentColor = TextSoft,
@@ -1808,10 +1907,10 @@ private fun SpeedUpTxDialog(txid: String, knownFee: Long?, accent: Color, onDone
 
 /** A transaction of the node: its id to copy, the explorer to look at it, and SPEED UP while it waits. */
 @Composable
-private fun TxDialog(title: String, txid: String, accent: Color, vm: WalletViewModel, onSpeedUp: (() -> Unit)? = null, onDone: () -> Unit) {
+internal fun TxDialog(title: String, txid: String, accent: Color, vm: WalletViewModel?, onSpeedUp: (() -> Unit)? = null, onDone: () -> Unit) {
     val clip = LocalClipboardManager.current
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    val explorer = vm.explorerFor(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B)
+    val explorer = vm?.explorerFor(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B) ?: ""
     KwAlertDialog(onDismissRequest = onDone,
         title = { Text(title) },
         text = {
@@ -1822,17 +1921,30 @@ private fun TxDialog(title: String, txid: String, accent: Color, vm: WalletViewM
                 Text("It shows on the explorer while it waits for its confirmations.", style = MaterialTheme.typography.bodySmall, color = TextSoft)
             }
         },
+        // 1.8.10 (Kilombino TG 20273): four buttons did not fit in a row ("OPEN IN EXPLORER" broke
+        // into a column of letters): one under another, full width, the explorer first, CLOSE last.
+        stackedButtons = true,
         confirmButton = {
-            TextButton(onClick = { runCatching { uri.openUri("$explorer/tx/$txid") } }) { Text("OPEN IN EXPLORER", color = accent) }
+            TextButton(onClick = { runCatching { uri.openUri("$explorer/tx/$txid") } }, modifier = Modifier.fillMaxWidth()) {
+                Text("OPEN IN EXPLORER", color = accent, maxLines = 1, softWrap = false)
+            }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = { clip.setText(AnnotatedString(txid)) }) { Text("COPY", color = accent) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StackedAction("COPY TXID", accent) { clip.setText(AnnotatedString(txid)) }
                 // A closing transaction has its own SPEED UP (it knows the channel's capacity).
-                if (onSpeedUp != null && title != "Closing transaction") TextButton(onClick = onSpeedUp) { Text("SPEED UP", color = accent) }
-                TextButton(onClick = onDone) { Text("CLOSE") }
+                if (onSpeedUp != null && title != "Closing transaction") StackedAction("SPEED UP", accent, onSpeedUp)
+                StackedAction("CLOSE", TextSoft, onDone)
             }
         })
+}
+
+/** 1.8.10: a full-width outlined button of a dialog with its buttons stacked ([KwAlertDialog] stackedButtons). */
+@Composable
+internal fun StackedAction(label: String, color: Color, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().clip(PillShape).border(1.dp, color.copy(alpha = 0.45f), PillShape)) {
+        Text(label, color = color, maxLines = 1, softWrap = false)
+    }
 }
 
 /** An on-chain fee rate above this (sat/vB) looks like a slip: it needs a second yes (see FeeGate). */
