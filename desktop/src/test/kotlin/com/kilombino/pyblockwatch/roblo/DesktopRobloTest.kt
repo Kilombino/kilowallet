@@ -73,6 +73,17 @@ class DesktopRobloTest {
         assertTrue(js.contains("'closeWS'"))
     }
 
+    /** 1.8.11 (Kilombino TG 20308): the page says when the client has drawn; the tab shows "Opening Roblosats…" until then. */
+    @Test fun thePageSaysWhenTheClientHasDrawn() {
+        val js = RobloWeb.WATCH_DRAWN_JS
+        assertTrue(js.contains("getElementById('app')") && js.contains("childElementCount>0"))
+        assertTrue(js.contains("window.kwRobloQuery(") && js.contains("m:'${RobloWeb.DRAWN}'"))
+        assertFalse(RobloWeb.ready.value)
+        // never a bridge method: the dispatcher refuses it if it ever got there
+        val (b, _, _) = bridge()
+        assertFalse(RobloShim.dispatch(msg(RobloWeb.DRAWN), b, all))
+    }
+
     @Test fun unknownCallsAndJavaNamesAreRefused() {
         val (b, _, _) = bridge()
         for (m in listOf("close", "dropConnections", "getClass", "hashCode", "wait", "evaluate", "", "toString"))

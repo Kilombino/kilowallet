@@ -90,6 +90,27 @@ object RobloWeb {
     /** Chromium could not start here (shown on the tab instead of the page). */
     val failure = mutableStateOf<String?>(null)
 
+    /**
+     * 1.8.11 (Kilombino TG 20308): false from the moment the page starts loading until the client
+     * has drawn its first screen: the tab shows "Opening Roblosats…" meanwhile (the panel, a native
+     * window above anything the app paints, stays hidden until then).
+     */
+    val ready = mutableStateOf(false)
+
+    /** The page tells us when the client's root (#app) has content: its first screen is drawn. */
+    internal const val DRAWN = "__kwDrawn"
+    /** The client's root (#app) has something in it (the same check as Android's). */
+    internal const val READY_JS = "(function(){var a=document.getElementById('app');return !!(a&&a.childElementCount>0);})()"
+    internal val WATCH_DRAWN_JS = "(function w(n){var a=document.getElementById('app');" +
+        "if(a&&a.childElementCount>0){window.$QUERY({request:JSON.stringify({m:'$DRAWN',a:[]}),persistent:false,onSuccess:function(){},onFailure:function(){}});}" +
+        "else if(n<240){setTimeout(function(){w(n+1);},250);}})(0);"
+
+    /** 1.8.11: a Roblosats notification loads the client while the password is asked (off screen until then). */
+    @Suppress("UNUSED_PARAMETER")
+    fun preload(act: Any?) {
+        SwingUtilities.invokeLater { if (browser == null) { obtain(); scheduleIdle() } }
+    }
+
     /** The panel the tab shows: the page, created (and the client loaded) the first time. */
     fun obtain(): Component {
         onEdt()
@@ -119,6 +140,10 @@ object RobloWeb {
                 if (frame == null || RobloAssets.assetPath(frame.url ?: "") == null || request == null || request.length > RobloBridge.MAX_TEXT + 4096) {
                     callback?.failure(403, "refused"); return true
                 }
+                if (request.contains("\"$DRAWN\"")) {
+                    if (!ready.value) log("client drawn")
+                    ready.value = true; callback?.success(""); return true
+                }
                 calls.execute { bridge?.let { b -> runCatching { RobloShim.dispatch(request, b, HostImpl.features()) }.onFailure { log("bridge: ${it.message}") } } }
                 callback?.success("")
                 return true
@@ -141,6 +166,14 @@ object RobloWeb {
             }
         })
         c.addLoadHandler(object : CefLoadHandlerAdapter() {
+            override fun onLoadStart(b: CefBrowser?, frame: CefFrame?, transitionType: org.cef.network.CefRequest.TransitionType?) {
+                if (frame?.isMain == true) ready.value = false
+            }
+
+            override fun onLoadEnd(b: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
+                if (frame?.isMain == true) frame.executeJavaScript(WATCH_DRAWN_JS, frame.url, 0)
+            }
+
             override fun onLoadError(b: CefBrowser?, frame: CefFrame?, errorCode: CefLoadHandler.ErrorCode?, errorText: String?, failedUrl: String?) {
                 if (errorCode != CefLoadHandler.ErrorCode.ERR_ABORTED) log("load error $errorCode ${failedUrl?.take(120)}")
             }

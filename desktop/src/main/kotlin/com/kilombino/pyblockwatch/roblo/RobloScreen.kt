@@ -1,5 +1,6 @@
 package com.kilombino.pyblockwatch.roblo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,8 @@ fun RobloScreen(state: UiState, vm: WalletViewModel) {
     val outside = RobloWeb.outsideLink.value
     val failure = RobloWeb.failure.value
     val covered = req != null || outside != null || PasswordPrompt.pending.value != null || RobloOverlay.covers.value > 0
+    // 1.8.11 (Kilombino TG 20308): until the client has drawn, "Opening Roblosats…" in its place.
+    val loading = !RobloWeb.ready.value && failure == null
     // What the page asked of the wallet: its sheet (pay, receive, Lightning), with the password.
     RobloWalletSheets(state, vm)
     if (outside != null) AlertDialog(
@@ -81,11 +84,12 @@ fun RobloScreen(state: UiState, vm: WalletViewModel) {
                 androidx.compose.material3.Text(com.kilombino.kilowallet.desktop.i18n.I18n.tr("Roblosats could not start on this computer: ") + failure, color = TextSoft)
             }
         }
+        if (loading) Box(Modifier.weight(1f).fillMaxWidth()) { RobloLoading() }
         SwingPanel(
             background = Color(0xFF0B0B10),
             factory = { RobloWeb.obtain() },
-            modifier = if (failure == null) Modifier.fillMaxSize() else Modifier.height(0.dp),
-            update = { it.isVisible = !covered },
+            modifier = if (failure == null && !loading) Modifier.fillMaxSize() else Modifier.height(0.dp),
+            update = { it.isVisible = !covered && !loading },
         )
     }
 }
@@ -93,4 +97,18 @@ fun RobloScreen(state: UiState, vm: WalletViewModel) {
 /** Something of the app's own drawn over the ROBLO page (a dialog of the window): the page hides meanwhile. */
 object RobloOverlay {
     val covers = androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** 1.8.11: what ROBLO shows while the client loads: the logo, a spinner and "Opening Roblosats…". */
+@Composable
+fun RobloLoading() {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B10)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(64)
+            Spacer(Modifier.height(20.dp))
+            androidx.compose.material3.CircularProgressIndicator(color = RobloAccent)
+            Spacer(Modifier.height(16.dp))
+            Text("Opening Roblosats…", color = Color(0xFFCCCCCC))
+        }
+    }
 }
