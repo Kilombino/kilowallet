@@ -3184,5 +3184,6 @@
 "unchanged": "sense canvis",
 "Leaves the channel: {0} sats": "Surt del canal: {0} sats",
 "now {0} sats": "ara {0} sats",
-"left {0}": "queden {0}"
+"left {0}": "queden {0}",
+"Opening Roblosats…": "Obrint Roblosats…"
 }

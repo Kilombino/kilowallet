@@ -61,6 +61,35 @@ object RobloWeb {
      */
     val generation = androidx.compose.runtime.mutableIntStateOf(0)
 
+    /**
+     * 1.8.11 (Kilombino TG 20308): false from the moment the page starts loading until the client
+     * has drawn its first screen (its root has content), so the tab shows "Opening Roblosats…"
+     * instead of a black page while a cold WebView parses the client (seconds on a phone that was
+     * asleep).
+     */
+    val ready = androidx.compose.runtime.mutableStateOf(false)
+
+    /** Asks the page every 250 ms whether the client has drawn; [ready] when it has (or after 60 s). */
+    private fun watchReady(w: WebView, tries: Int = 0) {
+        if (web !== w) return
+        if (tries > 240) { ready.value = true; return }
+        w.evaluateJavascript(READY_JS) { r ->
+            if (r == "true") { if (!ready.value) log("client drawn after ${tries * 250} ms"); ready.value = true }
+            else main.postDelayed({ watchReady(w, tries + 1) }, 250)
+        }
+    }
+
+    /** The client's root (#app) has something in it: its first screen is up. */
+    internal const val READY_JS = "(function(){var a=document.getElementById('app');return !!(a&&a.childElementCount>0);})()"
+
+    /**
+     * 1.8.11: a notification opening ROBLO from a cold start loads the client while the fingerprint
+     * prompt is up, so it is ready (or nearly) when the prompt goes. Off screen until then.
+     */
+    fun preload(act: Activity) = main.post {
+        if (web == null) { obtain(act); offScreen() }
+    }
+
     /** The WebView, created (and the client loaded) the first time; attached to [act] now. */
     fun obtain(act: Activity): WebView {
         main.removeCallbacks(idle)
@@ -92,6 +121,7 @@ object RobloWeb {
         val b = RobloBridge(HostImpl(app), store, net)
         bridge = b
         w.addJavascriptInterface(b, "AndroidAppRobosats")
+        ready.value = false
         w.loadUrl(BASE + "index.html")
         web = w
         watchNetwork(app)
@@ -183,6 +213,7 @@ object RobloWeb {
         bridge?.dropConnections()
         Tor.acquire(app, TOR_OWNER)
         log("reload (" + (if (RobloStore.of(app).clearnet()) "clearnet" else "Tor") + ")")
+        ready.value = false
         w.loadUrl(BASE + "index.html")
     }
 
@@ -225,6 +256,10 @@ object RobloWeb {
                 if (u.host == ORIGIN_HOST) return false
                 openOutside(u)
                 return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url.startsWith(BASE)) watchReady(view)
             }
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {

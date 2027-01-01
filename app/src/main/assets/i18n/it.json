@@ -3168,5 +3168,6 @@
 "unchanged": "invariata",
 "Leaves the channel: {0} sats": "Esce dal canale: {0} sats",
 "now {0} sats": "ora {0} sats",
-"left {0}": "restano {0}"
+"left {0}": "restano {0}",
+"Opening Roblosats…": "Apertura di Roblosats…"
 }
