@@ -143,6 +143,85 @@ class RobloBridgeTest {
         assertFalse(answer(h).first)
     }
 
+    /** A tiny WebSocket server: keeps what it receives and answers each text with "echo <text>". */
+    private class WsServer {
+        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val got = LinkedBlockingQueue<String>()
+        val closedConns = java.util.concurrent.atomic.AtomicInteger(0)
+        private var n = 0
+        init {
+            Thread {
+                while (!server.isClosed) {
+                    val c = runCatching { server.accept() }.getOrNull() ?: break
+                    val id = ++n
+                    Thread {
+                        runCatching {
+                            val inp = c.getInputStream(); val out = c.getOutputStream()
+                            val head = StringBuilder()
+                            while (!head.endsWith("\r\n\r\n")) head.append(inp.read().toChar())
+                            val key = Regex("Sec-WebSocket-Key: (.*)\r\n", RegexOption.IGNORE_CASE).find(head)!!.groupValues[1].trim()
+                            val accept = java.util.Base64.getEncoder().encodeToString(
+                                java.security.MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()))
+                            out.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray())
+                            out.flush()
+                            while (true) {
+                                val b0 = inp.read(); if (b0 < 0) break
+                                val b1 = inp.read(); var len = b1 and 0x7f
+                                if (len == 126) len = (inp.read() shl 8) or inp.read()
+                                val mask = ByteArray(4) { inp.read().toByte() }
+                                val data = ByteArray(len) { i -> (inp.read() xor mask[i % 4].toInt()).toByte() }
+                                when (b0 and 0x0f) {
+                                    1 -> { got.add("$id:" + String(data)); val e = "echo ${String(data)}".toByteArray()
+                                        synchronized(out) { out.write(byteArrayOf(0x81.toByte(), e.size.toByte())); out.write(e); out.flush() } }
+                                    8 -> break
+                                }
+                            }
+                        }
+                        closedConns.incrementAndGet(); runCatching { c.close() }
+                    }.start()
+                }
+            }.start()
+        }
+        val url get() = "ws://127.0.0.1:${server.localPort}/relay"
+    }
+
+    /**
+     * 1.8.10: the page's WebSocket protocol since Roblosats 0.9.19: one socket per connection id,
+     * messages and closes reported with that id, a two-argument sendWsMessage answered at once, and
+     * closeWS. (Kilombino TG 20293: with the old per-URL bridge the Garage Key's CONTINUE did nothing
+     * and deleting the Garage Key turned the page white.)
+     */
+    @Test fun webSocketsPerConnectionId() {
+        val srv = WsServer()
+        val (b, h) = bridge()
+        val a = "123e4567-e89b-42d3-a456-426614174001"; val c = "123e4567-e89b-42d3-a456-426614174002"
+        b.openWS(a, srv.url); b.openWS(c, srv.url)
+        // both open, each resolved with its own id
+        val opened = listOf(h.js.poll(10, TimeUnit.SECONDS), h.js.poll(10, TimeUnit.SECONDS))
+        assertTrue(opened.any { it!!.contains("onResolvePromise('$a'") }); assertTrue(opened.any { it!!.contains("onResolvePromise('$c'") })
+        // two arguments, answered at once; each answer comes back under its own id
+        assertTrue(b.sendWsMessage(a, "to-a")); assertTrue(b.sendWsMessage(c, "to-c"))
+        val got = setOf(srv.got.poll(10, TimeUnit.SECONDS), srv.got.poll(10, TimeUnit.SECONDS)).map { it!!.substringAfter(':') }.toSet()
+        assertEquals(setOf("to-a", "to-c"), got)
+        val echoes = listOf(h.js.poll(10, TimeUnit.SECONDS)!!, h.js.poll(10, TimeUnit.SECONDS)!!)
+        assertTrue(echoes.contains("window.AndroidRobosats && window.AndroidRobosats.onWSMessage('$a', 'echo to-a')"))
+        assertTrue(echoes.contains("window.AndroidRobosats && window.AndroidRobosats.onWSMessage('$c', 'echo to-c')"))
+        // closeWS closes only that one; nothing is reported to the page for it
+        b.closeWS(a)
+        assertFalse(b.sendWsMessage(a, "late"))
+        assertTrue(b.sendWsMessage(c, "still"))
+        assertEquals("still", srv.got.poll(10, TimeUnit.SECONDS)!!.substringAfter(':'))
+        assertEquals("window.AndroidRobosats && window.AndroidRobosats.onWSMessage('$c', 'echo still')", h.js.poll(10, TimeUnit.SECONDS))
+        assertNull(h.js.poll(1, TimeUnit.SECONDS))
+        // unknown or malformed ids: false / ignored
+        assertFalse(b.sendWsMessage("123e4567-e89b-42d3-a456-426614174009", "x"))
+        assertFalse(b.sendWsMessage("not-a-uuid');alert(1);//", "x"))
+        b.closeWS("nope"); b.openWS("nope", srv.url)
+        assertNull(h.js.poll(1, TimeUnit.SECONDS))
+        // the server closing c is reported with c's id
+        b.close(); srv.server.close()
+    }
+
     @Test fun badHeadersAreRefused() {
         val (b, h) = bridge()
         b.sendRequest(uuid, "GET", "http://127.0.0.1:1/", "not json", "")
