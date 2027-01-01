@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.8.11 (Kilombino TG 20308): the window behind the first frame, instead of black: the app's
+     background with its logo, so a cold start (from a notification too) never shows a black screen. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#111A2B" android:endColor="#080D17" />
+        </shape>
+    </item>
+    <item android:width="112dp" android:height="112dp" android:gravity="center"
+        android:drawable="@mipmap/ic_launcher_full" />
+</layer-list>

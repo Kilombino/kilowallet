@@ -3157,5 +3157,6 @@
 "unchanged": "不变",
 "Leaves the channel: {0} sats": "离开通道：{0} sats",
 "now {0} sats": "现在 {0} sats",
-"left {0}": "剩余 {0}"
+"left {0}": "剩余 {0}",
+"Opening Roblosats…": "正在打开 Roblosats…"
 }
