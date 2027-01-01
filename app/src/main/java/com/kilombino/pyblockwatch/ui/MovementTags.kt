@@ -51,7 +51,12 @@ object MovementTags {
     fun classify(t: TxConf, self: String, src: Sources): List<String> {
         val a = t.amount ?: return emptyList()
         val out = LinkedHashSet<String>()
-        val others = src.ownScripts.filterKeys { it != self }
+        // 1.8.12b (Kilombino TG 20349): never a JAM chip. The JoinMarket wallet watched here is the
+        // one JoinBlaket runs on, and its addresses showed up where they mean nothing to the HOT
+        // wallet (its maker outputs in the HOT wallet's own JoinBlaket payments, a round's outputs):
+        // it counts as outside the phone's wallets (EXTERNAL), like any other wallet.
+        val others = src.ownScripts.filterKeys { it != self && it != JAM }
+        val ownTxs = src.ownTxs.filterKeys { it != self && it != JAM }
         val mine = src.ownScripts[self].orEmpty()
         val viaCj = t.txid in src.pools
         val viaJb = t.txid in src.joinblaket
@@ -85,30 +90,36 @@ object MovementTags {
                     }
                 } else {
                     // Outputs not known: the same transaction seen as money in by another wallet of the phone.
-                    src.ownTxs.filterKeys { it != self }.forEach { (w, m) -> if ((m[t.txid] ?: 0) > 0) out += w }
+                    ownTxs.forEach { (w, m) -> if ((m[t.txid] ?: 0) > 0) out += w }
                     external = out.isEmpty()
                 }
                 // A pool's or a CoinJoin's other outputs are the other people's, not a recipient:
                 // CJ / JB says it; a Lightning or Ark transaction pays the node or the Ark wallet.
                 if (external && !mixed && LIGHTNING !in out && ARK !in out) out += EXTERNAL
+                // 1.8.12 (Kilombino TG 20335): a CoinJoin or pool whose destination was never kept
+                // (made before 1.8.10) still says where it went: nothing left the wallet but the fee,
+                // so back to itself (SELF); otherwise out of the phone (EXTERNAL).
+                if (mixed && out.isEmpty()) out += if (t.sent == 0L) SELF else EXTERNAL
             }
         } else {
             // Money in: who it came from.
             when {
                 t.coinbase -> out += MINING
-                viaCj -> out += POOL
+                // 1.8.12: the way chip of a pool reads POOL: the wallet of the phone that paid into
+                // the round if there is one, nothing more otherwise (no "POOL POOL").
+                viaCj -> ownTxs.forEach { (w, m) -> if ((m[t.txid] ?: 0) < 0) out += w }
                 t.txid in src.lightning -> out += LIGHTNING
                 t.txid in src.ark -> out += ARK
                 else -> {
-                    src.ownTxs.filterKeys { it != self }.forEach { (w, m) -> if ((m[t.txid] ?: 0) < 0) out += w }
+                    ownTxs.forEach { (w, m) -> if ((m[t.txid] ?: 0) < 0) out += w }
                     // A CoinJoin into this wallet from outside the phone: someone else paid through it.
                     if (out.isEmpty()) out += EXTERNAL
                 }
             }
         }
-        if (viaCj) out += CJ
-        if (viaJb) out += JB
-        return out.toList()
+        // 1.8.12b: the way first (POOL / JOINBLAKET), then where it went or came from.
+        val way = listOfNotNull(CJ.takeIf { viaCj }, JB.takeIf { viaJb })
+        return way + out.filter { it != JAM }
     }
 
     /**
@@ -126,17 +137,16 @@ object MovementTags {
             "openchannel" in l || "closechannel" in l || "close" in l || "sweep" in l -> out += SELF
             else -> {
                 // The same transaction the other way round in another wallet of the phone.
-                src.ownTxs.forEach { (w, m) -> val o = m[txid] ?: 0; if ((sats > 0 && o < 0) || (sats < 0 && o > 0)) out += w }
+                src.ownTxs.filterKeys { it != JAM }.forEach { (w, m) -> val o = m[txid] ?: 0; if ((sats > 0 && o < 0) || (sats < 0 && o > 0)) out += w }
                 if (out.isEmpty()) when {
                     txid in src.ark -> out += ARK
-                    sats > 0 && viaCj -> out += POOL
+                    sats > 0 && viaCj -> {} // the way chip (POOL) says it
                     else -> out += EXTERNAL
                 }
             }
         }
-        if (viaCj) out += CJ
-        if (viaJb) out += JB
-        return out.toList()
+        val way = listOfNotNull(CJ.takeIf { viaCj }, JB.takeIf { viaJb })
+        return way + out.filter { it != JAM }
     }
 
     /**
@@ -146,12 +156,29 @@ object MovementTags {
      */
     fun lightningPayment(hash: String?, src: Sources, swapTo: Map<String, String> = emptyMap()): List<String> {
         val sh = hash?.let { swapTo[it] }
-        val dest = sh?.let { s -> src.ownScripts.entries.firstOrNull { s in it.value }?.key } ?: EXTERNAL
-        return listOf(dest, LIGHTNING)
+        val dest = sh?.let { s -> src.ownScripts.filterKeys { it != JAM }.entries.firstOrNull { s in it.value }?.key } ?: EXTERNAL
+        return listOf(LIGHTNING, dest)
     }
 
-    /** The chip's words (English; the screen translates MINING, SELF, EXTERNAL and POOL). */
-    fun label(tag: String): String = tag
+    /**
+     * The chip's words (English; the screen translates MINING, SELF, EXTERNAL and POOL). 1.8.12
+     * (Kilombino TG 20335): the way reads POOL for a Kilojoin pool and JOINBLAKET in full.
+     */
+    fun label(tag: String): String = when (tag) { CJ -> "POOL"; JB -> "JOINBLAKET"; else -> tag }
+
+    /** 1.8.12: each chip in the colour of what it names (ARGB), the same everywhere in the app. */
+    fun colorOf(tag: String): Long = when (tag) {
+        HOT -> 0xFFF7931A        // the hot wallet's orange
+        WATCH -> 0xFFB39DDB      // watch-only
+        JAM -> 0xFF2EC4B6        // JoinMarket's teal (JamTeal)
+        LIGHTNING -> 0xFFF5B83D  // LnGold
+        ARK -> 0xFFE5484D        // ArkRed
+        CJ, POOL -> 0xFF278BF5   // Kilojoin's blue (CoinjoinBlue)
+        JB -> 0xFF34D399         // JoinBlaket's green (its sheet)
+        MINING -> 0xFFFFC53D     // Warn
+        SELF -> 0xFFE4EAF4       // the text colour
+        else -> 0xFFA7B4C8       // EXTERNAL: the soft text colour
+    }
 
     /** What each wallet of the phone owns, saved after each of its looks (no amounts of coins, only ids). */
     object OwnIndex {
@@ -184,7 +211,9 @@ object MovementTags {
     fun gather(ctx: Context, chain: Chain): Sources {
         val ownScripts = HashMap<String, Set<String>>(); val ownTxs = HashMap<String, Map<String, Long>>()
         for (w in listOf(HOT, WATCH, JAM)) OwnIndex.load(ctx, w, chain)?.let { (s, t) -> ownScripts[w] = s; ownTxs[w] = t }
-        val rounds = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value.mapNotNull { it.txid } }.getOrDefault(emptyList())
+        val rounds = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value.mapNotNull { it.txid } }.getOrDefault(emptyList()) +
+            // 1.8.12: and every round of this phone kept since (not only those still in memory)
+            runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.ownTxids(ctx).toList() }.getOrDefault(emptyList())
         MovementRegistry.mark(POOL, rounds)
         val swaps = runCatching {
             com.kilombino.pyblockwatch.ln.KiloswapRunner.swaps.value.flatMap { listOfNotNull(it.claimTxid, it.lockupTxid) }
