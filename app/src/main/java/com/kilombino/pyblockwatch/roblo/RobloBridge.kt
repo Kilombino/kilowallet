@@ -283,22 +283,31 @@ class RobloBridge(
 
     // ---------------------------------------------------------------- WebSocket
 
+    /*
+     * 1.8.10: the page's protocol since Roblosats 0.9.19 (roblosats a8cdecdf, as RoboSats 98766cdb):
+     * each connection has its own id, the UUID openWS is called with. Sockets are kept by that id
+     * (two sockets to the same relay never step on each other), messages, failures and closes go to
+     * that id, sendWsMessage(id, message) answers true/false at once, and closeWS(id) closes it.
+     * Until 1.8.10 this bridge still kept them by URL: messages went to a URL the page no longer
+     * listens on, sendWsMessage was called with two arguments where it took three ("Method not
+     * found" thrown in the page: recovering a Garage Key from the relays failed, so CONTINUE did
+     * nothing) and closeWS did not exist (a TypeError while the page closed its connections, when
+     * a robot or the Garage Key was deleted: the page went white).
+     */
     @JavascriptInterface
-    fun openWS(uuid: String, path: String) {
-        if (!validUuid(uuid)) return
+    fun openWS(connectionId: String, path: String) {
+        if (!validUuid(connectionId)) return
         val route = net.route(path, RobloNet.isolationKey(path, emptyMap()))
-        if (route is RobloNet.Route.Refused) { reject(uuid, "Invalid URL"); return }
-        if (sockets.size >= MAX_SOCKETS) { reject(uuid, "Too many connections"); return }
+        if (route is RobloNet.Route.Refused) { reject(connectionId, "Invalid URL"); return }
+        if (sockets.size >= MAX_SOCKETS) { reject(connectionId, "Too many connections"); return }
         Thread({
             var ws: WsClient? = null
             val client = WsClient(path, net.connector(route), pingEveryMs = 20_000, deadAfterMs = 50_000,
-                onText = { m -> if (sockets[path] === ws) onWs("onWSMessage", path, m) },
-                onBinary = { b -> if (sockets[path] === ws) onWs("onWSMessage", path, b.joinToString("") { "%02x".format(it) }) },
+                onText = { m -> if (sockets[connectionId] === ws) onWs("onWSMessage", connectionId, m) },
+                onBinary = { b -> if (sockets[connectionId] === ws) onWs("onWSMessage", connectionId, b.joinToString("") { "%02x".format(it) }) },
                 onClosed = { err ->
-                    // Only the socket that is still the current one for its address may remove
-                    // itself and tell the page (the client reconnects to the same address; an old
-                    // one closing late must not drop the live one), as in the Roblosats app 0.9.10.
-                    if (sockets.remove(path, ws)) { if (err != null) onWs("onWsError", path, null) else onWs("onWsClose", path, null) }
+                    // Only while it is still this id's socket (not after closeWS) does it tell the page.
+                    if (sockets.remove(connectionId, ws)) { if (err != null) onWs("onWsError", connectionId, null) else onWs("onWsClose", connectionId, null) }
                 })
             ws = client
             try {
@@ -306,23 +315,41 @@ class RobloBridge(
                 client.connect()
                 log("WS ${hostPath(path)} ${if (route is RobloNet.Route.Tor) "tor" else "direct"} open ${(System.nanoTime() - t0) / 1_000_000} ms")
                 if (closed) { client.close(); return@Thread }
-                sockets.put(path, client)?.takeIf { it !== client }?.close()
-                resolve(uuid, path)
+                sockets.put(connectionId, client)?.takeIf { it !== client }?.close()
+                resolve(connectionId, connectionId)
             } catch (e: Throwable) {
                 log("WebSocket failed: ${e.message}")
-                reject(uuid, "false")
+                reject(connectionId, "false")
             }
         }, "roblo-ws").apply { isDaemon = true }.start()
     }
 
+    /** Sends on this id's socket: false when there is none any more (the page then reconnects). */
     @JavascriptInterface
-    fun sendWsMessage(uuid: String, path: String, message: String) {
-        if (!validUuid(uuid)) return
-        if (sockets[path]?.send(message) == true) resolve(uuid, "true") else reject(uuid, "Error sending WebSocket message")
+    fun sendWsMessage(connectionId: String, message: String): Boolean {
+        if (!validUuid(connectionId) || message.length > MAX_TEXT) return false
+        return sockets[connectionId]?.send(message) == true
     }
 
-    private fun onWs(fn: String, path: String, message: String?) {
-        val args = if (message == null) "'${encodeForJavaScript(path)}'" else "'${encodeForJavaScript(path)}', '${encodeForJavaScript(message)}'"
+    /** The page closed this connection: its socket closes too, and nothing more is reported for it. */
+    @JavascriptInterface
+    fun closeWS(connectionId: String) {
+        if (!validUuid(connectionId)) return
+        sockets.remove(connectionId)?.let { runCatching { it.close() } }
+    }
+
+    /**
+     * For a page that can't get sendWsMessage's answer at once (the desktop's JCEF bridge is
+     * asynchronous): a send with no socket behind it tells the page this connection closed, so it
+     * opens a new one, as a false answer does on Android.
+     */
+    fun sendWsMessageOrClose(connectionId: String, message: String) {
+        if (!sendWsMessage(connectionId, message) && validUuid(connectionId)) onWs("onWsClose", connectionId, null)
+    }
+
+    private fun onWs(fn: String, connectionId: String, message: String?) {
+        if (!validUuid(connectionId)) return
+        val args = if (message == null) "'$connectionId'" else "'$connectionId', '${encodeForJavaScript(message)}'"
         host.evaluate("window.AndroidRobosats && window.AndroidRobosats.$fn($args)")
     }
 
