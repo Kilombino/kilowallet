@@ -1647,31 +1647,22 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
             for (t in txs) { val r = run ?: break; after[t.txid] = r; run = t.amount?.let { r - it } }
         }
         txs.take(shown).forEach { t ->
-            Row(
-                Modifier.itemCard { asking = t },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                t.amount?.let { a -> DirectionBadge(a >= 0, accent); Spacer(Modifier.width(10.dp)) }
-                Column(Modifier.weight(1f)) {
-                    // + received; a send shows what went to the recipient with the fee next to it
-                    // (the total alone looked as if all of it had been sent), or, with the fee unknown
-                    // (an input that isn't this wallet's), what the wallet lost, fee included.
-                    t.amount?.let { a ->
-                        Text(street(movementAmount(t, if (inTab && BalanceUnit.inBtc) " $unit" else "", amountOf)),
-                             style = MaterialTheme.typography.bodyMedium, color = if (a >= 0) Good else TextMain)
-                    }
-                    // SPV: only a transaction the server could not prove into a verified block is marked.
-                    if (t.spv == false) Text("⚠ not proven: the server's proof failed. Don't count on it.",
-                        style = MaterialTheme.typography.bodySmall, color = Bad)
-                    after[t.txid]?.let { left ->
-                        Text(street(if (inTab) "(left: ${amountOf(left)})" else "(left: ${groupSats(left)} $unit)"), style = MaterialTheme.typography.bodySmall, color = TextSoft)
-                    }
-                    Text(
-                        "${t.txid.take(8)}…${t.txid.takeLast(6)}",
-                        style = MaterialTheme.typography.bodySmall, color = TextFaint,
-                    )
-                    if (self.isNotEmpty()) MovementChips(MovementTags.classify(t, self, tagSources), accent)
+            // + received; a send shows what went to the recipient with the fee next to it
+            // (the total alone looked as if all of it had been sent), or, with the fee unknown
+            // (an input that isn't this wallet's), what the wallet lost, fee included.
+            val lines = buildList {
+                // SPV: only a transaction the server could not prove into a verified block is marked.
+                if (t.spv == false) add("⚠ not proven: the server's proof failed. Don't count on it." to Bad)
+                after[t.txid]?.let { left ->
+                    add(street(if (inTab) "(left: ${amountOf(left)})" else "(left: ${groupSats(left)} $unit)") to TextSoft)
                 }
+                add("${t.txid.take(8)}…${t.txid.takeLast(6)}" to TextFaint)
+            }
+            MovementRow(t.amount?.let { it >= 0 }, accent,
+                t.amount?.let { street(movementAmount(t, if (inTab && BalanceUnit.inBtc) " $unit" else "", amountOf)) },
+                if ((t.amount ?: 0) >= 0) Good else TextMain, lines,
+                if (self.isNotEmpty()) MovementTags.classify(t, self, tagSources) else emptyList(),
+                onClick = { asking = t }) {
                 if (t.pending) {
                     // Status above, actions below: side by side they squeezed the amount column.
                     Column(horizontalAlignment = Alignment.End) {

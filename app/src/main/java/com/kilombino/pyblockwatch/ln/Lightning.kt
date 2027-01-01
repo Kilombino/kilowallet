@@ -112,6 +112,10 @@ object Lightning {
         p.edit().putString("fund_addrs", list.takeLast(30).joinToString("\n")).apply()
     }
 
+    /** 1.8.10: the FUND addresses this app showed (the last 30), for the movement chips. */
+    fun fundAddresses(ctx: Context): List<String> =
+        (ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fund_addrs", "") ?: "").lines().filter { it.isNotBlank() }
+
     /** A payment this app is waiting on: the PAY dialog may be gone, the app in the background. */
     data class Paying(val key: String, val sats: Long)
     private val _paying = MutableStateFlow<List<Paying>>(emptyList())

@@ -698,6 +698,9 @@ class TakerSession(
         val (viaMaker, seen) = broadcast(client, makers, signed, hex, txid, unsigned.outputs[0].scriptPubKey)
         if (!seen && !viaMaker) fail(TakerText.NOT_BROADCAST)
         com.kilombino.pyblockwatch.data.MovementRegistry.mark("JB", listOf(txid))
+        // 1.8.10: and where it went (the recipient), for the movement's destination chip.
+        runCatching { com.kilombino.pyblockwatch.crypto.Address.let { it.electrumScriptHash(it.decodeToScriptPubKey(r.recipient)) } }
+            .getOrNull()?.let { com.kilombino.pyblockwatch.data.MovementRegistry.markDest(txid, listOf(it)) }
         return TakerResult.Sent(txid, hex, makers.size, makerFees, txFee, totalIn - totalOut, if (change > Fees.TAKER_DUST) change else 0,
             viaMaker, seen)
     }
