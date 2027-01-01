@@ -115,6 +115,13 @@ object CoinjoinHub {
         val p = prefs(ctx)
         val kept = p.getStringSet(KEY_OWN_TXIDS, emptySet())!!
         if (txid !in kept) p.edit().putStringSet(KEY_OWN_TXIDS, (kept.toList() + txid).takeLast(200).toSet()).apply()
+        // 1.8.12 (Kilombino TG 20335): the movement chips know the round (POOL) and where it paid
+        // (its mixed outputs) from the moment it is signed, not only while the round is in memory.
+        runCatching {
+            com.kilombino.pyblockwatch.data.MovementRegistry.mark("POOL", listOf(txid))
+            com.kilombino.pyblockwatch.data.MovementRegistry.markDest(txid,
+                st.mixScripts.map { com.kilombino.pyblockwatch.crypto.Address.electrumScriptHash(it) })
+        }
     }
 
     /** Whether this user wants to see (and be told about) test pools under 10 000 sats. */

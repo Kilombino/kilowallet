@@ -125,13 +125,9 @@ fun MovementChips(tags: List<String>, accent: Color) {
     androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         tags.forEach { t ->
-            val c = when (t) {
-                MovementTags.EXTERNAL -> TextSoft
-                MovementTags.MINING -> Warn
-                MovementTags.CJ, MovementTags.JB -> Good
-                else -> accent
-            }
-            Text(MovementTags.label(t), style = MaterialTheme.typography.labelSmall, color = c,
+            // 1.8.12: each chip in the colour of what it names (MovementTags.colorOf), one line always.
+            val c = Color(MovementTags.colorOf(t))
+            Text(MovementTags.label(t), style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(PillShape).background(c.copy(alpha = 0.14f))
                     .border(1.dp, c.copy(alpha = 0.40f), PillShape).padding(horizontal = 7.dp, vertical = 1.dp))
         }

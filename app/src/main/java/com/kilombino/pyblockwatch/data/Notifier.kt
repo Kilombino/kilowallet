@@ -15,6 +15,15 @@ import com.kilombino.pyblockwatch.chain.Chain
  */
 class Notifier(private val context: Context, private val titlePrefix: String = "") {
 
+    /** 1.8.12b: the wallet these notifications are for (HOT, WATCH or JAM), for the movement chips. */
+    internal val wallet: String? get() = when (titlePrefix) {
+        WatchService.HOT_PREFIX -> com.kilombino.pyblockwatch.ui.MovementTags.HOT
+        WatchService.WATCH_PREFIX -> com.kilombino.pyblockwatch.ui.MovementTags.WATCH
+        WatchService.JAM_PREFIX -> com.kilombino.pyblockwatch.ui.MovementTags.JAM
+        else -> null
+    }
+    internal val appContext: Context get() = context.applicationContext
+
     private fun manager() =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -233,8 +242,8 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
     fun mempoolIn(chain: Chain, amount: Long, txid: String) =
         post(idFor(chain, "pay", txid), "Received", "${label(chain)} · +${sats(amount)} sats · 0 conf", tabFor(chain), chime = com.kilombino.pyblockwatch.ui.PaymentSound.Kind.RECEIVED)
 
-    fun mempoolOut(chain: Chain, amount: Long, txid: String) =
-        post(idFor(chain, "pay", txid), "Sent", "${label(chain)} · −${sats(amount)} sats · 0 conf", tabFor(chain))
+    fun mempoolOut(chain: Chain, amount: Long, txid: String, way: String = "") =
+        post(idFor(chain, "pay", txid), "Sent", "${label(chain)} · −${sats(amount)} sats$way · 0 conf", tabFor(chain))
 
     fun firstConfIn(chain: Chain, amount: Long, txid: String) =
         post(idFor(chain, "pay", txid), "Received ✅", "${label(chain)} · +${sats(amount)} sats · 1 conf", tabFor(chain))
@@ -250,8 +259,8 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
         post(idFor(chain, "pay", txid), if (confirmed) "Moved between your addresses ✅" else "Moved between your addresses",
              "${label(chain)} · fee ${sats(fee)} sats · " + if (confirmed) "1 conf" else "0 conf", tabFor(chain))
 
-    fun firstConfOut(chain: Chain, amount: Long, txid: String) =
-        post(idFor(chain, "pay", txid), "Sent ✅", "${label(chain)} · −${sats(amount)} sats · 1 conf", tabFor(chain))
+    fun firstConfOut(chain: Chain, amount: Long, txid: String, way: String = "") =
+        post(idFor(chain, "pay", txid), "Sent ✅", "${label(chain)} · −${sats(amount)} sats$way · 1 conf", tabFor(chain))
 
     // A change we only ever saw already-confirmed (received or spent between two checks,
     // never observed in the mempool). No txid to key on, so it collapses per chain.
@@ -522,12 +531,28 @@ object BalanceWatch {
         val prev = if (prevConf < 0) null else State(prevConf, store.lastNotifiedUnconf(chain), store.pendingMap(chain),
             store.knownTxids(chain), store.coinjoinsSeen(chain))
         val (events, next) = decide(prev, confirmed, unconfirmed, txs, coinjoins)
+        // 1.8.12b (Kilombino TG 20349): a send says how and where it went, with the chips' words (the
+        // way, then where: "POOL · EXTERNAL"); money in that another wallet of this phone sent is told
+        // once, by the wallet that sent it, not again as "received" here.
+        val byId = txs.associateBy { it.txid }
+        val self = notifier.wallet
+        val sources by lazy { runCatching { com.kilombino.pyblockwatch.ui.MovementTags.gather(notifier.appContext, chain) }.getOrNull() }
+        fun chips(txid: String): List<String> {
+            val t = byId[txid] ?: return emptyList()
+            val src = sources ?: return emptyList()
+            return com.kilombino.pyblockwatch.ui.MovementTags.classify(t, self ?: return emptyList(), src)
+        }
+        fun way(txid: String): String = chips(txid).takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ", prefix = " · ") { com.kilombino.pyblockwatch.ui.i18n.I18n.tr(com.kilombino.pyblockwatch.ui.MovementTags.label(it)) } ?: ""
+        fun fromThePhone(txid: String): Boolean = chips(txid).any {
+            it != self && it in setOf(com.kilombino.pyblockwatch.ui.MovementTags.HOT, com.kilombino.pyblockwatch.ui.MovementTags.WATCH)
+        }
         for (e in events) when (e) {
             is Event.Found -> notifier.found(chain, e.confirmed, e.unconfirmed)
-            is Event.MempoolIn -> notifier.mempoolIn(chain, e.amount, e.txid)
-            is Event.MempoolOut -> notifier.mempoolOut(chain, e.amount, e.txid)
-            is Event.FirstConfIn -> notifier.firstConfIn(chain, e.amount, e.txid)
-            is Event.FirstConfOut -> notifier.firstConfOut(chain, e.amount, e.txid)
+            is Event.MempoolIn -> if (!fromThePhone(e.txid)) notifier.mempoolIn(chain, e.amount, e.txid)
+            is Event.MempoolOut -> notifier.mempoolOut(chain, e.amount, e.txid, way(e.txid))
+            is Event.FirstConfIn -> if (!fromThePhone(e.txid)) notifier.firstConfIn(chain, e.amount, e.txid)
+            is Event.FirstConfOut -> notifier.firstConfOut(chain, e.amount, e.txid, way(e.txid))
             is Event.UnprovenIn -> notifier.unprovenIn(chain, e.amount, e.txid)
             is Event.MovedOwn -> notifier.movedOwn(chain, e.fee, e.txid, e.confirmed)
             is Event.ReceivedConfirmed -> notifier.receivedConfirmed(chain, e.amount)
