@@ -44,8 +44,8 @@ class MovementTagsTest {
     }
 
     @Test fun poolsAndCoinJoinsSayTheWayNotTheOtherPeople() {
-        assertEquals(listOf(CJ), MovementTags.classify(send(id('c'), listOf("p1", "p2")), HOT, src))
-        assertEquals(listOf(JB), MovementTags.classify(send(id('d'), listOf("m1", "m2")), HOT, src))
+        assertEquals(listOf(EXTERNAL, CJ), MovementTags.classify(send(id('c'), listOf("p1", "p2")), HOT, src))
+        assertEquals(listOf(EXTERNAL, JB), MovementTags.classify(send(id('d'), listOf("m1", "m2")), HOT, src))
         assertEquals(listOf(WATCH, CJ), MovementTags.classify(send(id('c'), listOf("p1", "w1")), HOT, src))
     }
 
@@ -81,7 +81,7 @@ class MovementTagsTest {
         assertEquals(listOf(HOT, JB), MovementTags.classify(recv(id('8')), JAM, hotSent))
         // from outside the phone through a CoinJoin
         assertEquals(listOf(EXTERNAL, JB), MovementTags.classify(recv(id('d')), JAM, d))
-        assertEquals(listOf(POOL, CJ), MovementTags.classify(recv(id('c')), HOT, d))
+        assertEquals(listOf(CJ), MovementTags.classify(recv(id('c')), HOT, d))
     }
 
     /** 1.8.10: the Lightning tab's FUND list (the node's on-chain wallet) and PAY/INVOICE lists get chips too. */
@@ -91,7 +91,7 @@ class MovementTagsTest {
         assertEquals(listOf(HOT), MovementTags.lightningChain(id('1'), 49_800, "", d))
         assertEquals(listOf(HOT), MovementTags.lightningChain(id('2'), -30_200, "", d))
         assertEquals(listOf(JAM, JB), MovementTags.lightningChain(id('3'), 19_000, "", d))
-        assertEquals(listOf(POOL, CJ), MovementTags.lightningChain(id('4'), 10_000, "", d))
+        assertEquals(listOf(CJ), MovementTags.lightningChain(id('4'), 10_000, "", d))
         assertEquals(listOf(ARK), MovementTags.lightningChain(id('5'), -8_000, "", d))
         assertEquals(listOf(EXTERNAL), MovementTags.lightningChain(id('6'), 7_000, "", d))
         assertEquals(listOf(SELF), MovementTags.lightningChain(id('7'), -100_000, "0:openchannel:shortchanid-0", d))
@@ -103,9 +103,38 @@ class MovementTagsTest {
         assertEquals(listOf(EXTERNAL, LIGHTNING), MovementTags.lightningPayment(null, src))
     }
 
+    /** 1.8.12 (Kilombino TG 20335): POOL and JOINBLAKET in their colours, and every mixed send has a destination. */
+    @Test fun poolAndJoinBlaketChipsAndAlwaysADestination() {
+        assertEquals("POOL", MovementTags.label(CJ))
+        assertEquals("JOINBLAKET", MovementTags.label(JB))
+        assertEquals("EXTERNAL", MovementTags.label(EXTERNAL))
+        assertEquals(0xFF278BF5, MovementTags.colorOf(CJ))   // Kilojoin's blue
+        assertEquals(0xFF34D399, MovementTags.colorOf(JB))   // JoinBlaket's green
+        assertEquals(0xFF2EC4B6, MovementTags.colorOf(JAM))
+        assertEquals(0xFFF5B83D, MovementTags.colorOf(LIGHTNING))
+        // every chip its own colour
+        val all = listOf(HOT, WATCH, JAM, SELF, EXTERNAL, LIGHTNING, ARK, MINING, CJ, JB)
+        assertEquals(all.size, all.map(MovementTags::colorOf).toSet().size)
+        // a pool that only cost the fee (its mixed outputs came back): SELF + POOL, even with no destination kept
+        val feeOnly = TxConf(id('c'), 3, false, -1_200, fee = 1_200, foreignOuts = listOf("p1", "p2"))
+        assertEquals(listOf(SELF, CJ), MovementTags.classify(feeOnly, HOT, src))
+        // what Kilombino saw: a round from HOT into the JM wallet
+        val toJam = src.copy(dests = mapOf(id('c') to setOf("j1")))
+        assertEquals(listOf(JAM, CJ), MovementTags.classify(send(id('c'), listOf("p1")), HOT, toJam))
+        assertEquals(listOf("JAM", "POOL"), MovementTags.classify(send(id('c'), listOf("p1")), HOT, toJam).map(MovementTags::label))
+        // a pool's output paid for by another wallet of the phone says that wallet, and POOL
+        val fromJam = src.copy(ownTxs = mapOf(JAM to mapOf(id('c') to -50_000L)))
+        assertEquals(listOf(JAM, CJ), MovementTags.classify(recv(id('c')), HOT, fromJam))
+        // no send of the HOT wallet is left without a destination chip
+        for (t in listOf(send(id('c'), listOf("p1")), send(id('d'), listOf("m1")), send(id('d'), null), feeOnly)) {
+            val tags = MovementTags.classify(t, HOT, src)
+            assertTrue(tags.toString(), tags.any { it !in setOf(CJ, JB) })
+        }
+    }
+
     @Test fun moneyInSaysWhereItCameFrom() {
         assertEquals(listOf(MINING), MovementTags.classify(recv(id('9'), coinbase = true), HOT, src))
-        assertEquals(listOf(POOL, CJ), MovementTags.classify(recv(id('c')), HOT, src))
+        assertEquals(listOf(CJ), MovementTags.classify(recv(id('c')), HOT, src))
         assertEquals(listOf(LIGHTNING), MovementTags.classify(recv(id('a')), HOT, src))
         assertEquals(listOf(ARK), MovementTags.classify(recv(id('b')), HOT, src))
         assertEquals(listOf(JAM), MovementTags.classify(recv(id('8')), HOT, src))
