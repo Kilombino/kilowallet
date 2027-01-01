@@ -49,6 +49,60 @@ class MovementTagsTest {
         assertEquals(listOf(WATCH, CJ), MovementTags.classify(send(id('c'), listOf("p1", "w1")), HOT, src))
     }
 
+    /** 1.8.10: a send through a CoinJoin or a pool says where it went (the destination) and the way, together. */
+    @Test fun mixedSendsSayTheDestinationAndTheWay() {
+        val d = src.copy(
+            lightningScripts = setOf("ln1"),
+            dests = mapOf(id('d') to setOf("ln1"), id('c') to setOf("h1"), id('e') to setOf("j1"), id('f') to setOf("w2"), id('g') to setOf("x7")),
+            joinblaket = setOf(id('d'), id('e'), id('f'), id('g')), pools = setOf(id('c'), id('e')),
+        )
+        // HOT -> LIGHTNING through JoinBlaket (Kilombino's case): LIGHTNING and JB, not JB alone
+        assertEquals(listOf(LIGHTNING, JB), MovementTags.classify(send(id('d'), listOf("m1", "ln1", "m2")), HOT, d))
+        // a pool back into the same wallet
+        assertEquals(listOf(SELF, CJ), MovementTags.classify(send(id('c'), listOf("p1", "p2")), HOT, d))
+        assertEquals(listOf(JAM, JB), MovementTags.classify(send(id('e'), listOf("m1")), HOT, d.copy(pools = emptySet())))
+        assertEquals(listOf(WATCH, JB), MovementTags.classify(send(id('f'), listOf("m1", "w2")), HOT, d))
+        // to an outsider through JoinBlaket: EXTERNAL and JB
+        assertEquals(listOf(EXTERNAL, JB), MovementTags.classify(send(id('g'), listOf("m1", "x7")), HOT, d))
+        // ARK seen by the Ark wallet, through a CoinJoin
+        val ark = d.copy(ark = setOf(id('g')))
+        assertEquals(listOf(ARK, JB), MovementTags.classify(send(id('g'), listOf("m1", "x7")), HOT, ark))
+        // with no destination kept (made before 1.8.10), the Lightning FUND address among the outputs is enough
+        val old = src.copy(lightningScripts = setOf("ln1"))
+        assertEquals(listOf(LIGHTNING, JB), MovementTags.classify(send(id('d'), listOf("m1", "ln1")), HOT, old))
+        // and a plain send to the node's FUND address, before the Lightning tab looked
+        assertEquals(listOf(LIGHTNING), MovementTags.classify(send(id('1'), listOf("ln1")), HOT, old))
+    }
+
+    @Test fun mixedMoneyInSaysWhereItCameFromAndTheWay() {
+        val d = src.copy(joinblaket = setOf(id('d'), id('8')))
+        // into JAM from HOT through JoinBlaket: HOT and JB
+        val hotSent = d.copy(ownTxs = mapOf(HOT to mapOf(id('8') to -9_000L)))
+        assertEquals(listOf(HOT, JB), MovementTags.classify(recv(id('8')), JAM, hotSent))
+        // from outside the phone through a CoinJoin
+        assertEquals(listOf(EXTERNAL, JB), MovementTags.classify(recv(id('d')), JAM, d))
+        assertEquals(listOf(POOL, CJ), MovementTags.classify(recv(id('c')), HOT, d))
+    }
+
+    /** 1.8.10: the Lightning tab's FUND list (the node's on-chain wallet) and PAY/INVOICE lists get chips too. */
+    @Test fun lightningListsSayWhereMoneyCameFromAndWent() {
+        val d = src.copy(ownTxs = mapOf(HOT to mapOf(id('1') to -50_000L, id('2') to 30_000L), JAM to mapOf(id('3') to -20_000L)),
+            joinblaket = setOf(id('3')), pools = setOf(id('4')), ark = setOf(id('5')))
+        assertEquals(listOf(HOT), MovementTags.lightningChain(id('1'), 49_800, "", d))
+        assertEquals(listOf(HOT), MovementTags.lightningChain(id('2'), -30_200, "", d))
+        assertEquals(listOf(JAM, JB), MovementTags.lightningChain(id('3'), 19_000, "", d))
+        assertEquals(listOf(POOL, CJ), MovementTags.lightningChain(id('4'), 10_000, "", d))
+        assertEquals(listOf(ARK), MovementTags.lightningChain(id('5'), -8_000, "", d))
+        assertEquals(listOf(EXTERNAL), MovementTags.lightningChain(id('6'), 7_000, "", d))
+        assertEquals(listOf(SELF), MovementTags.lightningChain(id('7'), -100_000, "0:openchannel:shortchanid-0", d))
+        assertEquals(listOf(SELF), MovementTags.lightningChain(id('8'), 99_000, "0:closechannel:shortchanid-1", d))
+        assertEquals(listOf(EXTERNAL), MovementTags.lightningChain(id('9'), 0, "external-close", d))
+        // payments: a Kiloswap swap to the hot wallet's address says HOT; anything else is outside
+        assertEquals(listOf(HOT, LIGHTNING), MovementTags.lightningPayment("ab", src, mapOf("ab" to "h1")))
+        assertEquals(listOf(EXTERNAL, LIGHTNING), MovementTags.lightningPayment("cd", src, mapOf("ab" to "h1")))
+        assertEquals(listOf(EXTERNAL, LIGHTNING), MovementTags.lightningPayment(null, src))
+    }
+
     @Test fun moneyInSaysWhereItCameFrom() {
         assertEquals(listOf(MINING), MovementTags.classify(recv(id('9'), coinbase = true), HOT, src))
         assertEquals(listOf(POOL, CJ), MovementTags.classify(recv(id('c')), HOT, src))

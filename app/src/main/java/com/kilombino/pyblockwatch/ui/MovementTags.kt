@@ -38,6 +38,10 @@ object MovementTags {
         val pools: Set<String> = emptySet(),
         /** JoinBlaket CoinJoins this phone made. */
         val joinblaket: Set<String> = emptySet(),
+        /** 1.8.10: script hashes of the Lightning node's FUND addresses this app showed. */
+        val lightningScripts: Set<String> = emptySet(),
+        /** 1.8.10: per CoinJoin or pool this phone made, the script hashes it paid (its destination). */
+        val dests: Map<String, Set<String>> = emptyMap(),
     )
 
     /**
@@ -48,29 +52,46 @@ object MovementTags {
         val a = t.amount ?: return emptyList()
         val out = LinkedHashSet<String>()
         val others = src.ownScripts.filterKeys { it != self }
+        val mine = src.ownScripts[self].orEmpty()
         val viaCj = t.txid in src.pools
         val viaJb = t.txid in src.joinblaket
+        val mixed = viaCj || viaJb
+        /** Which wallet of the phone (or Lightning) a script hash is, if any. */
+        fun ownerOf(sh: String): String? = when {
+            sh in mine -> SELF
+            sh in src.lightningScripts -> LIGHTNING
+            else -> others.entries.firstOrNull { sh in it.value }?.key
+        }
         if (a < 0) {
             // A send: where its outputs that are not ours went.
             if (t.txid in src.lightning) out += LIGHTNING
             if (t.txid in src.ark) out += ARK
-            val foreign = t.foreignOuts
-            var external = false
-            if (foreign != null) {
-                // Every output ours: moved within this wallet (a consolidation, a self-transfer).
-                if (foreign.isEmpty()) out += SELF
-                for (sh in foreign) {
-                    val owner = others.entries.firstOrNull { sh in it.value }?.key
-                    if (owner != null) out += owner else external = true
-                }
+            val dest = src.dests[t.txid]
+            if (mixed && !dest.isNullOrEmpty()) {
+                // 1.8.10: a CoinJoin or a pool knows where it paid: that is its destination, the
+                // other outputs are the other people's.
+                for (sh in dest) out += ownerOf(sh) ?: EXTERNAL
+                // A destination of the phone beats "outside" when the node or Ark also saw it.
+                if (out.size > 1) out.remove(EXTERNAL)
             } else {
-                // Outputs not known: the same transaction seen as money in by another wallet of the phone.
-                src.ownTxs.filterKeys { it != self }.forEach { (w, m) -> if ((m[t.txid] ?: 0) > 0) out += w }
-                external = out.isEmpty()
+                val foreign = t.foreignOuts
+                var external = false
+                if (foreign != null) {
+                    // Every output ours: moved within this wallet (a consolidation, a self-transfer).
+                    if (foreign.isEmpty()) out += SELF
+                    for (sh in foreign) {
+                        val owner = ownerOf(sh)?.takeIf { it != SELF }
+                        if (owner != null) out += owner else external = true
+                    }
+                } else {
+                    // Outputs not known: the same transaction seen as money in by another wallet of the phone.
+                    src.ownTxs.filterKeys { it != self }.forEach { (w, m) -> if ((m[t.txid] ?: 0) > 0) out += w }
+                    external = out.isEmpty()
+                }
+                // A pool's or a CoinJoin's other outputs are the other people's, not a recipient:
+                // CJ / JB says it; a Lightning or Ark transaction pays the node or the Ark wallet.
+                if (external && !mixed && LIGHTNING !in out && ARK !in out) out += EXTERNAL
             }
-            // A pool's or a CoinJoin's other outputs are the other people's, not a recipient:
-            // CJ / JB says it; a Lightning or Ark transaction pays the node or the Ark wallet.
-            if (external && !viaCj && !viaJb && LIGHTNING !in out && ARK !in out) out += EXTERNAL
         } else {
             // Money in: who it came from.
             when {
@@ -80,13 +101,53 @@ object MovementTags {
                 t.txid in src.ark -> out += ARK
                 else -> {
                     src.ownTxs.filterKeys { it != self }.forEach { (w, m) -> if ((m[t.txid] ?: 0) < 0) out += w }
-                    if (out.isEmpty() && !viaJb) out += EXTERNAL
+                    // A CoinJoin into this wallet from outside the phone: someone else paid through it.
+                    if (out.isEmpty()) out += EXTERNAL
                 }
             }
         }
         if (viaCj) out += CJ
         if (viaJb) out += JB
         return out.toList()
+    }
+
+    /**
+     * 1.8.10: the chips of an on-chain movement of the Lightning node's wallet (the FUND list), seen
+     * from the node: a channel opened, closed or swept moves within it (SELF); money in or out says
+     * which wallet of the phone it came from or went to, else EXTERNAL; and the way (CJ, JB).
+     */
+    fun lightningChain(txid: String, sats: Long, label: String, src: Sources): List<String> {
+        val out = LinkedHashSet<String>()
+        val l = label.lowercase()
+        val viaCj = txid in src.pools
+        val viaJb = txid in src.joinblaket
+        when {
+            l == "external-close" -> out += EXTERNAL
+            "openchannel" in l || "closechannel" in l || "close" in l || "sweep" in l -> out += SELF
+            else -> {
+                // The same transaction the other way round in another wallet of the phone.
+                src.ownTxs.forEach { (w, m) -> val o = m[txid] ?: 0; if ((sats > 0 && o < 0) || (sats < 0 && o > 0)) out += w }
+                if (out.isEmpty()) when {
+                    txid in src.ark -> out += ARK
+                    sats > 0 && viaCj -> out += POOL
+                    else -> out += EXTERNAL
+                }
+            }
+        }
+        if (viaCj) out += CJ
+        if (viaJb) out += JB
+        return out.toList()
+    }
+
+    /**
+     * 1.8.10: the chips of a Lightning payment (the PAY and INVOICE lists): one paid to a Kiloswap swap
+     * says the wallet its coins went to ([swapTo]: payment hash -> script hash of the swap's address),
+     * anything else is someone outside the phone (EXTERNAL). Always LIGHTNING as the way.
+     */
+    fun lightningPayment(hash: String?, src: Sources, swapTo: Map<String, String> = emptyMap()): List<String> {
+        val sh = hash?.let { swapTo[it] }
+        val dest = sh?.let { s -> src.ownScripts.entries.firstOrNull { s in it.value }?.key } ?: EXTERNAL
+        return listOf(dest, LIGHTNING)
     }
 
     /** The chip's words (English; the screen translates MINING, SELF, EXTERNAL and POOL). */
@@ -128,10 +189,22 @@ object MovementTags {
         val swaps = runCatching {
             com.kilombino.pyblockwatch.ln.KiloswapRunner.swaps.value.flatMap { listOfNotNull(it.claimTxid, it.lockupTxid) }
         }.getOrDefault(emptyList())
+        // 1.8.10: where each round paid (its mixed outputs: this phone's wallets or a payment's recipients).
+        runCatching {
+            com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value.forEach { st ->
+                val id = st.txid ?: return@forEach
+                MovementRegistry.markDest(id, st.mixScripts.map { com.kilombino.pyblockwatch.crypto.Address.electrumScriptHash(it) })
+            }
+        }
+        val lnScripts = com.kilombino.pyblockwatch.ln.Lightning.fundAddresses(ctx)
+            .mapNotNull { a -> runCatching { com.kilombino.pyblockwatch.crypto.Address.let { it.electrumScriptHash(it.decodeToScriptPubKey(a)) } }.getOrNull() }
+            .toSet()
         return Sources(ownScripts, ownTxs,
             lightning = MovementRegistry.of(LIGHTNING) + swaps,
             ark = MovementRegistry.of(ARK),
             pools = MovementRegistry.of(POOL) + rounds,
-            joinblaket = MovementRegistry.of(JB))
+            joinblaket = MovementRegistry.of(JB),
+            lightningScripts = lnScripts,
+            dests = MovementRegistry.dests())
     }
 }
