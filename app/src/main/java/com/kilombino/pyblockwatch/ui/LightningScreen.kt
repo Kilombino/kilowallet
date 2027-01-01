@@ -1548,11 +1548,11 @@ internal fun SpliceStatus(sp: Lnd.Splice, onChain: Int?) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CardActions(accent: Color, actions: List<Pair<String, () -> Unit>>) {
-    // 1.8.10: outlined pills with room between them (they ran together as plain words); closing in the warning colour, last.
+    // 1.8.10: outlined pills with room between them (they ran together as plain words); closing in red, last.
     androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEach { (label, onClick) ->
-            val c = if (label.startsWith("CLOSE")) Warn else accent
+            val c = if (label.startsWith("CLOSE")) Bad else accent
             Text(label, color = c, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(PillShape).border(1.dp, c.copy(alpha = 0.5f), PillShape)
                     .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
