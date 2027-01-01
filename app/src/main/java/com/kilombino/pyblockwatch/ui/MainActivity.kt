@@ -1674,7 +1674,9 @@ internal fun MovementList(txs: List<TxConf>, accent: Color, explorer: String, vm
                 }
                 add("${t.txid.take(8)}…${t.txid.takeLast(6)}" to TextFaint)
             }
-            MovementRow(t.amount?.let { it >= 0 }, accent,
+            // 1.8.12b (Kilombino TG 20349): a move between this wallet's own addresses (only the fee
+            // left it, SELF) shows the green incoming arrow: nothing went to anyone else.
+            MovementRow(t.amount?.let { it >= 0 || t.sent == 0L }, accent,
                 t.amount?.let { street(movementAmount(t, if (inTab && BalanceUnit.inBtc) " $unit" else "", amountOf)) },
                 if ((t.amount ?: 0) >= 0) Good else TextMain, lines,
                 if (self.isNotEmpty()) MovementTags.classify(t, self, tagSources) else emptyList(),
