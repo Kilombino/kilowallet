@@ -184,6 +184,7 @@ class MainActivity : FragmentActivity() {
                             openTab == com.kilombino.pyblockwatch.data.OpenTab.COINJOIN)) vm.setUiMode("advanced")
                 }
                 // A Roblosats notification: ROBLO after the fingerprint (as its button asks), then its order.
+                var robloOpening by remember { mutableStateOf(false) }
                 if (com.kilombino.pyblockwatch.BuildConfig.ROBLO) {
                     val robloAsked by com.kilombino.pyblockwatch.roblo.RobloLinks.asked.collectAsState()
                     LaunchedEffect(robloAsked, state.hasWallet) {
@@ -191,8 +192,21 @@ class MainActivity : FragmentActivity() {
                         // From a cold start the prompt can only show once the activity is resumed.
                         lifecycle.withResumed { }
                         if (state.robloView) com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow()
-                        else Biometric.confirm(this@MainActivity, "Open Roblosats", "Unlock to see your robots and orders",
-                            onSuccess = { vm.viewRoblo(); com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow() }, onError = {})
+                        else {
+                            // 1.8.11 (Kilombino TG 20308): the client loads behind the fingerprint
+                            // prompt, and a loading screen (not the wallet, not black) shows meanwhile.
+                            // Order matters: the loading screen is drawn first (creating a WebView holds the
+                            // main thread for a second or two on a cold start: whatever was drawn last stays
+                            // on screen meanwhile), then the prompt (drawn by the system), then the WebView.
+                            robloOpening = true
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
+                            Biometric.confirm(this@MainActivity, "Open Roblosats", "Unlock to see your robots and orders",
+                                onSuccess = { robloOpening = false; vm.viewRoblo(); com.kilombino.pyblockwatch.roblo.RobloWeb.navigateNow() },
+                                onError = { robloOpening = false })
+                            kotlinx.coroutines.delay(300)
+                            com.kilombino.pyblockwatch.roblo.RobloWeb.preload(this@MainActivity)
+                        }
                     }
                 }
                 // A payment's notification opens BTC on the wallet it is about; the other wallet after the
@@ -429,6 +443,8 @@ class MainActivity : FragmentActivity() {
                     } else {
                         OnboardingScreen(state, vm)
                     }
+                    // 1.8.11: a Roblosats notification's fingerprint prompt is up: the loading screen under it.
+                    if (robloOpening && com.kilombino.pyblockwatch.BuildConfig.ROBLO) com.kilombino.pyblockwatch.roblo.RobloLoading()
                 }
             }
         }

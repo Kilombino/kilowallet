@@ -3,7 +3,7 @@
     <style name="Theme.PyBlockWatch" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
-        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
     </style>
     <!-- The converter opens over the home screen from the widget, as a dialog. -->
     <style name="Theme.PyBlockWatch.Converter" parent="android:Theme.Material.Dialog.NoActionBar">

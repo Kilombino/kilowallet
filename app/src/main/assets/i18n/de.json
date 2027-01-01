@@ -3168,5 +3168,6 @@
 "unchanged": "unverändert",
 "Leaves the channel: {0} sats": "Verlässt den Kanal: {0} Sats",
 "now {0} sats": "jetzt {0} Sats",
-"left {0}": "übrig {0}"
+"left {0}": "übrig {0}",
+"Opening Roblosats…": "Roblosats wird geöffnet…"
 }

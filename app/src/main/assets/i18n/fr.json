@@ -3169,5 +3169,6 @@
 "unchanged": "inchangée",
 "Leaves the channel: {0} sats": "Quitte le canal : {0} sats",
 "now {0} sats": "maintenant {0} sats",
-"left {0}": "reste {0}"
+"left {0}": "reste {0}",
+"Opening Roblosats…": "Ouverture de Roblosats…"
 }

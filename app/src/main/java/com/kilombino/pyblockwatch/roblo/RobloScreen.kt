@@ -5,6 +5,7 @@ import android.webkit.ValueCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,16 +75,41 @@ fun RobloScreen(state: UiState, vm: WalletViewModel) {
             AppLogo(34)
         }
         // A new view whenever RobloWeb ended the page (see RobloWeb.generation).
-        androidx.compose.runtime.key(RobloWeb.generation.intValue) {
-            AndroidView(
-                factory = { RobloWeb.obtain(activity) },
-                modifier = Modifier.fillMaxSize(),
-                // Kept for the next time the tab opens: RobloWeb ends it after a while off screen.
-                onRelease = { w -> (w.parent as? android.view.ViewGroup)?.removeView(w) },
-            )
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.key(RobloWeb.generation.intValue) {
+                AndroidView(
+                    factory = { RobloWeb.obtain(activity) },
+                    modifier = Modifier.fillMaxSize(),
+                    // Kept for the next time the tab opens: RobloWeb ends it after a while off screen.
+                    onRelease = { w -> (w.parent as? android.view.ViewGroup)?.removeView(w) },
+                )
+            }
+            // 1.8.11 (Kilombino TG 20308): until the client has drawn, a loading screen, not black.
+            if (!RobloWeb.ready.value) RobloLoading()
         }
     }
 }
 
 /** The page's file chooser callback while the photo picker is open (answered exactly once). */
 private class PendingPick { var cb: ValueCallback<Array<Uri>>? = null }
+
+/**
+ * 1.8.11: what ROBLO shows while the client loads (a cold start from a notification takes seconds):
+ * the logo, a spinner and "Opening Roblosats…", on the page's own background. Also shown by the
+ * main screen while the fingerprint prompt of a Roblosats notification is up.
+ */
+@androidx.compose.runtime.Composable
+fun RobloLoading() {
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0B0B10)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(64)
+            Spacer(Modifier.height(20.dp))
+            androidx.compose.material3.CircularProgressIndicator(color = RobloAccent)
+            Spacer(Modifier.height(16.dp))
+            com.kilombino.pyblockwatch.ui.i18n.Text("Opening Roblosats…", color = androidx.compose.ui.graphics.Color(0xFFCCCCCC))
+        }
+    }
+}
