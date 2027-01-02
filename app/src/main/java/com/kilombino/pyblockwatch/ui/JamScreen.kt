@@ -226,6 +226,9 @@ internal fun CoinDialog(c: JamLedger.Coin, accent: Color, explorer: String, vm: 
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
             }
+            // 1.8.13: the coin's label, shown wherever its coins are picked.
+            CoinLabelLine("${c.txid}:${c.vout}")
+            CoinLabelButton("${c.txid}:${c.vout}", accent)
         })
 }
 

@@ -139,5 +139,7 @@ object AppBackup {
         // ignores the section (the file's version is unchanged: nothing else in it is new).
         o.optJSONObject("roblo")?.let { runCatching { com.kilombino.pyblockwatch.roblo.RobloStore.of(app).import(it) } }
         com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.reload(app)
+        // 1.8.13: the coins' labels came back with the settings ("coin_labels"): read them again.
+        CoinLabels.reload(app)
     }
 }

@@ -195,6 +195,16 @@ object MovementTags {
             }
         }
 
+        /**
+         * 1.8.13: the background watcher's look at [wallet]: its addresses (with the gap) and its
+         * transactions, merged with what the app saved (the app's view may hold older movements).
+         */
+        fun saveScripts(ctx: Context, wallet: String, chain: Chain, scripts: List<String>, txs: List<Pair<String, Long>>) {
+            val old = load(ctx, wallet, chain)
+            save(ctx, wallet, chain, ((old?.first ?: emptySet()) + scripts).toList(),
+                ((old?.second ?: emptyMap()) + txs.toMap()).toList())
+        }
+
         fun load(ctx: Context, wallet: String, chain: Chain): Pair<Set<String>, Map<String, Long>>? = runCatching {
             val o = JSONObject(file(ctx, wallet, chain).takeIf { it.exists() }?.readText() ?: return null)
             val s = o.getJSONArray("s").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
@@ -211,6 +221,12 @@ object MovementTags {
     fun gather(ctx: Context, chain: Chain): Sources {
         val ownScripts = HashMap<String, Set<String>>(); val ownTxs = HashMap<String, Map<String, Long>>()
         for (w in listOf(HOT, WATCH, JAM)) OwnIndex.load(ctx, w, chain)?.let { (s, t) -> ownScripts[w] = s; ownTxs[w] = t }
+        // 1.8.13: and every address HOT and WATCH could be paid to now (used + the gap, from their keys):
+        // a send to the other wallet's fresh address is that wallet's, not EXTERNAL (TG 20427).
+        for ((w, store) in listOf(HOT to com.kilombino.pyblockwatch.data.Store.HOT, WATCH to com.kilombino.pyblockwatch.data.Store.WATCH)) {
+            val known = com.kilombino.pyblockwatch.data.WatchService.knownScripts(ctx, store, chain)
+            if (known.isNotEmpty()) ownScripts[w] = (ownScripts[w] ?: emptySet()) + known
+        }
         val rounds = runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.states.value.mapNotNull { it.txid } }.getOrDefault(emptyList()) +
             // 1.8.12: and every round of this phone kept since (not only those still in memory)
             runCatching { com.kilombino.pyblockwatch.coinjoin.CoinjoinHub.ownTxids(ctx).toList() }.getOrDefault(emptyList())

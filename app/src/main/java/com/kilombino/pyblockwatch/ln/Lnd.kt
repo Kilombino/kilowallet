@@ -82,6 +82,10 @@ object Lnd {
             appendLine("nobootstrap=true")
             // Channels up to 0.5 BTC can be opened to this wallet.
             appendLine("maxchansize=50000000")
+            // 1.8.13 (Kilombino TG 20427): payments straight to this node's key, with no invoice
+            // (keysend, and AMP's spontaneous payments), are taken. Only while the node runs.
+            appendLine("accept-keysend=true")
+            appendLine("accept-amp=true")
             appendLine("[Bitcoin]")
             val lab = labRegtest(ctx)
             net = if (lab) "regtest" else "mainnet"
@@ -590,6 +594,20 @@ object Lnd {
     // ---------------------------------------------------------------- actions
 
     /** Renames the running node now (peersrpc UpdateNodeAnnouncement): GetInfo and the next node announcement use [alias]. */
+    /** Whether [signature] (zbase32) signs [message], and the key of the node that signed it. */
+    data class Verified(val valid: Boolean, val pubkey: String)
+
+    /** `lncli verifymessage`. VerifyMessageRequest: msg=1, signature=2; response: valid=1, pubkey=2. */
+    suspend fun verifyMessage(message: String, signature: String): Verified {
+        val m = call { Lndmobile.verifyMessage(Pb().bytes(1, message.toByteArray(Charsets.UTF_8)).string(2, signature.trim()).build(), it) }
+        return Verified(m.bool(1), m.string(2))
+    }
+
+    /** A node's alias from the graph this node knows (null when it doesn't know the node). NodeInfo.node=1, alias=3. */
+    suspend fun aliasOf(pubkey: String): String? = runCatching {
+        call(timeoutMs = 15_000) { Lndmobile.getNodeInfo(Pb().string(1, pubkey).build(), it) }.msg(1).string(3).ifBlank { null }
+    }.getOrNull()
+
     suspend fun rename(alias: String) {
         call { Lndmobile.peersUpdateNodeAnnouncement(Pb().string(3, alias).build(), it) }
     }
@@ -755,11 +773,34 @@ object Lnd {
         return call { Lndmobile.lookupInvoice(Pb().bytes(2, h).build(), it) }.int(21)
     }
 
-    data class Invoice(val memo: String, val sats: Long, val paid: Long, val created: Long, val settled: Long, val state: Int)
+    /**
+     * [keysend]: paid straight to the node's key with no invoice (keysend, or AMP's spontaneous
+     * payments; 1.8.13); [message]: the text the payer sent with it (keysend's TLV record
+     * [KEYSEND_MESSAGE]), when there is one.
+     */
+    data class Invoice(val memo: String, val sats: Long, val paid: Long, val created: Long, val settled: Long, val state: Int,
+                       val keysend: Boolean = false, val message: String? = null)
+
+    /** The custom record a keysend carries its message in (the one most wallets use). */
+    const val KEYSEND_MESSAGE = 34349334L
+
+    /**
+     * An Invoice message's spontaneous payment: is_keysend=25, is_amp=27; htlcs=22, each
+     * InvoiceHTLC's custom_records=9 (map<uint64, bytes>: key=1, value=2).
+     */
+    internal fun spontaneous(inv: PbMsg): Pair<Boolean, String?> {
+        val keysend = inv.bool(25) || inv.bool(27)
+        val msg = inv.msgs(22).asSequence().flatMap { it.msgs(9).asSequence() }
+            .firstOrNull { it.long(1) == KEYSEND_MESSAGE }?.bytes(2)
+            ?.let { b -> runCatching { java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(b)).toString() }.getOrNull() }
+            ?.trim()?.take(280)?.ifEmpty { null }
+        return keysend to msg
+    }
 
     suspend fun invoices(max: Int = 30): List<Invoice> =
         call { Lndmobile.listInvoices(Pb().int(5, max).bool(6, true).build(), it) }.msgs(1).map {
-            Invoice(it.string(1), it.long(5), it.long(19), it.long(7), it.long(8), it.int(21))
+            val (ks, msg) = spontaneous(it)
+            Invoice(it.string(1), it.long(5), it.long(19), it.long(7), it.long(8), it.int(21), ks, msg)
         }.sortedByDescending { it.created }
 
     /**
@@ -773,7 +814,10 @@ object Lnd {
         // blinded path's fee paid to us on top is not part of what the payer sent.
         stream({ Lndmobile.subscribeInvoices(Pb().int(2, settleIndex).build(), it) }, onMsg = { inv ->
             val sats = inv.long(5).takeIf { it > 0 } ?: inv.long(19)
-            if (inv.int(21) == 1) onSettled(inv.string(1), sats, inv.long(17), inv.bytes(4).joinToString("") { "%02x".format(it) })
+            // A keysend has no memo: its message, if it came with one, says what it was.
+            val (ks, msg) = spontaneous(inv)
+            val memo = if (ks) "keysend" + (msg?.let { ": $it" } ?: "") else inv.string(1)
+            if (inv.int(21) == 1) onSettled(memo, sats, inv.long(17), inv.bytes(4).joinToString("") { "%02x".format(it) })
         }, onEnd = onEnd)
 
     data class Payment(val sats: Long, val fee: Long, val timeSec: Long, val status: Int, val hash: String)
