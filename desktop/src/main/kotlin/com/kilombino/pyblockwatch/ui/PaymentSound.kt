@@ -11,7 +11,7 @@ object PaymentSound {
     private const val PREFS = "pyblockwatch"
     private const val KEY = "payment_sounds"
 
-    enum class Kind { SENT, RECEIVED }
+    enum class Kind { SENT, RECEIVED, BRIDGE }
     enum class Stream { APP, NOTIFICATION }
 
     fun enabled(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
@@ -20,9 +20,15 @@ object PaymentSound {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
     }
 
-    fun play(ctx: Context, kind: Kind, @Suppress("UNUSED_PARAMETER") stream: Stream = Stream.NOTIFICATION) {
+    /** [quietWhenSilent]: the phone's silent mode; a computer has none, so it plays (sounds off in settings still silence it). */
+    fun play(ctx: Context, kind: Kind, @Suppress("UNUSED_PARAMETER") stream: Stream = Stream.NOTIFICATION,
+             @Suppress("UNUSED_PARAMETER") quietWhenSilent: Boolean = false) {
         if (!enabled(ctx)) return
-        val file = if (kind == Kind.SENT) "/res/raw/pay_sent.wav" else "/res/raw/pay_received.wav"
+        val file = when (kind) {
+            Kind.SENT -> "/res/raw/pay_sent.wav"
+            Kind.RECEIVED -> "/res/raw/pay_received.wav"
+            Kind.BRIDGE -> "/res/raw/pay_bridge.wav"
+        }
         Thread {
             runCatching {
                 val bytes = PaymentSound::class.java.getResourceAsStream(file)?.use { it.readBytes() } ?: return@runCatching
