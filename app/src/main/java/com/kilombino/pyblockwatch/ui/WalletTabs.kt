@@ -232,6 +232,9 @@ private fun AddressDialog(vm: WalletViewModel, chain: Chain, address: String, st
                 Text(street(BalanceUnit.amount(u.value, chain)) + " · " + confText(WalletTabsLogic.confirmations(u.height, tip)) +
                     " · ${u.txid.take(8)}…:${u.vout}", style = MaterialTheme.typography.bodySmall, color = TextSoft)
                 if (held != null) CoinMarks(u, held, im)
+                // 1.8.13: its label, and the button to add or change it.
+                CoinLabelLine("${u.txid}:${u.vout}")
+                CoinLabelButton("${u.txid}:${u.vout}", accent)
                 // A coin stuck in a pool is spent from here (1.8.1): asked once, then SEND opens with it ticked.
                 val st = held?.stuck?.get("${u.txid}:${u.vout}")
                 if (st != null && System.currentTimeMillis() / 1000 >= st.releasableFrom) StuckSpendButton(vm, u, st)
@@ -273,6 +276,7 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
                     Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 }
                 CoinMarks(u, held, im)
+                CoinLabelLine("${u.txid}:${u.vout}")
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -298,6 +302,11 @@ private fun CoinsTab(vm: WalletViewModel, chain: Chain, cs: ChainState, held: He
                 Text(shortAddress(row.address), style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 Text("${row.path}  ·  ${branchName(row.chainIndex)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 if (coins.any { "${it.txid}:${it.vout}" in held.mixed }) Text("🌀 mixed", style = MaterialTheme.typography.bodySmall, color = Good)
+                // 1.8.13: the labels of the coins folded here, together.
+                val lbs = coinLabels()
+                coins.mapNotNull { lbs["${it.txid}:${it.vout}"] }.distinct().takeIf { it.isNotEmpty() }?.let {
+                    androidx.compose.material3.Text("🏷 " + it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LabelColor, maxLines = 2)
+                }
                 if (coins.any { "${it.txid}:${it.vout}" in held.seated })
                     Text("in a pool waiting for people: sending it leaves that pool", style = MaterialTheme.typography.bodySmall, color = Warn)
                 locked.minByOrNull { it.maturesAt }?.let { next ->

@@ -212,7 +212,36 @@ private fun LnIntro(accent: Color, onTurnOn: ((String) -> Unit) -> Unit) {
 
 }
 
-private enum class LnSheet { None, Fund, Open, Receive, Pay }
+internal enum class LnSheet { None, Fund, Open, Receive, Pay }
+
+/** FUND / CHANNEL / RECEIVE / PAY, styled as the HOT wallet's RECEIVE and SEND (1.8.13). */
+@Composable
+internal fun LnActions(sheet: LnSheet, accent: Color, onPick: (LnSheet) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, v) in listOf("RECEIVE" to LnSheet.Receive, "PAY" to LnSheet.Pay)) {
+                val open = sheet == v
+                // PAY is the main action (as SEND): filled; RECEIVE on the soft panel colour (as RECEIVE).
+                val filled = open || (v == LnSheet.Pay && sheet == LnSheet.None)
+                Button(onClick = { onPick(v) }, modifier = Modifier.weight(1f), shape = PillShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = if (filled) accent else PanelSoft, contentColor = if (filled) Ink else accent),
+                    border = if (open) androidx.compose.foundation.BorderStroke(2.dp, TextMain.copy(alpha = 0.7f)) else null) {
+                    Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, v) in listOf("FUND" to LnSheet.Fund, "CHANNEL" to LnSheet.Open)) {
+                val open = sheet == v
+                androidx.compose.material3.OutlinedButton(onClick = { onPick(v) }, modifier = Modifier.weight(1f), shape = PillShape,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (open) accent.copy(alpha = 0.22f) else Color.Transparent, contentColor = accent),
+                    border = androidx.compose.foundation.BorderStroke(if (open) 2.dp else 1.dp, accent.copy(alpha = if (open) 1f else 0.55f))) {
+                    Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean, vm: WalletViewModel) {
@@ -232,6 +261,7 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
     if (settings) {
         AliasPanel(accent, s.info.alias)
         FeeLimitPanel(accent)
+        SignMessagePanel(accent, s.info.pubkey)
         ConnectPeer(accent)
         LnLog(accent)
         SaveChannelBackup(accent)
@@ -287,28 +317,16 @@ private fun LnNode(s: Lightning.Status.Running, accent: Color, settings: Boolean
         if (closingSats > 0) BalanceLine("⏳ Closing channels", closingSats, Warn)
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(("⛓" to "FUND") to LnSheet.Fund, ("🤝" to "CHANNEL") to LnSheet.Open,
-               ("⚡" to "INVOICE") to LnSheet.Receive, ("📤" to "PAY") to LnSheet.Pay).forEach { (t, v) ->
-            val (icon, name) = t
-            Button(onClick = { sheet = if (sheet == v) LnSheet.None else v }, modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = if (sheet == v) accent else accent.copy(alpha = 0.25f)),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(icon, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                    Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, color = if (sheet == v) Ink else TextMain)
-                }
-            }
-        }
-    }
-
+    // 1.8.13 (Kilombino TG 20427): the HOT wallet's buttons. RECEIVE and PAY as its RECEIVE and SEND
+    // (pills, PAY filled), FUND and CHANNEL under them as quieter outlined pills; the one open is filled.
+    LnActions(sheet, accent) { v -> sheet = if (sheet == v) LnSheet.None else v }
     when (sheet) {
         LnSheet.Fund -> FundSheet(vm, accent) { showTx = "On-chain transaction" to it }
         LnSheet.Open -> OpenSheet(accent, b?.onchainConfirmed ?: 0, onTx = { showTx = "Funding transaction" to it }) { sheet = LnSheet.None }
         LnSheet.Receive -> {
             ReceiveLn(accent, i.syncedChain && s.channels.any { it.active }, s.channels)
             ReusableOffer(accent)
+            KeysendPanel(accent, i.pubkey)
             Movements(accent, book.filter { it.delta > 0 }, "Invoices paid to you")
         }
         LnSheet.Pay -> { PaySheet(accent, s.channels, onTx = { showTx = "On-chain payment" to it }) { sheet = LnSheet.None }; Movements(accent, book.filter { it.delta < 0 }, "Payments you made") }
@@ -449,6 +467,8 @@ private fun FundSheet(vm: WalletViewModel, accent: Color, onTx: (String) -> Unit
                         Text(u.outpoint.take(14) + "…:" + u.outpoint.substringAfter(':'), style = MaterialTheme.typography.bodySmall, color = TextMain)
                         Text(if (u.confirmations > 0) "${u.confirmations} conf" else "unconfirmed",
                             style = MaterialTheme.typography.labelSmall, color = if (u.confirmations > 0) Good else Warn)
+                        CoinLabelLine(u.outpoint)
+                        CoinLabelButton(u.outpoint, accent)
                     }
                     Text(street(groupSats(u.sats)), style = MaterialTheme.typography.bodyMedium, color = TextMain)
                 }
@@ -534,6 +554,7 @@ private fun OpenSheet(accent: Color, onchain: Long, onTx: (String) -> Unit, onDo
                         Text(u.outpoint.take(12) + "…:" + u.outpoint.substringAfter(':') + " · " +
                             (if (u.confirmations > 0) "${u.confirmations} conf" else "unconfirmed"),
                             style = MaterialTheme.typography.labelSmall, color = TextFaint)
+                        CoinLabelLine(u.outpoint)
                     }
                 }
             }
@@ -592,7 +613,8 @@ private fun OpenSheet(accent: Color, onchain: Long, onTx: (String) -> Unit, onDo
                     coins.filter { it.confirmations > 0 }.map { it.sats to it.address }, openRate)
             }
             OpenConfirmDialog(accent, if (custom) node else "Kilombino (" + Lightning.KILOMBINO_NODE.take(12) + "…)", plan, openRate,
-                coinsLine = if (chosen.isNotEmpty()) chosen.joinToString("\n") { street(groupSats(it.sats)) + " · " + it.outpoint.take(10) + "…:" + it.outpoint.substringAfter(':') } else null,
+                coinsLine = if (chosen.isNotEmpty()) chosen.joinToString("\n") { street(groupSats(it.sats)) + " · " + it.outpoint.take(10) + "…:" + it.outpoint.substringAfter(':') +
+                    (com.kilombino.pyblockwatch.data.CoinLabels.all.value[it.outpoint]?.let { l -> " · 🏷 $l" } ?: "") } else null,
                 onAccept = { confirming = false; doOpen() }, onCancel = { confirming = false })
         }
         msg?.let { (t, ok) -> Text(t, color = if (ok) Good else Bad, style = MaterialTheme.typography.bodySmall) }
@@ -860,7 +882,10 @@ private fun PayLn(accent: Color, scanned: String?, channels: List<Lnd.Channel>, 
     }
     viaBridge?.let { (code, sha, est) ->
         BridgePay(accent, code, sha, est,
-            onPaid = { s -> viaBridge = null; paidSats = s; text = ""; reads.invalidate(); scope.launch { Lightning.refresh() } },
+            onPaid = { s -> viaBridge = null; paidSats = s; text = ""; reads.invalidate(); scope.launch { Lightning.refresh() }
+                // 1.8.13 (Kilombino TG 20427): the bridge's own celebration, drawing and fanfare.
+                Celebrate.fire(ctx, Celebrate.Kind.BRIDGE, com.kilombino.pyblockwatch.ui.i18n.I18n.tr(
+                    groupSats(sha.sats) + " sats on SHA-256 · " + groupSats(s) + " sats paid")) },
             onFailed = { m -> viaBridge = null; msg = m to false },
             onCancel = { viaBridge = null })
     }
@@ -1094,6 +1119,7 @@ private fun PayOnchain(accent: Color, scanned: String?, onTx: (String) -> Unit) 
                         Text(u.outpoint.take(12) + "…:" + u.outpoint.substringAfter(':') + " · " +
                             (if (u.confirmations > 0) "${u.confirmations} conf" else "unconfirmed"),
                             style = MaterialTheme.typography.labelSmall, color = TextFaint)
+                        CoinLabelLine(u.outpoint)
                     }
                 }
             }
@@ -1467,12 +1493,18 @@ private fun ledger(s: Lightning.Status.Running): List<LnEntry> {
     // A payment over a blinded path to this phone pays the path's fee to us on top of the
     // invoice: shown apart, like a payment's routing fee, so the line says what was asked.
     val events = s.invoices.filter { it.state == 1 && it.paid > 0 }
-        .map { E(it.settled, it.paid, it.memo.ifBlank { "invoice" }, if (it.sats in 1 until it.paid) it.paid - it.sats else 0) } +
+        .map { E(it.settled, it.paid, lnLabel(it), if (it.sats in 1 until it.paid) it.paid - it.sats else 0) } +
         s.payments.filter { it.status == 2 }.map { E(it.timeSec, -(it.sats + it.fee), "payment", it.fee, it.hash) }
     var running = s.balances?.channels ?: 0L
     return events.sortedByDescending { it.time }.map { e ->
         LnEntry(e.time, e.delta, e.label, running, e.fee, e.hash).also { running -= e.delta }
     }
+}
+
+/** What a received payment's line says: its memo, or (1.8.13) a keysend and the message it came with. */
+internal fun lnLabel(i: Lnd.Invoice): String = when {
+    i.keysend -> "keysend" + (i.message?.let { " · “$it”" } ?: "")
+    else -> i.memo.ifBlank { "invoice" }
 }
 
 @Composable

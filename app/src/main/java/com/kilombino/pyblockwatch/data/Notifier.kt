@@ -151,11 +151,11 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
      * first confirmation takes the place of its mempool alert.
      */
     private fun post(id: Int, title: String, text: String, tab: String,
-                     chime: com.kilombino.pyblockwatch.ui.PaymentSound.Kind? = null) {
+                     chime: com.kilombino.pyblockwatch.ui.PaymentSound.Kind? = null, prefixed: Boolean = true) {
         ensureChannels()
         val sound = chime != null && com.kilombino.pyblockwatch.ui.PaymentSound.enabled(context)
         val coin = if (tab == OpenTab.SPAMCOIN) "Spamcoin" else "BTC"
-        val shownTitle = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(titlePrefix + title), coin)
+        val shownTitle = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr((if (prefixed) titlePrefix else "") + title), coin)
         val shownText = inUnit(com.kilombino.pyblockwatch.ui.i18n.I18n.tr(text), coin)
         val n = Notification.Builder(context, if (sound) CHANNEL_PAYMENTS else CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
@@ -258,6 +258,17 @@ class Notifier(private val context: Context, private val titlePrefix: String = "
     fun movedOwn(chain: Chain, fee: Long, txid: String, confirmed: Boolean) =
         post(idFor(chain, "pay", txid), if (confirmed) "Moved between your addresses ✅" else "Moved between your addresses",
              "${label(chain)} · fee ${sats(fee)} sats · " + if (confirmed) "1 conf" else "0 conf", tabFor(chain))
+
+    /**
+     * 1.8.13 (Kilombino TG 20427): money moved between two wallets of this phone, ONE notification
+     * for both ("WATCH → HOT"), keyed by the transaction alone: whichever wallet tells it, and its
+     * first confirmation, take the same place. [amount]: what reached the other wallet.
+     */
+    fun ownMove(chain: Chain, from: String, to: List<String>, amount: Long, fee: Long?, txid: String, confirmed: Boolean) =
+        post(("ownmove:" + chain.id + txid).hashCode(), OwnMoves.title(from, to) + if (confirmed) " ✅" else "",
+             "${label(chain)} · ${sats(amount)} sats" + (fee?.takeIf { it > 0 }?.let { " · fee ${sats(it)} sats" } ?: "") +
+                 " · " + (if (confirmed) "1 conf" else "0 conf"),
+             OwnMoves.tab(chain, to), prefixed = false)
 
     fun firstConfOut(chain: Chain, amount: Long, txid: String, way: String = "") =
         post(idFor(chain, "pay", txid), "Sent ✅", "${label(chain)} · −${sats(amount)} sats$way · 1 conf", tabFor(chain))
@@ -544,15 +555,42 @@ object BalanceWatch {
         }
         fun way(txid: String): String = chips(txid).takeIf { it.isNotEmpty() }
             ?.joinToString(" · ", prefix = " · ") { com.kilombino.pyblockwatch.ui.i18n.I18n.tr(com.kilombino.pyblockwatch.ui.MovementTags.label(it)) } ?: ""
-        fun fromThePhone(txid: String): Boolean = chips(txid).any {
-            it != self && it in setOf(com.kilombino.pyblockwatch.ui.MovementTags.HOT, com.kilombino.pyblockwatch.ui.MovementTags.WATCH)
+        // 1.8.13 (TG 20427): a move between two wallets of the phone is one notification, "WATCH → HOT".
+        val ctx = notifier.appContext
+        fun ownOut(txid: String): List<String>? = self?.let { OwnMoves.outgoing(chips(txid), it) }
+        fun ownIn(txid: String): String? {
+            val me = self ?: return null
+            val src = sources ?: return null
+            // the sending wallet's own movements list it already (it looked first)
+            chips(txid).firstOrNull { it != me && it in OwnMoves.WALLETS }?.let { return it }
+            return OwnMoves.inputScripts(txid)?.let { OwnMoves.sourceOf(it, me, src) }
+        }
+        fun move(from: String, to: List<String>, amount: Long, txid: String, confirmed: Boolean) {
+            notifier.ownMove(chain, from, to, amount, byId[txid]?.fee, txid, confirmed)
+            OwnMoves.mark(ctx, txid, from, to)
+        }
+        // What reached the other wallet: the send less its fee, when the fee is known.
+        fun moved(txid: String, amount: Long): Long = byId[txid]?.sent ?: amount
+        fun incoming(txid: String, amount: Long, confirmed: Boolean, plain: () -> Unit) {
+            val me = self
+            val told = OwnMoves.told(ctx, txid)
+            when {
+                told != null -> if (confirmed) notifier.ownMove(chain, told.first, told.second, amount, null, txid, true)
+                me != null -> ownIn(txid)?.let { from -> move(from, listOf(me), amount, txid, confirmed) } ?: plain()
+                else -> plain()
+            }
+        }
+        fun outgoing(txid: String, amount: Long, confirmed: Boolean, plain: () -> Unit) {
+            val me = self
+            val to = ownOut(txid)
+            if (me != null && to != null) move(me, to, moved(txid, amount), txid, confirmed) else plain()
         }
         for (e in events) when (e) {
             is Event.Found -> notifier.found(chain, e.confirmed, e.unconfirmed)
-            is Event.MempoolIn -> if (!fromThePhone(e.txid)) notifier.mempoolIn(chain, e.amount, e.txid)
-            is Event.MempoolOut -> notifier.mempoolOut(chain, e.amount, e.txid, way(e.txid))
-            is Event.FirstConfIn -> if (!fromThePhone(e.txid)) notifier.firstConfIn(chain, e.amount, e.txid)
-            is Event.FirstConfOut -> notifier.firstConfOut(chain, e.amount, e.txid, way(e.txid))
+            is Event.MempoolIn -> incoming(e.txid, e.amount, false) { notifier.mempoolIn(chain, e.amount, e.txid) }
+            is Event.MempoolOut -> outgoing(e.txid, e.amount, false) { notifier.mempoolOut(chain, e.amount, e.txid, way(e.txid)) }
+            is Event.FirstConfIn -> incoming(e.txid, e.amount, true) { notifier.firstConfIn(chain, e.amount, e.txid) }
+            is Event.FirstConfOut -> outgoing(e.txid, e.amount, true) { notifier.firstConfOut(chain, e.amount, e.txid, way(e.txid)) }
             is Event.UnprovenIn -> notifier.unprovenIn(chain, e.amount, e.txid)
             is Event.MovedOwn -> notifier.movedOwn(chain, e.fee, e.txid, e.confirmed)
             is Event.ReceivedConfirmed -> notifier.receivedConfirmed(chain, e.amount)

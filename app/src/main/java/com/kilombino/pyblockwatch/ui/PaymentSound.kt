@@ -18,7 +18,8 @@ object PaymentSound {
     private const val PREFS = "pyblockwatch"
     private const val KEY = "payment_sounds"
 
-    enum class Kind { SENT, RECEIVED }
+    /** [BRIDGE] (1.8.13): a payment made through Kilombino's bridge, its own little fanfare. */
+    enum class Kind { SENT, RECEIVED, BRIDGE }
     enum class Stream { APP, NOTIFICATION }
 
     private val pools = HashMap<Stream, SoundPool>()
@@ -33,9 +34,13 @@ object PaymentSound {
     }
 
     /** Plays [kind]'s chime on [stream], unless sounds are off (or, for a notification, the phone is silent). */
-    fun play(ctx: Context, kind: Kind, stream: Stream = Stream.NOTIFICATION) {
+    /**
+     * [quietWhenSilent]: stays quiet with the phone in silent or vibrate mode even on [Stream.APP]
+     * (the bridge's fanfare, 1.8.13: longer than a chime, so it asks for the ringer to be on).
+     */
+    fun play(ctx: Context, kind: Kind, stream: Stream = Stream.NOTIFICATION, quietWhenSilent: Boolean = false) {
         if (!enabled(ctx)) return
-        if (stream == Stream.NOTIFICATION) {
+        if (stream == Stream.NOTIFICATION || quietWhenSilent) {
             val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
             if (audio != null && audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
         }
@@ -56,7 +61,11 @@ object PaymentSound {
                 }
             }
             val id = ids.getOrPut(stream to kind) {
-                p.load(ctx.applicationContext, if (kind == Kind.SENT) R.raw.pay_sent else R.raw.pay_received, 1)
+                p.load(ctx.applicationContext, when (kind) {
+                    Kind.SENT -> R.raw.pay_sent
+                    Kind.RECEIVED -> R.raw.pay_received
+                    Kind.BRIDGE -> R.raw.pay_bridge
+                }, 1)
             }
             if ((stream to id) in loaded) p.play(id, 1f, 1f, 1, 0, 1f) else pending += stream to id
         }

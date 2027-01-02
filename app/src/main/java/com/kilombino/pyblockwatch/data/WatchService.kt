@@ -255,6 +255,10 @@ class WatchService : Service() {
             for (r in updated.filter { it.txCount > 0 })
                 ws.noteUsedTop(if (r.type == com.kilombino.pyblockwatch.crypto.ScriptType.P2TR) taproot ?: xpub else xpub,
                     r.chainIndex, r.index + 1, r.type ?: ws.scriptType)
+            // 1.8.13: what this wallet owns (with the gap), for the other wallets' chips and notifications.
+            com.kilombino.pyblockwatch.ui.MovementTags.OwnIndex.saveScripts(ctx,
+                if (wallet == Store.WATCH) com.kilombino.pyblockwatch.ui.MovementTags.WATCH else com.kilombino.pyblockwatch.ui.MovementTags.HOT,
+                chain, rows.map { it.scriptHash }, txs.map { it.txid to (it.amount ?: 0L) })
             BalanceWatch.evaluate(
                 ws, notifier, chain,
                 updated.sumOf { it.confirmed }, updated.sumOf { it.unconfirmed }, txs,
@@ -285,11 +289,25 @@ class WatchService : Service() {
         }
 
         /**
+         * 1.8.13: the script hashes of every address [wallet] (Store.HOT / Store.WATCH) has used plus the
+         * gap on [chain], from its keys alone (no server): a fresh receive address another wallet of
+         * the phone pays counts as that wallet's even before that wallet has looked again.
+         */
+        fun knownScripts(ctx: Context, wallet: String, chain: Chain): Set<String> = runCatching {
+            val ws = Store(ctx, wallet)
+            val xpub = ws.xpub ?: return emptySet()
+            val taproot = ws.taprootXpub.takeIf { wallet == Store.HOT }
+            (deriveKnownAddresses(xpub, chain, ws) +
+                (taproot?.let { deriveKnownAddresses(it, chain, ws, com.kilombino.pyblockwatch.crypto.ScriptType.P2TR) } ?: emptyList()))
+                .map { it.scriptHash }.toSet()
+        }.getOrDefault(emptySet())
+
+        /**
          * Re-derive the addresses a scan already found. We keep only the count in
          * storage, not the address list, so this walks the same deterministic path the
          * scanner did — cheap, and it keeps a single source of truth for derivation.
          */
-        private fun deriveKnownAddresses(
+        internal fun deriveKnownAddresses(
             xpub: String, chain: Chain, store: Store, tag: com.kilombino.pyblockwatch.crypto.ScriptType? = null,
         ): List<AddressRow> {
             val account = runCatching { Bip32.parseExtendedPubKey(xpub) }.getOrNull() ?: return emptyList()

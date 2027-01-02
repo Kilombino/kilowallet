@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesizes the payment sounds (res/raw/pay_sent.wav, pay_received.wav): bell-like tones with a
+"""Synthesizes the payment sounds (res/raw/pay_sent.wav, pay_received.wav, pay_bridge.wav): bell-like tones with a
 light shimmer, no samples from anywhere else. Deterministic: same files on every run."""
 import numpy as np, wave, sys, os
 
@@ -52,3 +52,12 @@ for i, f in enumerate([1046.50, 1318.51, 1567.98, 2093.00]):
     place(b, bell(f, 1.1, 0.85), 0.09 * i)
 sparkle(b, 0.20, 0.60, 12, seed=11)
 finish(b, os.path.join(out, "pay_received.wav"))
+# Bridge (1.8.13): a payment crossed to the other chain. A swish that rises all the way across,
+# a bright fanfare arpeggio landing on the far side (C6 E6 G6 C7 E7) and a wide sparkle. ~1.9 s.
+b = np.zeros(int(SR * 1.9))
+whoosh(b, 0.0, 0.55, 300, 3200, amp=0.22)
+for i, f in enumerate([1046.50, 1318.51, 1567.98, 2093.00, 2637.02]):
+    place(b, bell(f, 1.2, 0.8 + 0.04 * i, decay=3.4), 0.36 + 0.085 * i)
+place(b, bell(1046.50, 1.3, 0.5, decay=2.6), 0.78)
+sparkle(b, 0.55, 0.9, 22, seed=23, amp=0.09)
+finish(b, os.path.join(out, "pay_bridge.wav"))

@@ -108,6 +108,7 @@ private fun JamCoinsTab(js: JamUi, coins: List<JamLedger.Coin>, accent: Color, o
                     Text("${c.path}  ·  ${jamWhere(c)}", style = MaterialTheme.typography.bodySmall, color = TextFaint)
                 }
                 if (c.coinbase) Text("⛏ mined reward", style = MaterialTheme.typography.bodySmall, color = Warn)
+                CoinLabelLine("${c.txid}:${c.vout}")
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {

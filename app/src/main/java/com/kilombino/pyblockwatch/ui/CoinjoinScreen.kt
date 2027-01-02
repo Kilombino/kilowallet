@@ -656,6 +656,7 @@ private fun CoinPicker(
                         }
                         Text(vm.coinAddress(u)?.let { shortAddress(it) } ?: "${u.txid.take(10)}…:${u.vout}",
                             color = TextFaint, style = MaterialTheme.typography.bodySmall)
+                        CoinLabelLine("${u.txid}:${u.vout}")
                     }
                     if (sel) Text("✓", color = accent)
                 }
@@ -950,6 +951,7 @@ private fun CreatePool(
                             }
                             Text(vm.coinAddress(u)?.let { shortAddress(it) } ?: "${u.txid.take(10)}…:${u.vout}",
                                 color = TextFaint, style = MaterialTheme.typography.bodySmall)
+                            CoinLabelLine("${u.txid}:${u.vout}")
                         }
                         if (sel) Text("✓", color = accent)
                     }
@@ -1393,6 +1395,7 @@ private fun ExactCoinPanel(vm: WalletViewModel, accent: Color, exact: Long, tag:
                                 if ("${u.txid}:${u.vout}" in mixedSources) Text(" · mixed", color = Warn, style = MaterialTheme.typography.bodySmall)
                             }
                             Text(vm.coinAddress(u)?.let { shortAddress(it) } ?: "", color = TextFaint, style = MaterialTheme.typography.bodySmall)
+                            CoinLabelLine("${u.txid}:${u.vout}")
                         }
                     }
                 }

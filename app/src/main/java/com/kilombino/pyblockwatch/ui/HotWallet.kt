@@ -895,6 +895,7 @@ fun SendSheet(vm: WalletViewModel, accent: Color, onClose: () -> Unit) {
                                     Text(BalanceUnit.amount(u.value, state.selected),
                                          color = if (sel) accent else TextMain,
                                          style = MaterialTheme.typography.bodyMedium)
+                                    CoinLabelLine(key)
                                     Text((vm.coinAddress(u)?.let { shortAddress(it) } ?: "${u.txid.take(8)}…:${u.vout}") +
                                         " · m/…/${u.chainIndex}/${u.index}" +
                                         (if (u.height <= 0) " · 0 conf" else ""),

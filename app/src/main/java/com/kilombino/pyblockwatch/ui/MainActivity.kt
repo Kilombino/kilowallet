@@ -1493,6 +1493,8 @@ internal fun SettingsPanel(
         }
         // The backup file sits next to switching and forgetting, where it is needed first.
         if (state.isHot) { Spacer(Modifier.height(14.dp)); FullBackupPanel(vm, accent) }
+        // 1.8.13: the coins' labels, to and from a BIP-329 file.
+        Spacer(Modifier.height(14.dp)); CoinLabelsPanel(accent)
         Spacer(Modifier.height(6.dp))
         // Another hot wallet takes this one's place on the phone: asked first, like forgetting it.
         var askSwitch by remember { mutableStateOf(false) }

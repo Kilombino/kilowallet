@@ -190,6 +190,17 @@ object Lightning {
     /** The same look from the background watcher, whatever the last one was. */
     fun checkIncomingNow(ctx: Context) { lastIncoming = 0L; checkIncoming(ctx.applicationContext) }
 
+    /** The wallet of the phone (HOT or WATCH) whose coins paid [tx] (an explorer transaction), if all of them were one's. */
+    private fun ownSource(app: Context, tx: org.json.JSONObject): String? = runCatching {
+        val vin = tx.getJSONArray("vin")
+        val scripts = (0 until vin.length()).map { k ->
+            vin.getJSONObject(k).optJSONObject("prevout")?.optString("scriptpubkey")?.takeIf { it.isNotEmpty() }
+                ?.let { h -> com.kilombino.pyblockwatch.crypto.Address.electrumScriptHash(h.chunked(2).map { it.toInt(16).toByte() }.toByteArray()) }
+        }
+        val src = com.kilombino.pyblockwatch.ui.MovementTags.gather(app, com.kilombino.pyblockwatch.chain.Chain.BLAKE2B)
+        com.kilombino.pyblockwatch.data.OwnMoves.sourceOf(scripts, com.kilombino.pyblockwatch.ui.MovementTags.LIGHTNING, src)
+    }.getOrNull()
+
     @Synchronized private fun checkIncoming(app: Context) {
         val now = System.currentTimeMillis()
         if (now - lastIncoming < 60_000) return
@@ -225,11 +236,25 @@ object Lightning {
                 if (amount <= 0) continue
                 val confirmed = t.optJSONObject("status")?.optBoolean("confirmed") == true
                 val was = seen.optString(txid, "")
+                // 1.8.13 (TG 20427): paid from HOT or WATCH, it is one "HOT → LIGHTNING" notification for both.
+                fun tell(conf: Boolean) {
+                    val told = com.kilombino.pyblockwatch.data.OwnMoves.told(app, txid)
+                    val from = told?.first ?: ownSource(app, t)
+                    when {
+                        told != null -> if (conf) notifier.ownMove(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B, told.first, told.second, amount, null, txid, true)
+                        from != null -> {
+                            val to = listOf(com.kilombino.pyblockwatch.ui.MovementTags.LIGHTNING)
+                            notifier.ownMove(com.kilombino.pyblockwatch.chain.Chain.BLAKE2B, from, to, amount, null, txid, conf)
+                            com.kilombino.pyblockwatch.data.OwnMoves.mark(app, txid, from, to)
+                        }
+                        else -> notifier.lightningIn(amount, txid, conf)
+                    }
+                }
                 if (!confirmed) {
                     pending += Lnd.ChainTx(txid, amount, 0, now / 1000, 0, "incoming")
-                    if (was.isEmpty()) { if (!first) notifier.lightningIn(amount, txid, false); seen.put(txid, "m") }
+                    if (was.isEmpty()) { if (!first) tell(false); seen.put(txid, "m") }
                 } else if (was != "c") {
-                    if (!first) notifier.lightningIn(amount, txid, true)
+                    if (!first) tell(true)
                     seen.put(txid, "c")
                 }
             }

@@ -129,7 +129,10 @@ private fun JarDraft(jvm: JamViewModel, d: JarSpendFlow.Draft, accent: Color) {
             Row(Modifier.fillMaxWidth().padding(start = 28.dp).clickable { jvm.editJarDraft { if (id in it.picked) it.copy(picked = it.picked - id) else it.copy(picked = it.picked + id) } },
                 verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = id in d.picked, onCheckedChange = { on -> jvm.editJarDraft { if (on) it.copy(picked = it.picked + id) else it.copy(picked = it.picked - id) } })
-                Text(shortAddress(c.coin.address), color = TextSoft, style = small, modifier = Modifier.weight(1f))
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Text(shortAddress(c.coin.address), color = TextSoft, style = small)
+                    CoinLabelLine(id)
+                }
                 Text(street(groupSats(c.coin.value)), color = TextSoft, style = small)
             }
         }
